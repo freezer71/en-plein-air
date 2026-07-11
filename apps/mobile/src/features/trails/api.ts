@@ -1,0 +1,201 @@
+import type { LatLng } from '@epa/core';
+import { api } from '@/features/auth/session';
+import { useLoadable } from '@/lib/use-loadable';
+
+/** Position par défaut tant que la géoloc n'est pas branchée : Chamonix. */
+export const DEFAULT_NEAR = { lat: 45.9237, lng: 6.8694 };
+
+export type TrailSummary = NonNullable<
+  Awaited<ReturnType<typeof fetchTrails>>['data']
+>['trails'][number];
+
+export type TrailDetail = NonNullable<
+  Awaited<ReturnType<typeof fetchTrail>>['data']
+>;
+
+export type Forecast = NonNullable<
+  Awaited<ReturnType<typeof fetchWeather>>['data']
+>;
+
+export type { BivouacSpot, Checkpoint, CheckpointKind } from '@epa/api-client';
+
+export type TrailPoi = NonNullable<
+  Awaited<ReturnType<typeof fetchPois>>['data']
+>['pois'][number];
+
+function fetchPois(slug: string) {
+  return api.GET('/trails/{slug}/pois', { params: { path: { slug } } });
+}
+
+export interface TrailQuery {
+  near?: { lat: number; lng: number };
+  q?: string;
+  /** Niveaux d'effort à inclure (vide = tous). */
+  efforts?: number[];
+}
+
+function fetchTrails(query: TrailQuery) {
+  const near = query.near ?? DEFAULT_NEAR;
+  return api.GET('/trails', {
+    params: {
+      query: {
+        near: `${near.lat},${near.lng}`,
+        ...(query.q ? { q: query.q } : {}),
+        ...(query.efforts?.length ? { effort: query.efforts.join(',') } : {}),
+        limit: 30,
+      },
+    },
+  });
+}
+
+function fetchTrail(slug: string) {
+  return api.GET('/trails/{slug}', { params: { path: { slug } } });
+}
+
+function fetchWeather(lat: number, lng: number, elevation?: number) {
+  return api.GET('/weather', {
+    params: {
+      query: { lat, lng, ...(elevation != null ? { elevation } : {}) },
+    },
+  });
+}
+
+export function useTrails(query: TrailQuery = {}) {
+  const near = query.near ?? DEFAULT_NEAR;
+  return useLoadable(
+    async () => (await fetchTrails(query)).data?.trails ?? null,
+    [query.near?.lat, query.near?.lng, query.q, query.efforts?.join(',')],
+    `trails:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:${query.q ?? ''}:${query.efforts?.join(',') ?? ''}`,
+  );
+}
+
+export function useSavedTrails(enabled: boolean) {
+  return useLoadable(
+    async () => {
+      if (!enabled) return [];
+      const res = await api.GET('/me/saved-trails');
+      return res.data?.trails ?? null;
+    },
+    [enabled],
+    enabled ? 'saved-trails' : undefined,
+  );
+}
+
+export function useTrail(slug: string) {
+  return useLoadable(
+    async () => (await fetchTrail(slug)).data ?? null,
+    [slug],
+    `trail:${slug}`,
+  );
+}
+
+export function useWeather(lat?: number, lng?: number, elevation?: number) {
+  return useLoadable(
+    async () => {
+      if (lat == null || lng == null) return null;
+      return (await fetchWeather(lat, lng, elevation)).data ?? null;
+    },
+    [lat, lng, elevation],
+    lat != null && lng != null
+      ? `weather:${lat.toFixed(2)},${lng.toFixed(2)},${elevation ?? ''}`
+      : undefined,
+  );
+}
+
+export function useBivouacSpots(slug: string) {
+  return useLoadable(
+    async () => {
+      const res = await api.GET('/trails/{slug}/bivouac-spots', {
+        params: { path: { slug } },
+      });
+      return res.data?.spots ?? null;
+    },
+    [slug],
+    `spots:${slug}`,
+  );
+}
+
+export function useTrailPois(slug: string) {
+  return useLoadable(
+    async () => (await fetchPois(slug)).data?.pois ?? null,
+    [slug],
+    `pois:${slug}`,
+  );
+}
+
+export function useCheckpoints(slug: string, enabled: boolean) {
+  return useLoadable(
+    async () => {
+      if (!enabled) return [];
+      const res = await api.GET('/trails/{slug}/checkpoints', {
+        params: { path: { slug } },
+      });
+      return res.data?.checkpoints ?? null;
+    },
+    [slug, enabled],
+    enabled ? `checkpoints:${slug}` : undefined,
+  );
+}
+
+export async function addCheckpoint(
+  slug: string,
+  kind: import('@epa/api-client').CheckpointKind,
+  name: string,
+  lat: number,
+  lng: number,
+) {
+  const res = await api.POST('/trails/{slug}/checkpoints', {
+    params: { path: { slug } },
+    body: { kind, name, lat, lng },
+  });
+  return res.data ?? null;
+}
+
+export async function removeCheckpoint(checkpointId: string): Promise<boolean> {
+  const res = await api.DELETE('/me/checkpoints/{checkpointId}', {
+    params: { path: { checkpointId } },
+  });
+  return !res.error;
+}
+
+export async function setTrailSaved(trailId: string, saved: boolean): Promise<boolean> {
+  const params = { params: { path: { trailId } } };
+  const res = saved
+    ? await api.PUT('/me/saved-trails/{trailId}', params)
+    : await api.DELETE('/me/saved-trails/{trailId}', params);
+  return !res.error;
+}
+
+export function useSavedTrailIds(enabled: boolean) {
+  return useLoadable(async () => {
+    if (!enabled) return new Set<string>();
+    const res = await api.GET('/me/saved-trails');
+    if (!res.data) return null;
+    return new Set(res.data.trails.map((t) => t.id));
+  }, [enabled]);
+}
+
+/** Extrait la polyligne (LatLng[]) d'une géométrie GeoJSON MultiLineString. */
+export function toPolyline(geometry: unknown): LatLng[] {
+  const g = geometry as { type?: string; coordinates?: [number, number][][] };
+  if (g?.type !== 'MultiLineString' || !g.coordinates?.length) return [];
+  return g.coordinates.flat().map(([lng, lat]) => ({ lat, lng }));
+}
+
+/** Emprise [[ouest, sud], [est, nord]] d'une polyligne. */
+export function polylineBounds(line: LatLng[]): [[number, number], [number, number]] {
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const p of line) {
+    west = Math.min(west, p.lng);
+    east = Math.max(east, p.lng);
+    south = Math.min(south, p.lat);
+    north = Math.max(north, p.lat);
+  }
+  return [
+    [west, south],
+    [east, north],
+  ];
+}

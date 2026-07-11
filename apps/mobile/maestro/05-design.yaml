@@ -1,0 +1,27 @@
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Rechercher un sentier…"
+    timeout: 20000
+- tapOn:
+    id: "marker-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Voir la fiche"
+    timeout: 10000
+- tapOn:
+    id: "explore-view-trail"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Démarrer le guidage"
+    centerElement: true
+- takeScreenshot: shots/ds-fiche
+- tapOn:
+    id: "trail-start"
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 20000
+- takeScreenshot: shots/ds-guidage

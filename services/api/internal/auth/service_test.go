@@ -1,0 +1,219 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func newTestService() (*Service, *fakeStore) {
+	store := newFakeStore()
+	issuer := NewTokenIssuer([]byte("test-secret"), 15*time.Minute, nil)
+	svc := NewService(store, issuer, fakeVerifier{}, 60*24*time.Hour)
+	return svc, store
+}
+
+const validPassword = "un mot de passe solide"
+
+func TestRegisterReturnsWorkingTokenPair(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+
+	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "Marie")
+	if err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	if pair.ExpiresIn != int(15*time.Minute/time.Second) {
+		t.Fatalf("ExpiresIn = %d, attendu 900", pair.ExpiresIn)
+	}
+	// L'access token doit être vérifiable et porter l'utilisateur créé.
+	userID, err := svc.Issuer().ParseAccessToken(pair.AccessToken)
+	if err != nil {
+		t.Fatalf("access token invalide : %v", err)
+	}
+	user, err := svc.User(ctx, userID)
+	if err != nil {
+		t.Fatalf("User : %v", err)
+	}
+	if user.Email != "marie@example.org" || user.DisplayName != "Marie" {
+		t.Fatalf("utilisateur inattendu : %+v", user)
+	}
+	// Le refresh token doit fonctionner.
+	if _, err := svc.Refresh(ctx, pair.RefreshToken); err != nil {
+		t.Fatalf("le refresh token émis à l'inscription doit être utilisable : %v", err)
+	}
+}
+
+func TestRegisterRejectsDuplicateEmail(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
+		t.Fatalf("premier Register : %v", err)
+	}
+	_, err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	if !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("err = %v, attendu ErrEmailTaken", err)
+	}
+}
+
+func TestRegisterValidatesInput(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "pas-un-email", validPassword, ""); !errors.Is(err, ErrInvalidEmail) {
+		t.Fatalf("email invalide : err = %v, attendu ErrInvalidEmail", err)
+	}
+	if _, err := svc.Register(ctx, "ok@example.org", "court", ""); !errors.Is(err, ErrWeakPassword) {
+		t.Fatalf("mot de passe court : err = %v, attendu ErrWeakPassword", err)
+	}
+}
+
+func TestLoginSucceedsWithCorrectPassword(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	pair, err := svc.Login(ctx, "marie@example.org", validPassword)
+	if err != nil {
+		t.Fatalf("Login : %v", err)
+	}
+	if _, err := svc.Issuer().ParseAccessToken(pair.AccessToken); err != nil {
+		t.Fatalf("access token invalide : %v", err)
+	}
+}
+
+func TestLoginRejectsBadCredentialsUniformly(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	// Mauvais mot de passe et email inconnu doivent retourner LA MÊME erreur
+	// (pas d'énumération de comptes).
+	_, errWrongPass := svc.Login(ctx, "marie@example.org", "mauvais mot de passe !")
+	if !errors.Is(errWrongPass, ErrInvalidCredentials) {
+		t.Fatalf("mauvais mdp : err = %v, attendu ErrInvalidCredentials", errWrongPass)
+	}
+	_, errUnknown := svc.Login(ctx, "inconnue@example.org", validPassword)
+	if !errors.Is(errUnknown, ErrInvalidCredentials) {
+		t.Fatalf("email inconnu : err = %v, attendu ErrInvalidCredentials", errUnknown)
+	}
+}
+
+func TestRefreshRotatesToken(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	if err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+
+	pair2, err := svc.Refresh(ctx, pair.RefreshToken)
+	if err != nil {
+		t.Fatalf("Refresh : %v", err)
+	}
+	if pair2.RefreshToken == pair.RefreshToken {
+		t.Fatal("le refresh token doit être remplacé à chaque usage (rotation)")
+	}
+	// Le nouveau token fonctionne.
+	if _, err := svc.Refresh(ctx, pair2.RefreshToken); err != nil {
+		t.Fatalf("le nouveau refresh token doit être utilisable : %v", err)
+	}
+}
+
+func TestRefreshRejectsUnknownToken(t *testing.T) {
+	svc, _ := newTestService()
+	_, err := svc.Refresh(context.Background(), "token-jamais-emis")
+	if !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("err = %v, attendu ErrInvalidToken", err)
+	}
+}
+
+func TestRefreshRejectsExpiredToken(t *testing.T) {
+	store := newFakeStore()
+	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
+	// TTL de refresh négatif : tout token émis est déjà expiré.
+	svc := NewService(store, issuer, fakeVerifier{}, -time.Hour)
+	ctx := context.Background()
+	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	if err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	if _, err := svc.Refresh(ctx, pair.RefreshToken); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("err = %v, attendu ErrInvalidToken (expiré)", err)
+	}
+}
+
+func TestRefreshReuseRevokesAllTokens(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	if err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	pair2, err := svc.Refresh(ctx, pair.RefreshToken)
+	if err != nil {
+		t.Fatalf("Refresh : %v", err)
+	}
+
+	// Réutiliser l'ancien token (déjà tourné) = signe de vol → ErrTokenReused
+	// et révocation de TOUTE la session : le token le plus récent meurt aussi.
+	if _, err := svc.Refresh(ctx, pair.RefreshToken); !errors.Is(err, ErrTokenReused) {
+		t.Fatalf("err = %v, attendu ErrTokenReused", err)
+	}
+	if _, err := svc.Refresh(ctx, pair2.RefreshToken); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("après réutilisation, le dernier token doit être révoqué ; err = %v", err)
+	}
+}
+
+func TestOAuthLoginCreatesThenReusesAccount(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+
+	pair1, err := svc.OAuthLogin(ctx, "apple", "apple:sub-42:marie@icloud.example")
+	if err != nil {
+		t.Fatalf("OAuthLogin : %v", err)
+	}
+	id1, err := svc.Issuer().ParseAccessToken(pair1.AccessToken)
+	if err != nil {
+		t.Fatalf("access token : %v", err)
+	}
+
+	// Deuxième connexion avec le même sujet → même compte.
+	pair2, err := svc.OAuthLogin(ctx, "apple", "apple:sub-42:marie@icloud.example")
+	if err != nil {
+		t.Fatalf("OAuthLogin (2e) : %v", err)
+	}
+	id2, err := svc.Issuer().ParseAccessToken(pair2.AccessToken)
+	if err != nil {
+		t.Fatalf("access token : %v", err)
+	}
+	if id1 != id2 {
+		t.Fatalf("le même sujet OAuth doit retrouver le même compte (%s ≠ %s)", id1, id2)
+	}
+}
+
+func TestOAuthLoginRejectsInvalidIdentityToken(t *testing.T) {
+	svc, _ := newTestService()
+	_, err := svc.OAuthLogin(context.Background(), "apple", "google:sub:autre@example.org")
+	if !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("err = %v, attendu ErrInvalidToken", err)
+	}
+}
+
+type notConfiguredVerifier struct{}
+
+func (notConfiguredVerifier) Verify(context.Context, string, string) (Identity, error) {
+	return Identity{}, ErrOAuthNotConfigured
+}
+
+func TestOAuthLoginPropagatesNotConfigured(t *testing.T) {
+	store := newFakeStore()
+	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
+	svc := NewService(store, issuer, notConfiguredVerifier{}, time.Hour)
+	_, err := svc.OAuthLogin(context.Background(), "apple", "peu-importe")
+	if !errors.Is(err, ErrOAuthNotConfigured) {
+		t.Fatalf("err = %v, attendu ErrOAuthNotConfigured (pas un 401 trompeur)", err)
+	}
+}

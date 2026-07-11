@@ -1,0 +1,31 @@
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+.next/
+.expo/
+.turbo/
+*.tsbuildinfo
+
+# Go
+services/api/bin/
+*.test
+
+# Environnements
+.env
+.env.*
+!.env.example
+
+# Données volumineuses du pipeline (PBF, MNT, tuiles)
+tooling/osm-pipeline/data/
+
+# Divers
+.claude/scheduled_tasks.lock
+.DS_Store
+*.log
+coverage/
+
+# Sorties prebuild Expo (CNG)
+apps/mobile/ios/
+apps/mobile/android/

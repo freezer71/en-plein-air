@@ -1,0 +1,44 @@
+# Checkpoints & bivouac : la fiche affiche les spots suggérés, un appui long
+# pose un checkpoint typé, la liste permet de le supprimer.
+# Pré-requis : session connectée dans l'app (comme les autres flows).
+appId: app.enpleinair.mobile
+---
+- launchApp
+- openLink: enpleinair://sentier/col-de-tricot-5332686
+- extendedWaitUntil:
+    visible: "Col de Tricot"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 10000
+# Les spots bivouac suggérés sont annoncés dans la fiche.
+- assertVisible: ".*emplacement.s. de bivouac suggéré.*"
+
+# Appui long sur la carte → formulaire de checkpoint.
+- longPressOn:
+    point: 50%,18%
+- extendedWaitUntil:
+    visible:
+      id: "checkpoint-draft"
+    timeout: 8000
+# Choisir « Ravitaillement », nommer, enregistrer (pas de hideKeyboard : son
+# tap-through peut toucher « Annuler »).
+- tapOn:
+    id: "kind-ravitaillement"
+- tapOn:
+    id: "checkpoint-name"
+- inputText: "Test Maestro"
+- tapOn:
+    id: "checkpoint-save"
+# La ligne créée peut être sous la ligne de flottaison (compteur POI +
+# disclaimer eau au-dessus) : scroller jusqu'à elle.
+- scrollUntilVisible:
+    element: ".*Ravitaillement — Test Maestro.*"
+    direction: DOWN
+
+# Nettoyage : supprimer le checkpoint créé par ce test — le bouton porte un
+# accessibilityLabel « Supprimer <nom> » pour être ciblé sans ambiguïté.
+- tapOn: "Supprimer Test Maestro"
+- extendedWaitUntil:
+    notVisible: ".*Ravitaillement — Test Maestro.*"
+    timeout: 8000

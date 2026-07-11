@@ -1,0 +1,124 @@
+# Trips multi-jours : planification depuis la fiche (jours/coupures),
+# création, checklist illustrée cochable, provisions, liste des trips,
+# guide générique, puis nettoyage (suppression du trip).
+# Prérequis : session connectée dans l'app (comme les autres flows).
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+# Purger une éventuelle sortie active (la reprise auto rouvre le guidage).
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+- openLink: enpleinair://sentier/col-de-tricot-5332686
+- extendedWaitUntil:
+    visible: "Col de Tricot"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "trail-plan-trip"
+    direction: DOWN
+- tapOn:
+    id: "trail-plan-trip"
+- extendedWaitUntil:
+    visible: "Nouveau trip"
+    timeout: 10000
+# 2 jours par défaut → une coupure suggérée, ajustable.
+- extendedWaitUntil:
+    visible:
+      id: "cut-picker-0"
+    timeout: 10000
+- takeScreenshot: shots/trip-nouveau
+# Passer à 3 jours : une deuxième coupure apparaît.
+- tapOn:
+    id: "trip-days-plus"
+- extendedWaitUntil:
+    visible:
+      id: "cut-picker-1"
+    timeout: 8000
+- scrollUntilVisible:
+    element:
+      id: "trip-create"
+    direction: DOWN
+- tapOn:
+    id: "trip-create"
+- extendedWaitUntil:
+    visible:
+      id: "trip-detail"
+    timeout: 15000
+- assertVisible: "Jour 1"
+- takeScreenshot: shots/trip-detail
+
+# Checklist illustrée : cocher la tente, la progression bouge.
+- scrollUntilVisible:
+    element:
+      id: "checklist-item-tente"
+    direction: DOWN
+- tapOn:
+    id: "checklist-item-tente"
+- assertVisible: "1/.*préparés"
+# Provisions calculées pour le trip.
+- scrollUntilVisible:
+    element:
+      id: "provisions-total"
+    direction: DOWN
+- takeScreenshot: shots/trip-provisions
+
+# Onglet Trips : le trip créé apparaît dans la liste (le temps du fetch).
+- openLink: enpleinair://trips
+- extendedWaitUntil:
+    visible: "Mes trips"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Col de Tricot.*"
+    timeout: 10000
+- takeScreenshot: shots/trips-liste
+
+# Guide générique du sac, accessible hors trip.
+- tapOn:
+    id: "trips-guide-link"
+- extendedWaitUntil:
+    visible:
+      id: "guide-sac"
+    timeout: 10000
+- assertVisible: ".*préparés"
+
+# Nettoyage : supprimer TOUS les trips de test (y compris les restes de
+# runs échoués) jusqu'à retrouver l'état vide.
+- openLink: enpleinair://trips
+- extendedWaitUntil:
+    visible: "Mes trips"
+    timeout: 10000
+- repeat:
+    while:
+      visible: "Col de Tricot.*"
+    commands:
+      - tapOn: "Col de Tricot.*"
+      - extendedWaitUntil:
+          visible:
+            id: "trip-detail"
+          timeout: 15000
+      - scrollUntilVisible:
+          element:
+            id: "trip-delete"
+          direction: DOWN
+      - tapOn:
+          id: "trip-delete"
+      # Alerte de confirmation (action courte, distincte du bouton de page) —
+      # attendre son animation avant le tap.
+      - extendedWaitUntil:
+          visible: "Supprimer"
+          timeout: 8000
+      - tapOn: "Supprimer"
+      - extendedWaitUntil:
+          visible: "Mes trips"
+          timeout: 10000
+      - waitForAnimationToEnd:
+          timeout: 3000
+- assertVisible: "Aucun trip planifié.*"

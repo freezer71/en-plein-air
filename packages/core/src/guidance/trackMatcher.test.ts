@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import type { LatLng } from "../geo/index";
+import { TrackMatcher } from "./trackMatcher";
+
+// Construit un point à (dx, dy) mètres d'une origine (est = x, nord = y).
+const EARTH_RADIUS_M = 6_371_008.8;
+const DEG = Math.PI / 180;
+function pointAt(origin: LatLng, dx: number, dy: number): LatLng {
+  return {
+    lat: origin.lat + dy / EARTH_RADIUS_M / DEG,
+    lng: origin.lng + dx / (EARTH_RADIUS_M * Math.cos(origin.lat * DEG)) / DEG,
+  };
+}
+
+const START: LatLng = { lat: 45.9237, lng: 6.8694 };
+
+// Tracé en épingle à cheveux : 1 000 m vers l'est, 40 m vers le nord,
+// puis 1 000 m retour vers l'ouest. Les deux branches ne sont distantes
+// que de 40 m — le piège classique des lacets de montagne.
+const HAIRPIN: LatLng[] = [
+  pointAt(START, 0, 0),
+  pointAt(START, 1000, 0),
+  pointAt(START, 1000, 40),
+  pointAt(START, 0, 40),
+];
+
+function fix(dx: number, dy: number, timestamp = 0) {
+  const p = pointAt(START, dx, dy);
+  return { lat: p.lat, lng: p.lng, timestamp, accuracy: 5 };
+}
+
+describe("TrackMatcher — distances", () => {
+  it("calcule la longueur totale du tracé", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    expect(m.totalDistance).toBeGreaterThan(2035);
+    expect(m.totalDistance).toBeLessThan(2045);
+  });
+
+  it("au départ : sur le tracé, tout le chemin restant, cap du premier segment", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const s = m.update(fix(0, 0));
+    expect(s.crossTrackDistance).toBeLessThan(1);
+    expect(s.remainingDistance).toBeCloseTo(m.totalDistance, -1);
+    expect(s.targetBearing).toBeGreaterThan(85);
+    expect(s.targetBearing).toBeLessThan(95);
+    expect(s.offTrack).toBe(false);
+  });
+
+  it("à mi-parcours du premier segment : distance restante et écart cohérents", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const s = m.update(fix(500, 5));
+    expect(s.crossTrackDistance).toBeGreaterThan(4);
+    expect(s.crossTrackDistance).toBeLessThan(6);
+    expect(s.remainingDistance).toBeGreaterThan(1530);
+    expect(s.remainingDistance).toBeLessThan(1550);
+  });
+
+  it("proche de l'arrivée : distance restante quasi nulle", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, 0, 0));
+    m.update(fix(1000, 20, 1000));
+    m.update(fix(500, 40, 2000));
+    const s = m.update(fix(5, 40, 3000));
+    expect(s.remainingDistance).toBeLessThan(15);
+  });
+});
+
+describe("TrackMatcher — continuité dans les lacets", () => {
+  it("ne saute pas sur la branche retour de l'épingle", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, 5, 0));
+    // À (600, 25) : branche aller à 25 m, branche retour à 15 m seulement.
+    // Le plus-proche naïf sauterait sur le retour (restant ≈ 600 m) ; la
+    // continuité doit nous garder sur l'aller (restant ≈ 1 440 m).
+    const s = m.update(fix(600, 25, 5000));
+    expect(s.remainingDistance).toBeGreaterThan(1400);
+  });
+
+  it("passe légitimement sur la branche retour en suivant le virage", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(900, 0, 0));
+    m.update(fix(1000, 10, 60_000));
+    m.update(fix(1000, 35, 120_000));
+    const s = m.update(fix(800, 40, 180_000));
+    // along ≈ 1000 + 40 + 200 → restant ≈ 800 m.
+    expect(s.remainingDistance).toBeGreaterThan(780);
+    expect(s.remainingDistance).toBeLessThan(830);
+  });
+});
+
+describe("TrackMatcher — cap à suivre", () => {
+  it("la flèche anticipe le virage (lookahead le long du tracé)", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const s = m.update(fix(995, 0));
+    // À 5 m du virage nord, le point de visée (20 m en aval) est déjà dans
+    // la montée : le cap doit avoir tourné nettement vers le nord.
+    expect(s.targetBearing).toBeLessThan(45);
+  });
+});
+
+describe("TrackMatcher — hystérésis d'écart au tracé", () => {
+  // Les excursions se font au SUD (y négatif) : le nord de la branche aller
+  // est occupé par la branche retour de l'épingle (y = 40), qui est aussi
+  // un morceau légitime du tracé.
+  it("ne déclenche l'alerte qu'après 15 s au-delà de 50 m", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const first = m.update(fix(500, -60, 0));
+    expect(first.crossTrackDistance).toBeGreaterThan(55);
+    expect(first.offTrack).toBe(false);
+    expect(m.update(fix(500, -60, 10_000)).offTrack).toBe(false);
+    expect(m.update(fix(500, -60, 16_000)).offTrack).toBe(true);
+  });
+
+  it("reste en alerte dans la bande 35-50 m et se réarme sous 35 m", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, -60, 0));
+    m.update(fix(500, -60, 16_000));
+    // Bande d'hystérésis : toujours off-track.
+    expect(m.update(fix(500, -45, 20_000)).offTrack).toBe(true);
+    // Retour franc sous 35 m : alerte levée.
+    expect(m.update(fix(500, -30, 25_000)).offTrack).toBe(false);
+    // Et une nouvelle excursion repart de zéro (pas d'alerte immédiate).
+    expect(m.update(fix(500, -60, 30_000)).offTrack).toBe(false);
+  });
+
+  it("un passage bref au-delà de 50 m ne déclenche pas (bruit GPS)", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, -60, 0));
+    m.update(fix(500, -20, 5000));
+    expect(m.update(fix(500, -60, 12_000)).offTrack).toBe(false);
+  });
+});

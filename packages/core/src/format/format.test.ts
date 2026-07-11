@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { formatClock, formatDistanceM, formatDurationMin } from "./index";
+
+describe("formatClock", () => {
+  it("affiche m:ss sous l'heure", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(65_000)).toBe("1:05");
+    expect(formatClock(12 * 60_000 + 5_000)).toBe("12:05");
+  });
+
+  it("affiche h:mm:ss au-delà de l'heure", () => {
+    expect(formatClock(3_600_000)).toBe("1:00:00");
+    expect(formatClock(1 * 3_600_000 + 23 * 60_000 + 45_000)).toBe("1:23:45");
+  });
+
+  it("borne les valeurs invalides à 0:00", () => {
+    expect(formatClock(-5)).toBe("0:00");
+    expect(formatClock(Number.NaN)).toBe("0:00");
+  });
+});
+
+describe("formatDurationMin", () => {
+  it("affiche les petites durées en minutes", () => {
+    expect(formatDurationMin(45)).toBe("45 min");
+    expect(formatDurationMin(0)).toBe("0 min");
+  });
+
+  it("passe en heures avec minutes sur deux chiffres", () => {
+    expect(formatDurationMin(63)).toBe("1 h 03");
+    expect(formatDurationMin(125)).toBe("2 h 05");
+    expect(formatDurationMin(600)).toBe("10 h 00");
+  });
+
+  it("borne les valeurs invalides à 0", () => {
+    expect(formatDurationMin(-5)).toBe("0 min");
+    expect(formatDurationMin(Number.NaN)).toBe("0 min");
+  });
+});
+
+describe("formatDistanceM", () => {
+  it("affiche les petites distances en mètres entiers", () => {
+    expect(formatDistanceM(0)).toBe("0 m");
+    expect(formatDistanceM(45.4)).toBe("45 m");
+    expect(formatDistanceM(999)).toBe("999 m");
+  });
+
+  it("passe en kilomètres avec une décimale à virgule française", () => {
+    expect(formatDistanceM(1000)).toBe("1,0 km");
+    expect(formatDistanceM(1240)).toBe("1,2 km");
+    expect(formatDistanceM(9949)).toBe("9,9 km");
+  });
+
+  it("arrondit au kilomètre entier à partir de 10 km", () => {
+    expect(formatDistanceM(10_000)).toBe("10 km");
+    expect(formatDistanceM(16_700)).toBe("17 km");
+    expect(formatDistanceM(231_388)).toBe("231 km");
+  });
+
+  it("borne les valeurs négatives ou invalides à 0 m", () => {
+    expect(formatDistanceM(-12)).toBe("0 m");
+    expect(formatDistanceM(Number.NaN)).toBe("0 m");
+  });
+});

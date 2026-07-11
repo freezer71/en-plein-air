@@ -1,0 +1,266 @@
+package trails
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"enpleinair/api/internal/seed"
+)
+
+// ElevationFetcher complète l'altimétrie quand le GPX n'en contient pas.
+type ElevationFetcher interface {
+	Elevations(ctx context.Context, points []seed.Point) ([]float64, error)
+}
+
+// OpenMeteoElevations est l'implémentation par défaut (API gratuite,
+// lots de 100 points).
+type OpenMeteoElevations struct {
+	Client  *http.Client
+	BaseURL string
+}
+
+func (f *OpenMeteoElevations) Elevations(ctx context.Context, points []seed.Point) ([]float64, error) {
+	baseURL := f.BaseURL
+	if baseURL == "" {
+		baseURL = "https://api.open-meteo.com/v1/elevation"
+	}
+	client := f.Client
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	out := make([]float64, 0, len(points))
+	for start := 0; start < len(points); start += 100 {
+		end := min(start+100, len(points))
+		lats := make([]string, 0, end-start)
+		lngs := make([]string, 0, end-start)
+		for _, p := range points[start:end] {
+			lats = append(lats, fmt.Sprintf("%.6f", p.Lat))
+			lngs = append(lngs, fmt.Sprintf("%.6f", p.Lng))
+		}
+		url := fmt.Sprintf("%s?latitude=%s&longitude=%s",
+			baseURL, strings.Join(lats, ","), strings.Join(lngs, ","))
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			Elevation []float64 `json:"elevation"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		resp.Body.Close()
+		if err != nil || len(body.Elevation) != end-start {
+			return nil, fmt.Errorf("réponse elevation invalide : %v", err)
+		}
+		out = append(out, body.Elevation...)
+	}
+	return out, nil
+}
+
+// AdminHandler expose la gestion du catalogue, réservée au rôle admin.
+type AdminHandler struct {
+	store      *PgStore
+	elevations ElevationFetcher
+	waterways  WaterwayFetcher
+	pois       PoiFetcher
+}
+
+func NewAdminHandler(store *PgStore, elevations ElevationFetcher, waterways WaterwayFetcher) *AdminHandler {
+	if elevations == nil {
+		elevations = &OpenMeteoElevations{}
+	}
+	if waterways == nil {
+		waterways = &OverpassWaterways{}
+	}
+	return &AdminHandler{
+		store:      store,
+		elevations: elevations,
+		waterways:  waterways,
+		pois:       &OverpassPois{},
+	}
+}
+
+func (h *AdminHandler) Mount(r chi.Router, requireAuth, requireAdmin func(http.Handler) http.Handler) {
+	r.Group(func(r chi.Router) {
+		r.Use(requireAuth, requireAdmin)
+		r.Post("/admin/trails", h.create)
+		r.Patch("/admin/trails/{trailID}", h.update)
+		r.Delete("/admin/trails/{trailID}", h.delete)
+	})
+}
+
+const hysteresisM = 10
+
+func (h *AdminHandler) create(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name            string `json:"name"`
+		Ref             string `json:"ref"`
+		Description     string `json:"description"`
+		GPX             string `json:"gpx"`
+		TechnicityLevel *int   `json:"technicityLevel"`
+		RiskLevel       *int   `json:"riskLevel"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
+		return
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "missing_name", "le nom est obligatoire")
+		return
+	}
+	points, elevations, err := ParseGPX([]byte(req.GPX))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_gpx", err.Error())
+		return
+	}
+	if elevations == nil {
+		if elevations, err = h.elevations.Elevations(r.Context(), points); err != nil {
+			writeError(w, http.StatusBadGateway, "elevation_unavailable",
+				"altimétrie indisponible — réessayez ou fournissez un GPX avec altitudes")
+			return
+		}
+	}
+
+	enriched := enrich(points, elevations)
+	detail, err := h.store.InsertManual(r.Context(), ManualTrail{
+		Name:            strings.TrimSpace(req.Name),
+		Ref:             strings.TrimSpace(req.Ref),
+		Description:     strings.TrimSpace(req.Description),
+		Slug:            adminSlug(req.Name),
+		Points:          points,
+		TechnicityLevel: req.TechnicityLevel,
+		RiskLevel:       req.RiskLevel,
+		Enrichment:      enriched,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "création impossible")
+		return
+	}
+
+	// Suggestions de bivouac + POI eau/camp : enrichissement best effort —
+	// un échec ne doit pas faire échouer la création du sentier.
+	spots := ComputeBivouacSpots(r.Context(), h.waterways, points, enriched.Dists, elevations)
+	if err := h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots); err != nil {
+		log.Printf("spots bivouac de %s non enregistrés : %v", detail.Slug, err)
+	}
+	pois := ComputeTrailPois(r.Context(), h.pois, points, enriched.Dists)
+	if err := h.store.ReplacePois(r.Context(), detail.ID, pois); err != nil {
+		log.Printf("POI de %s non enregistrés : %v", detail.Slug, err)
+	}
+
+	writeJSON(w, http.StatusCreated, detail)
+}
+
+func (h *AdminHandler) update(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name            *string `json:"name"`
+		Ref             *string `json:"ref"`
+		Description     *string `json:"description"`
+		TechnicityLevel *int    `json:"technicityLevel"`
+		RiskLevel       *int    `json:"riskLevel"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
+		return
+	}
+	err := h.store.UpdateTrail(r.Context(), chi.URLParam(r, "trailID"), TrailPatch{
+		Name:            req.Name,
+		Ref:             req.Ref,
+		Description:     req.Description,
+		TechnicityLevel: req.TechnicityLevel,
+		RiskLevel:       req.RiskLevel,
+	})
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "mise à jour impossible")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *AdminHandler) delete(w http.ResponseWriter, r *http.Request) {
+	err := h.store.DeleteTrail(r.Context(), chi.URLParam(r, "trailID"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "suppression impossible")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Enrichment porte les valeurs calculées depuis la trace.
+type Enrichment struct {
+	LengthM     int
+	AscentM     int
+	DescentM    int
+	DurationMin int
+	EffortLevel int
+	Profile     [][2]float64
+	// Distances cumulées de chaque point (transitoire, non stocké).
+	Dists []float64
+}
+
+func enrich(points []seed.Point, elevations []float64) Enrichment {
+	length := 0.0
+	cumulative := make([]float64, len(points))
+	for i := 1; i < len(points); i++ {
+		length += seed.HaversineM(points[i-1], points[i])
+		cumulative[i] = length
+	}
+	ascent, descent := seed.AscentDescent(elevations, hysteresisM)
+
+	const profileSize = 100
+	step := max(1, len(points)/profileSize)
+	profile := make([][2]float64, 0, profileSize+1)
+	for i := 0; i < len(points); i += step {
+		profile = append(profile, [2]float64{cumulative[i], elevations[i]})
+	}
+	if (len(points)-1)%step != 0 {
+		profile = append(profile, [2]float64{length, elevations[len(points)-1]})
+	}
+
+	return Enrichment{
+		LengthM:     int(length),
+		AscentM:     int(ascent),
+		DescentM:    int(descent),
+		DurationMin: seed.DurationDIN33466(length, ascent, descent),
+		EffortLevel: seed.EffortLevel(length, ascent),
+		Profile:     profile,
+		Dists:       cumulative,
+	}
+}
+
+var adminSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+func adminSlug(name string) string {
+	s := strings.ToLower(name)
+	replacer := strings.NewReplacer(
+		"é", "e", "è", "e", "ê", "e", "ë", "e",
+		"à", "a", "â", "a", "ô", "o", "î", "i", "ï", "i",
+		"û", "u", "ù", "u", "ü", "u", "ç", "c", "'", "-",
+	)
+	s = strings.Trim(adminSlugRe.ReplaceAllString(replacer.Replace(s), "-"), "-")
+	suffix := make([]byte, 3)
+	_, _ = rand.Read(suffix)
+	return fmt.Sprintf("%s-%s", s, hex.EncodeToString(suffix))
+}

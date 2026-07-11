@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+/*
+ * En Plein Air — « carte topographique vivante ».
+ * Papier crème des cartes topo, encre vert sapin, rouge du balisage GR.
+ */
+:root {
+  --paper: #f6f3ea;
+  --paper-raised: #fffdf6;
+  --paper-sunken: #ede8da;
+  --ink: #1e3a2b;
+  --ink-soft: #4c6357;
+  --ink-faint: #8a9a90;
+  --blaze: #c0331b;
+  --blaze-soft: #e8d5cf;
+  --contour: #dcd4bf;
+  --trace: #c0331b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131a15;
+    --paper-raised: #1b241e;
+    --paper-sunken: #0d120f;
+    --ink: #e9e6da;
+    --ink-soft: #a9b5ac;
+    --ink-faint: #6d7a71;
+    --blaze: #e4593f;
+    --blaze-soft: #4a2018;
+    --contour: #24302833;
+    --trace: #e4593f;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-paper-sunken: var(--paper-sunken);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-blaze: var(--blaze);
+  --color-blaze-soft: var(--blaze-soft);
+  --color-contour: var(--contour);
+  --font-display: var(--font-fraunces);
+  --font-sans: var(--font-archivo);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-archivo), sans-serif;
+}
+
+/* Courbes de niveau en filigrane (texture d'arrière-plan des sections). */
+.bg-contours {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke='%238a9a90' stroke-opacity='0.16' stroke-width='1.1'%3E%3Cpath d='M-30 330c70-40 90-120 170-130s130 40 200 10 90-90 110-90'/%3E%3Cpath d='M-30 365c80-45 105-135 185-145s140 45 205 15 90-95 90-95'/%3E%3Cpath d='M-30 295c60-35 80-105 155-115s125 35 195 5 100-85 130-85'/%3E%3Cpath d='M-30 260c55-30 75-95 145-105s115 30 185 0 105-80 150-80'/%3E%3Cpath d='M-30 225c50-28 70-85 135-95s110 28 175-5 110-75 170-75'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Balise GR : la marque blanc/rouge peinte sur les rochers. */
+.gr-blaze {
+  display: inline-flex;
+  flex-direction: column;
+  width: 1.35rem;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+.gr-blaze::before {
+  content: "";
+  height: 0.42rem;
+  background: #fffdf6;
+}
+.gr-blaze::after {
+  content: "";
+  height: 0.42rem;
+  background: var(--blaze);
+}
+
+/* Apparition douce des blocs au chargement. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.rise-in {
+  animation: rise-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.rise-in-1 { animation-delay: 0.05s; }
+.rise-in-2 { animation-delay: 0.15s; }
+.rise-in-3 { animation-delay: 0.25s; }
+.rise-in-4 { animation-delay: 0.35s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in, .rise-in-1, .rise-in-2, .rise-in-3, .rise-in-4 {
+    animation: none;
+  }
+}
+
+/* Impression d'un trip : checklist papier — en-tête/nav masqués, cases
+   vides à cocher au crayon, deux colonnes compactes. */
+@media print {
+  header,
+  footer {
+    display: none !important;
+  }
+  .print-checklist {
+    column-count: 2;
+    column-gap: 2.5rem;
+  }
+  .print-checklist section {
+    break-inside: avoid;
+  }
+  .print-checkbox {
+    background: transparent !important;
+    border-color: #3a3630 !important;
+    color: transparent !important;
+  }
+}

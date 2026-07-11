@@ -1,0 +1,31 @@
+# Déploiement VPS (Hetzner/Scaleway) : API Go derrière Caddy (TLS automatique).
+# La base Postgres+PostGIS est managée chez Supabase — rien à héberger ici.
+# Le VPS doit rester jetable : aucune donnée persistante hors volumes Caddy.
+
+services:
+  api:
+    image: ${API_IMAGE:-ghcr.io/OWNER/en-plein-air-api:latest}
+    restart: unless-stopped
+    environment:
+      EPA_ENV: ${EPA_ENV:-prod}
+      PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL}
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  caddy_data:
+  caddy_config:

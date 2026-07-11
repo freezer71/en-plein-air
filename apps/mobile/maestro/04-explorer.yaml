@@ -1,0 +1,24 @@
+# Écran Explorer : marqueur → tracé + carte d'info, bascule liste.
+# Prérequis : position simulée posée près de Chamonix (comme flow 02).
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Rechercher un sentier…"
+    timeout: 20000
+# La position de l'utilisateur est un calque de carte (user-dot), invisible
+# pour l'arbre d'accessibilité — vérifiée visuellement via les captures.
+- tapOn:
+    id: "marker-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Lac Cornu"
+    timeout: 10000
+- assertVisible: "Voir la fiche"
+- takeScreenshot: shots/explorer-selection
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 10000
+- takeScreenshot: shots/explorer-liste

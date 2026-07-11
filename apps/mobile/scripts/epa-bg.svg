@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#f6f3ea"/>
+  <!-- Courbes de niveau en filigrane, l'identité du site -->
+  <g fill="none" stroke="#8a9a90" stroke-opacity="0.35" stroke-width="10">
+    <path d="M-40 872 C 200 822, 320 922, 560 872 S 900 812, 1070 862"/>
+    <path d="M-40 946 C 220 896, 340 996, 580 946 S 920 886, 1070 936"/>
+    <path d="M-40 150 C 200 100, 320 200, 560 150 S 900 90, 1070 140"/>
+  </g>
+</svg>

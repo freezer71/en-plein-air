@@ -1,0 +1,382 @@
+"use client";
+
+import type { BivouacSpot, Checkpoint, CheckpointKind, TrailPoi } from "@epa/api-client";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api, useSession } from "@/lib/web-session";
+import { initialMapStyleUrl, MapStyleToggle } from "@/lib/map-styles";
+
+interface Props {
+  slug: string;
+  geometry: GeoJSON.MultiLineString;
+  /** Emplacements de bivouac suggérés (calculés côté serveur). */
+  spots: BivouacSpot[];
+  /** POI OSM proches du tracé : points d'eau, aires de bivouac. */
+  pois: TrailPoi[];
+}
+
+export const CHECKPOINT_KINDS: { kind: CheckpointKind; emoji: string; label: string }[] = [
+  { kind: "bivouac", emoji: "⛺", label: "Bivouac" },
+  { kind: "eau", emoji: "💧", label: "Eau" },
+  { kind: "ravitaillement", emoji: "🥖", label: "Ravitaillement" },
+  { kind: "repos", emoji: "💤", label: "Repos" },
+  { kind: "vue", emoji: "🌄", label: "Point de vue" },
+  { kind: "autre", emoji: "📍", label: "Autre" },
+];
+
+const kindMeta = (kind: string) =>
+  CHECKPOINT_KINDS.find((k) => k.kind === kind) ?? CHECKPOINT_KINDS[5];
+
+/**
+ * Carte de la fiche sentier : tracé, spots bivouac suggérés (⛺ vert) et
+ * checkpoints personnels — posés d'un clic en mode ajout.
+ */
+export function TrailPoiMap({ slug, geometry, spots, pois }: Props) {
+  const router = useRouter();
+  const status = useSession((s) => s.status);
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const [mapReady, setMapReady] = useState(false);
+
+  const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+  addingRef.current = adding;
+  const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);
+  const [draftKind, setDraftKind] = useState<CheckpointKind>("bivouac");
+  const [draftName, setDraftName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(() => {
+    if (useSession.getState().status !== "signedIn") return;
+    api
+      .GET("/trails/{slug}/checkpoints", { params: { path: { slug } } })
+      .then((res) => setCheckpoints(res.data?.checkpoints ?? []))
+      .catch(() => {});
+  }, [slug]);
+
+  useEffect(() => {
+    if (status === "signedIn") reload();
+    else setCheckpoints([]);
+  }, [status, reload]);
+
+  // Création différée de la carte (Strict Mode dev : cf. trail-map.tsx).
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    let map: maplibregl.Map | null = null;
+    const deferred = setTimeout(() => {
+      map = createTrailMap(el, geometry);
+      map.on("click", (e) => {
+        if (!addingRef.current) return;
+        setDraft({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+      });
+      mapRef.current = map;
+      setMapReady(true);
+    }, 0);
+    return () => {
+      clearTimeout(deferred);
+      mapRef.current = null;
+      setMapReady(false);
+      map?.remove();
+    };
+  }, [geometry]);
+
+  // Synchronisation des marqueurs (spots suggérés + POI + checkpoints + brouillon).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    for (const spot of spots) {
+      const el = document.createElement("div");
+      el.className =
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#2e7d46] text-sm shadow-md";
+      el.textContent = "⛺";
+      el.title = "Emplacement de bivouac suggéré";
+      const details = [
+        spot.slopePct != null ? `pente ${spot.slopePct.toFixed(1)} %` : null,
+        spot.waterDistM != null ? `eau à ${spot.waterDistM} m` : null,
+        spot.elevationM != null ? `${spot.elevationM} m d'altitude` : null,
+        `à ${(spot.alongM / 1000).toFixed(1)} km du départ`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([spot.lng, spot.lat])
+        .setPopup(
+          new maplibregl.Popup({ offset: 18 }).setHTML(
+            `<strong>Bivouac suggéré</strong><br/><span style="font-size:12px">${details}</span>`,
+          ),
+        )
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+
+    for (const poi of pois) {
+      const el = document.createElement("div");
+      const isCamp = poi.kind === "camp";
+      const potable = poi.potable === true;
+      el.className =
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-sm shadow-md " +
+        (isCamp
+          ? "border-white bg-[#b26a00]"
+          : potable
+            ? "border-white bg-[#208AEF]"
+            : "border-[#208AEF] bg-paper-raised");
+      el.textContent = isCamp ? "🏕" : "💧";
+      const label = isCamp
+        ? "Aire de bivouac"
+        : potable
+          ? "Eau potable (OSM)"
+          : "Source — eau à traiter";
+      el.title = poi.name || label;
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([poi.lng, poi.lat])
+        .setPopup(
+          new maplibregl.Popup({ offset: 18 }).setHTML(
+            `<strong>${poi.name ? escapePoiHTML(poi.name) : label}</strong>` +
+              (poi.name ? `<br/><span style="font-size:12px">${label}</span>` : "") +
+              `<br/><span style="font-size:12px">à ${(poi.alongM / 1000).toFixed(1)} km du départ</span>`,
+          ),
+        )
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+
+    for (const cp of checkpoints) {
+      const meta = kindMeta(cp.kind);
+      const el = document.createElement("div");
+      el.className =
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-paper-raised text-sm shadow-md";
+      el.textContent = meta.emoji;
+      el.title = cp.name || meta.label;
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([cp.lng, cp.lat])
+        .setPopup(
+          new maplibregl.Popup({ offset: 18 }).setText(
+            cp.name ? `${meta.label} — ${cp.name}` : meta.label,
+          ),
+        )
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+
+    if (draft) {
+      const el = document.createElement("div");
+      el.className =
+        "flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-blaze bg-paper-raised text-base shadow-md";
+      el.textContent = kindMeta(draftKind).emoji;
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([draft.lng, draft.lat])
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+  }, [spots, pois, checkpoints, draft, draftKind, mapReady]);
+
+  const saveDraft = async () => {
+    if (!draft) return;
+    setBusy(true);
+    const res = await api.POST("/trails/{slug}/checkpoints", {
+      params: { path: { slug } },
+      body: { kind: draftKind, name: draftName.trim(), lat: draft.lat, lng: draft.lng },
+    });
+    setBusy(false);
+    if (res.data) {
+      setCheckpoints((prev) => [...prev, res.data]);
+      setDraft(null);
+      setDraftName("");
+      setAdding(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    setBusy(true);
+    await api.DELETE("/me/checkpoints/{checkpointId}", {
+      params: { path: { checkpointId: id } },
+    });
+    setBusy(false);
+    setCheckpoints((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  return (
+    <div>
+      <div
+        ref={container}
+        className={`h-96 w-full overflow-hidden rounded-xl border border-contour ${
+          adding ? "cursor-crosshair" : ""
+        }`}
+      />
+
+      <div className="mt-4 rounded-2xl border border-contour bg-paper-raised p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-semibold">
+            Checkpoints &amp; bivouac
+          </h2>
+          {status === "signedIn" ? (
+            <button
+              onClick={() => {
+                setAdding((v) => !v);
+                setDraft(null);
+              }}
+              data-testid="poi-add-toggle"
+              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                adding
+                  ? "bg-paper-sunken text-ink"
+                  : "bg-ink text-paper-raised hover:bg-blaze"
+              }`}>
+              {adding ? "Annuler" : "+ Ajouter un point"}
+            </button>
+          ) : (
+            <button
+              onClick={() => router.push("/connexion")}
+              className="text-sm text-blaze underline underline-offset-4">
+              Connectez-vous pour poser vos checkpoints
+            </button>
+          )}
+        </div>
+
+        {adding && !draft && (
+          <p className="mt-3 text-sm text-ink-soft">
+            Cliquez sur la carte à l&apos;endroit voulu — bivouac,
+            ravitaillement, pause…
+          </p>
+        )}
+
+        {draft && (
+          <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="poi-draft-form">
+            <div className="flex flex-wrap gap-1.5">
+              {CHECKPOINT_KINDS.map(({ kind, emoji, label }) => (
+                <button
+                  key={kind}
+                  onClick={() => setDraftKind(kind)}
+                  aria-pressed={draftKind === kind}
+                  className={`rounded-full border px-3 py-1 text-sm ${
+                    draftKind === kind
+                      ? "border-ink bg-ink text-paper-raised"
+                      : "border-contour bg-paper-raised text-ink-soft hover:border-ink"
+                  }`}>
+                  {emoji} {label}
+                </button>
+              ))}
+            </div>
+            <input
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              placeholder="Nom (optionnel)"
+              className="w-44 rounded-xl border border-contour bg-paper-raised px-3 py-1.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze"
+            />
+            <button
+              onClick={() => void saveDraft()}
+              disabled={busy}
+              data-testid="poi-save"
+              className="rounded-full bg-blaze px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+              Enregistrer
+            </button>
+          </div>
+        )}
+
+        <ul className="mt-4 space-y-2">
+          {spots.length > 0 && (
+            <li className="text-xs text-ink-faint">
+              ⛺ {spots.length} emplacement{spots.length > 1 ? "s" : ""} de
+              bivouac suggéré{spots.length > 1 ? "s" : ""} sur le tracé —
+              terrain peu pentu, à distance raisonnable de l&apos;eau. Vérifiez
+              la réglementation locale avant de camper.
+            </li>
+          )}
+          {pois.length > 0 && (
+            <li className="text-xs text-ink-faint">
+              💧 {pois.filter((p) => p.kind === "water").length} point(s)
+              d&apos;eau · 🏕 {pois.filter((p) => p.kind === "camp").length}{" "}
+              aire(s) de bivouac (OpenStreetMap). Potabilité indicative, jamais
+              garantie — traitez l&apos;eau en montagne.
+            </li>
+          )}
+          {checkpoints.map((cp) => {
+            const meta = kindMeta(cp.kind);
+            return (
+              <li
+                key={cp.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-contour px-3 py-2 text-sm">
+                <span>
+                  {meta.emoji} <strong>{meta.label}</strong>
+                  {cp.name && <span className="text-ink-soft"> — {cp.name}</span>}
+                </span>
+                <button
+                  onClick={() => void remove(cp.id)}
+                  disabled={busy}
+                  className="text-xs text-ink-faint underline-offset-4 hover:text-blaze hover:underline">
+                  Supprimer
+                </button>
+              </li>
+            );
+          })}
+          {status === "signedIn" && checkpoints.length === 0 && (
+            <li className="text-sm text-ink-soft">
+              Aucun checkpoint pour l&apos;instant.
+            </li>
+          )}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function escapePoiHTML(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function createTrailMap(
+  el: HTMLDivElement,
+  geometry: GeoJSON.MultiLineString,
+): maplibregl.Map {
+  const coords = geometry.coordinates.flat();
+  const bounds = coords.reduce(
+    (b, c) => b.extend(c as [number, number]),
+    new maplibregl.LngLatBounds(
+      coords[0] as [number, number],
+      coords[0] as [number, number],
+    ),
+  );
+
+  const map = new maplibregl.Map({
+    container: el,
+    style: initialMapStyleUrl(),
+    bounds,
+    fitBoundsOptions: { padding: 40 },
+    // L'attribution est portée par MapStyleToggle (attribution IGN incluse).
+    attributionControl: false,
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  map.addControl(new MapStyleToggle());
+
+  // "style.load" refire à chaque bascule de fond : le tracé est redessiné.
+  map.on("style.load", () => {
+    map.addSource("trail", {
+      type: "geojson",
+      data: { type: "Feature", properties: {}, geometry },
+    });
+    map.addLayer({
+      id: "trail-casing",
+      type: "line",
+      source: "trail",
+      paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
+      layout: { "line-cap": "round", "line-join": "round" },
+    });
+    map.addLayer({
+      id: "trail-line",
+      type: "line",
+      source: "trail",
+      paint: { "line-color": "#c0331b", "line-width": 4 },
+      layout: { "line-cap": "round", "line-join": "round" },
+    });
+  });
+
+  return map;
+}

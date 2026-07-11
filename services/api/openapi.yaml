@@ -1,0 +1,1024 @@
+openapi: 3.1.0
+info:
+  title: En Plein Air API
+  description: >
+    API du backend Go d'En Plein Air. Contrat unique entre le serveur et les
+    clients mobile/web — le client TypeScript (`@epa/api-client`) est généré
+    depuis ce fichier.
+  version: 0.1.0
+servers:
+  - url: https://api.enpleinair.example/v1
+    description: Production (domaine à définir)
+  - url: http://localhost:8080/v1
+    description: Développement local
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      summary: Créer un compte avec email et mot de passe
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 12
+                displayName:
+                  type: string
+      responses:
+        "201":
+          description: Compte créé, session ouverte
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "409":
+          $ref: "#/components/responses/Error"
+  /auth/login:
+    post:
+      operationId: login
+      summary: Se connecter avec email et mot de passe
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Session ouverte
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/oauth/{provider}:
+    post:
+      operationId: oauthLogin
+      summary: Se connecter via un token d'identité Apple ou Google
+      tags: [auth]
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [apple, google]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identityToken]
+              properties:
+                identityToken:
+                  type: string
+      responses:
+        "200":
+          description: Session ouverte (compte créé au premier passage)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Error"
+  /auth/refresh:
+    post:
+      operationId: refresh
+      summary: Renouveler la paire de tokens (rotation du refresh token)
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: Nouvelle paire de tokens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me:
+    get:
+      operationId: me
+      summary: Profil de l'utilisateur authentifié
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Profil
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, email, displayName, role]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  email:
+                    type: string
+                    format: email
+                  displayName:
+                    type: string
+                  role:
+                    type: string
+                    enum: [user, admin]
+        "401":
+          $ref: "#/components/responses/Error"
+  /trails:
+    get:
+      operationId: listTrails
+      summary: Rechercher des sentiers (autour d'un point ou par texte)
+      tags: [trails]
+      parameters:
+        - name: near
+          in: query
+          description: "Position « lat,lng » pour la recherche autour de soi"
+          schema:
+            type: string
+        - name: q
+          in: query
+          description: Recherche par nom
+          schema:
+            type: string
+        - name: effort
+          in: query
+          description: "Niveaux d'effort à inclure, séparés par des virgules (ex. « 1,2 »)"
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        "200":
+          description: Sentiers correspondants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trails]
+                properties:
+                  trails:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrailSummary"
+  /trails/{slug}:
+    get:
+      operationId: getTrail
+      summary: Fiche détaillée d'un sentier (avec tracé)
+      tags: [trails]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fiche du sentier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrailDetail"
+        "404":
+          $ref: "#/components/responses/Error"
+  /me/saved-trails:
+    get:
+      operationId: listSavedTrails
+      summary: Sentiers sauvegardés de l'utilisateur
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Sentiers sauvegardés (les plus récents d'abord)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trails]
+                properties:
+                  trails:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrailSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/saved-trails/{trailId}:
+    put:
+      operationId: saveTrail
+      summary: Sauvegarder un sentier (idempotent)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Sauvegardé
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unsaveTrail
+      summary: Retirer un sentier des sauvegardés
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Retiré
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/trips:
+    get:
+      operationId: listMyTrips
+      summary: Trips multi-jours de l'utilisateur
+      tags: [trips]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Trips (les plus récents d'abord)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trips]
+                properties:
+                  trips:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Trip"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTrip
+      summary: Planifier un trip multi-jours sur un sentier
+      tags: [trips]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripCreate"
+      responses:
+        "201":
+          description: Trip créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /me/trips/{tripId}:
+    parameters:
+      - name: tripId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getMyTrip
+      summary: Détail d'un trip
+      tags: [trips]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateMyTrip
+      summary: Modifier un trip (PATCH partiel)
+      tags: [trips]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TripUpdate"
+      responses:
+        "200":
+          description: Trip mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trip"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyTrip
+      summary: Supprimer un trip
+      tags: [trips]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Supprimé
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/gpx:
+    get:
+      operationId: exportTrailGpx
+      summary: Export GPX du tracé (altitudes incluses)
+      tags: [trails]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fichier GPX 1.1 en pièce jointe
+          content:
+            application/gpx+xml:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/pois:
+    get:
+      operationId: listTrailPois
+      summary: Points d'eau et aires de bivouac OSM proches du tracé
+      description: >
+        Points d'intérêt dérivés d'OpenStreetMap à moins de 200 m du tracé :
+        eau (fontaines, sources, robinets — potabilité indicative, jamais
+        garantie) et aires de bivouac/camping officielles.
+      tags: [trails]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: POI ordonnés le long du tracé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pois]
+                properties:
+                  pois:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrailPoi"
+        "404":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/bivouac-spots:
+    get:
+      operationId: listBivouacSpots
+      summary: Emplacements de bivouac suggérés le long du tracé
+      description: >
+        Emplacements standardisés calculés automatiquement : pente locale
+        faible, ni trop proche ni trop loin d'un cours d'eau.
+      tags: [trails]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Spots suggérés, ordonnés le long du tracé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [spots]
+                properties:
+                  spots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BivouacSpot"
+        "404":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/checkpoints:
+    get:
+      operationId: listCheckpoints
+      summary: Mes checkpoints sur ce sentier
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Checkpoints personnels, dans l'ordre de création
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checkpoints]
+                properties:
+                  checkpoints:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Checkpoint"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCheckpoint
+      summary: Poser un checkpoint sur ce sentier
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, lat, lng]
+              properties:
+                kind:
+                  $ref: "#/components/schemas/CheckpointKind"
+                name:
+                  type: string
+                lat:
+                  type: number
+                lng:
+                  type: number
+      responses:
+        "201":
+          description: Checkpoint créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Checkpoint"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /me/checkpoints/{checkpointId}:
+    delete:
+      operationId: deleteCheckpoint
+      summary: Supprimer un de mes checkpoints
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: checkpointId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Supprimé
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /weather:
+    get:
+      operationId: getWeather
+      summary: Prévisions condensées au point donné (Open-Meteo, corrigées d'altitude)
+      tags: [weather]
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: elevation
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Prévisions actuelles + 12 h + éphéméride
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forecast"
+        "400":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /admin/trails:
+    post:
+      operationId: adminCreateTrail
+      summary: Créer un sentier depuis une trace GPX (admin)
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, gpx]
+              properties:
+                name:
+                  type: string
+                ref:
+                  type: string
+                description:
+                  type: string
+                gpx:
+                  type: string
+                  description: Contenu du fichier GPX (XML)
+                technicityLevel:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                riskLevel:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        "201":
+          description: Sentier créé et enrichi (distance, dénivelé, durée, effort)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrailDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /admin/trails/{trailId}:
+    patch:
+      operationId: adminUpdateTrail
+      summary: Modifier un sentier (admin, champs optionnels)
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                ref:
+                  type: string
+                description:
+                  type: string
+                technicityLevel:
+                  type: integer
+                riskLevel:
+                  type: integer
+      responses:
+        "200":
+          description: Mis à jour
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteTrail
+      summary: Supprimer un sentier (admin)
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Supprimé
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: Erreur applicative
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+  schemas:
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, expiresIn]
+      properties:
+        accessToken:
+          type: string
+          description: JWT court (~15 min)
+        refreshToken:
+          type: string
+          description: Token opaque rotatif, stocké haché côté serveur
+        expiresIn:
+          type: integer
+          description: Durée de vie de l'access token en secondes
+    TrailSummary:
+      type: object
+      required: [id, slug, name, lengthM]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        ref:
+          type: string
+          description: Référence du balisage (ex. « GR 20 »)
+        lengthM:
+          type: integer
+        ascentM:
+          type: integer
+        durationEstMin:
+          type: integer
+        effortLevel:
+          type: integer
+          minimum: 1
+          maximum: 5
+        distanceM:
+          type: integer
+          description: Distance au point « near » de la recherche, en mètres
+        savedAt:
+          type: string
+          format: date-time
+          description: Date de sauvegarde (listes de sentiers sauvegardés)
+        startLat:
+          type: number
+          description: Latitude du départ du tracé (marqueurs de carte)
+        startLng:
+          type: number
+          description: Longitude du départ du tracé
+    TrailDetail:
+      allOf:
+        - $ref: "#/components/schemas/TrailSummary"
+        - type: object
+          required: [geometry, description]
+          properties:
+            description:
+              type: string
+            descentM:
+              type: integer
+            technicityLevel:
+              type: integer
+              minimum: 1
+              maximum: 5
+            riskLevel:
+              type: integer
+              minimum: 1
+              maximum: 5
+            geometry:
+              description: Tracé GeoJSON (MultiLineString, WGS84)
+              type: object
+            elevationProfile:
+              description: Échantillons [distance_m, altitude_m]
+              type: array
+              items:
+                type: array
+                items:
+                  type: number
+    CheckpointKind:
+      type: string
+      enum: [bivouac, eau, ravitaillement, repos, vue, autre]
+    Checkpoint:
+      type: object
+      required: [id, kind, name, lat, lng, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/CheckpointKind"
+        name:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+    TrailPoi:
+      type: object
+      required: [kind, lat, lng, alongM]
+      properties:
+        kind:
+          type: string
+          enum: [water, camp]
+        lat:
+          type: number
+        lng:
+          type: number
+        alongM:
+          type: integer
+          description: Distance depuis le départ le long du tracé
+        name:
+          type: string
+        potable:
+          type: boolean
+          description: >
+            Eau uniquement — true : potable explicite (OSM), false : non
+            potable taggée, absent : source sans information (à traiter).
+    BivouacSpot:
+      type: object
+      required: [lat, lng, alongM, score]
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        alongM:
+          type: integer
+          description: Position le long du tracé, en mètres depuis le départ
+        elevationM:
+          type: integer
+        slopePct:
+          type: number
+          description: Pente locale moyenne (%)
+        waterDistM:
+          type: integer
+          description: Distance au cours d'eau le plus proche (absent si inconnu)
+        score:
+          type: number
+          description: Qualité de l'emplacement (0 à 1)
+    Trip:
+      type: object
+      required: [id, trail, days, partySize, cuts, checkedItems, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        trail:
+          $ref: "#/components/schemas/TrailSummary"
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        partySize:
+          type: integer
+          minimum: 1
+          maximum: 12
+        startDate:
+          type: string
+          format: date
+        cuts:
+          type: array
+          description: Coupures d'étapes (alongM), strictement croissantes, longueur days-1
+          items:
+            type: integer
+        checkedItems:
+          type: array
+          description: Ids d'items cochés de la checklist (@epa/core)
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TripCreate:
+      type: object
+      required: [trailId, days, partySize, cuts]
+      properties:
+        trailId:
+          type: string
+          format: uuid
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        partySize:
+          type: integer
+          minimum: 1
+          maximum: 12
+        startDate:
+          type: string
+          format: date
+          description: Vide ou absente pour un trip sans date
+        cuts:
+          type: array
+          items:
+            type: integer
+    TripUpdate:
+      type: object
+      description: PATCH partiel — les champs absents restent inchangés
+      properties:
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+        partySize:
+          type: integer
+          minimum: 1
+          maximum: 12
+        startDate:
+          type: string
+          description: Chaîne vide pour effacer la date
+        cuts:
+          type: array
+          items:
+            type: integer
+        checkedItems:
+          type: array
+          items:
+            type: string
+    Forecast:
+      type: object
+      required: [fetchedAt, current, hourly, daily, sunrise, sunset]
+      properties:
+        fetchedAt:
+          type: string
+          format: date-time
+          description: Horodatage de récupération (bandeau de fraîcheur)
+        current:
+          type: object
+          required: [temperatureC, windSpeedKmh, weatherCode]
+          properties:
+            temperatureC:
+              type: number
+            windSpeedKmh:
+              type: number
+            weatherCode:
+              type: integer
+              description: Code WMO Open-Meteo (0 clair, 61+ pluie, 95+ orage)
+        hourly:
+          type: array
+          items:
+            type: object
+            required: [time, temperatureC, precipitationMm, precipitationProbability, windSpeedKmh, weatherCode]
+            properties:
+              time:
+                type: string
+              temperatureC:
+                type: number
+              precipitationMm:
+                type: number
+              precipitationProbability:
+                type: integer
+              windSpeedKmh:
+                type: number
+              weatherCode:
+                type: integer
+        daily:
+          type: array
+          description: Prévision quotidienne sur 7 jours (fenêtres « quand partir »)
+          items:
+            type: object
+            required:
+              [
+                date,
+                weatherCode,
+                temperatureMinC,
+                temperatureMaxC,
+                precipitationMm,
+                precipitationProbability,
+                windSpeedMaxKmh,
+                sunrise,
+                sunset,
+              ]
+            properties:
+              date:
+                type: string
+              weatherCode:
+                type: integer
+              temperatureMinC:
+                type: number
+              temperatureMaxC:
+                type: number
+              precipitationMm:
+                type: number
+              precipitationProbability:
+                type: integer
+              windSpeedMaxKmh:
+                type: number
+              sunrise:
+                type: string
+              sunset:
+                type: string
+        sunrise:
+          type: string
+        sunset:
+          type: string

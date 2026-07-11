@@ -1,0 +1,54 @@
+package httpserver
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"enpleinair/api/internal/auth"
+	"enpleinair/api/internal/config"
+	"enpleinair/api/internal/trails"
+	"enpleinair/api/internal/trips"
+	"enpleinair/api/internal/weather"
+)
+
+// New construit le routeur HTTP de l'API. pool et authSvc peuvent être nil
+// en dev tant que la base n'est pas configurée — /health le signale et les
+// routes d'auth ne sont pas montées.
+// Les groupes de routes métier (trails, outings, shares, live, weather,
+// packs) seront montés ici au fil des jalons.
+func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Handler {
+	r := chi.NewRouter()
+
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(corsMiddleware(cfg.CORSOrigins, cfg.Env == "dev"))
+
+	r.Get("/health", handleHealth(cfg, pool))
+
+	weatherSvc := weather.New(cfg.WeatherBaseURL, 10*time.Minute)
+
+	r.Route("/v1", func(r chi.Router) {
+		r.Get("/weather", weatherSvc.HandleForecast)
+		if authSvc != nil {
+			authHandler := auth.NewHandler(authSvc)
+			authHandler.Mount(r)
+			if pool != nil {
+				trailStore := trails.NewPgStore(pool)
+				trails.NewHandler(trailStore).Mount(r, authHandler.RequireAuth)
+				trails.NewAdminHandler(trailStore, nil, nil).
+					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
+				trips.NewHandler(trips.NewPgStore(pool)).Mount(r, authHandler.RequireAuth)
+			}
+		}
+		// Jalons suivants : outings, shares, live, packs
+	})
+
+	return r
+}

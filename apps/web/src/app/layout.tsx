@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import { Archivo, Fraunces } from "next/font/google";
+import Link from "next/link";
+import "./globals.css";
+
+import { SiteHeader } from "@/components/site-header";
+
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  axes: ["opsz"],
+});
+
+const archivo = Archivo({
+  variable: "--font-archivo",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "En Plein Air — randonnées et bivouacs",
+  description:
+    "Sentiers de randonnée en France, guidage GPS hors ligne, spots et réglementation de bivouac, météo de montagne.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="fr"
+      className={`${fraunces.variable} ${archivo.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
+        <SiteHeader />
+        <div className="flex flex-1 flex-col">{children}</div>
+        <footer className="border-t border-contour bg-paper-sunken/60">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-xs text-ink-faint">
+            <span className="flex items-center gap-2">
+              <span className="gr-blaze scale-75" aria-hidden />
+              En Plein Air
+            </span>
+            <span>En cas d&apos;urgence en montagne : 112</span>
+            <nav className="ml-auto flex gap-4">
+              <Link href="/confidentialite" className="hover:text-ink">
+                Confidentialité
+              </Link>
+              <Link href="/mentions-legales" className="hover:text-ink">
+                Mentions légales
+              </Link>
+              <Link href="/donnees-osm" className="hover:text-ink">
+                Données OSM
+              </Link>
+            </nav>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}

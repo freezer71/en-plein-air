@@ -1,0 +1,99 @@
+package trails
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"enpleinair/api/internal/seed"
+)
+
+// ManualTrail est un sentier créé par un administrateur (sans identifiant OSM).
+type ManualTrail struct {
+	Name            string
+	Ref             string
+	Description     string
+	Slug            string
+	Points          []seed.Point
+	TechnicityLevel *int
+	RiskLevel       *int
+	Enrichment      Enrichment
+}
+
+func (s *PgStore) InsertManual(ctx context.Context, t ManualTrail) (Detail, error) {
+	var wkt strings.Builder
+	wkt.WriteString("MULTILINESTRING((")
+	for i, p := range t.Points {
+		if i > 0 {
+			wkt.WriteString(",")
+		}
+		fmt.Fprintf(&wkt, "%.6f %.6f", p.Lng, p.Lat)
+	}
+	wkt.WriteString("))")
+
+	profileJSON, err := json.Marshal(t.Enrichment.Profile)
+	if err != nil {
+		return Detail{}, err
+	}
+
+	var id string
+	err = s.pool.QueryRow(ctx, `
+		INSERT INTO trails (slug, name, ref, description, geom, geom_simplified,
+			length_m, ascent_m, descent_m, duration_est_min, effort_level,
+			technicity_level, risk_level, elevation_profile)
+		VALUES ($1, $2, NULLIF($3, ''), $4,
+			ST_GeomFromText($5, 4326),
+			ST_SimplifyPreserveTopology(ST_GeomFromText($5, 4326), 0.00005),
+			$6, $7, $8, $9, $10, $11, $12, $13)
+		RETURNING id`,
+		t.Slug, t.Name, t.Ref, t.Description, wkt.String(),
+		t.Enrichment.LengthM, t.Enrichment.AscentM, t.Enrichment.DescentM,
+		t.Enrichment.DurationMin, t.Enrichment.EffortLevel,
+		t.TechnicityLevel, t.RiskLevel, profileJSON,
+	).Scan(&id)
+	if err != nil {
+		return Detail{}, fmt.Errorf("insertion : %w", err)
+	}
+	return s.GetBySlug(ctx, t.Slug)
+}
+
+// TrailPatch est une mise à jour partielle (nil = champ inchangé).
+type TrailPatch struct {
+	Name            *string
+	Ref             *string
+	Description     *string
+	TechnicityLevel *int
+	RiskLevel       *int
+}
+
+func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) error {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE trails SET
+			name = COALESCE($2, name),
+			ref = COALESCE($3, ref),
+			description = COALESCE($4, description),
+			technicity_level = COALESCE($5, technicity_level),
+			risk_level = COALESCE($6, risk_level)
+		WHERE id = $1`,
+		id, patch.Name, patch.Ref, patch.Description,
+		patch.TechnicityLevel, patch.RiskLevel)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *PgStore) DeleteTrail(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM trails WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

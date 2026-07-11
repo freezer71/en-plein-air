@@ -1,0 +1,147 @@
+# Fiche sentier : stats + checkpoints + météo, puis démarrage du guidage.
+# Prérequis : session ouverte et position simulée posée au départ du sentier
+# (xcrun simctl location).
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+# Purger une éventuelle sortie active : la reprise automatique rouvre le
+# guidage au lancement — on la termine pour partir d'un état propre.
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier…"
+    timeout: 20000
+# L'Explorer ouvre en mode carte : basculer en liste pour viser le sentier.
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Lac Cornu.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+# Graphe + frise météo des prochaines heures (sous la carte météo, plus bas).
+- scrollUntilVisible:
+    element:
+      id: "weather-chart"
+    direction: DOWN
+- assertVisible:
+    id: "weather-timeline"
+- takeScreenshot: shots/fiche-sentier
+- scrollUntilVisible:
+    element: "Démarrer le guidage"
+    centerElement: true
+- tapOn:
+    id: "trail-start"
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 20000
+# Contrôles de carte : zoom, recadrage, recentrage (suivi engagé).
+- assertVisible:
+    id: "map-zoom-in"
+- assertVisible:
+    id: "map-fit-trail"
+- assertVisible:
+    id: "map-recenter"
+- tapOn:
+    id: "map-zoom-out"
+- tapOn:
+    id: "map-recenter"
+# Bascule d'orientation : nord en haut puis retour direction en haut.
+- assertVisible:
+    id: "map-orientation"
+- tapOn:
+    id: "map-orientation"
+- tapOn:
+    id: "map-orientation"
+- takeScreenshot: shots/guidage-sur-trace
+
+# Panneau « Météo & bivouac » : jour restant, prochain spot, prochaines heures.
+- tapOn:
+    id: "guidance-weather"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-weather-sheet"
+    timeout: 8000
+- assertVisible:
+    id: "daylight-left"
+- assertVisible:
+    id: "next-bivouac-spot"
+- takeScreenshot: shots/guidage-meteo
+- tapOn:
+    id: "guidance-weather-close"
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 8000
+
+# Chrono de sortie : visible, pausable, repris.
+- assertVisible:
+    id: "outing-elapsed"
+- tapOn:
+    id: "outing-pause"
+- assertVisible: "Reprendre"
+- tapOn:
+    id: "outing-pause"
+- assertVisible: "Pause"
+
+# Points de sortie : poser « Ma tente » à la position GPS courante…
+- tapOn:
+    id: "outing-mark"
+- extendedWaitUntil:
+    visible:
+      id: "marker-sheet"
+    timeout: 8000
+- tapOn:
+    id: "marker-kind-tente"
+- extendedWaitUntil:
+    visible:
+      id: "outing-marker-tente"
+    timeout: 8000
+# … puis mode retour : bandeau de distance vers la tente.
+- tapOn:
+    id: "outing-marker-tente"
+- extendedWaitUntil:
+    visible:
+      id: "return-banner"
+    timeout: 8000
+- assertVisible:
+    id: "return-distance"
+- takeScreenshot: shots/guidage-retour-tente
+- tapOn:
+    id: "return-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "return-banner"
+    timeout: 8000
+
+# Reprise rapide : app tuée puis relancée → retour direct en guidage,
+# marqueurs de sortie conservés.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 25000
+- assertVisible:
+    id: "outing-elapsed"
+- assertVisible:
+    id: "outing-marker-tente"
+- takeScreenshot: shots/guidage-reprise
+
+# Terminer efface la sortie active : plus de reprise au prochain lancement.
+- tapOn:
+    id: "outing-finish"
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Rechercher un sentier…"
+    timeout: 25000

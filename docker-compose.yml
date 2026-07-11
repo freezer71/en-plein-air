@@ -1,0 +1,47 @@
+# Environnement de développement local.
+# La base reproduit le Postgres+PostGIS managé (Supabase) utilisé en prod.
+#
+#   docker compose up -d db      # démarrer la base
+#   make migrate                 # appliquer les migrations goose
+#   make api                     # lancer l'API Go branchée dessus
+#
+# Le port 54322 (convention Supabase local) évite tout conflit avec un
+# Postgres déjà installé sur la machine.
+
+services:
+  db:
+    # imresamu/postgis = build multi-arch (arm64 inclus) des images PostGIS
+    # officielles, qui n'existent qu'en amd64.
+    image: imresamu/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: epa
+      POSTGRES_PASSWORD: epa
+      POSTGRES_DB: epa
+    ports:
+      - "54322:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U epa -d epa"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  # API Go conteneurisée (optionnelle : en dev quotidien, préférer `make api`
+  # qui recompile instantanément). Utile pour tester l'image de prod.
+  api:
+    build: ./services/api
+    profiles: ["api"]
+    environment:
+      EPA_ENV: dev
+      PORT: "8080"
+      DATABASE_URL: postgres://epa:epa@db:5432/epa
+    ports:
+      - "8781:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:

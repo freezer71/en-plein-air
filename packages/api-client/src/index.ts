@@ -1,0 +1,24 @@
+import createOpenApiClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type ApiClient = ReturnType<typeof createClient>;
+export type Checkpoint = components["schemas"]["Checkpoint"];
+export type CheckpointKind = components["schemas"]["CheckpointKind"];
+export type BivouacSpot = components["schemas"]["BivouacSpot"];
+export type TrailPoi = components["schemas"]["TrailPoi"];
+export type Trip = components["schemas"]["Trip"];
+
+/**
+ * Client HTTP typé, généré depuis services/api/openapi.yaml
+ * (`pnpm --filter @epa/api-client generate` après tout changement d'API).
+ * Un `fetch` personnalisé peut être injecté (ex. refresh transparent sur 401).
+ */
+export function createClient(
+  baseUrl: string,
+  options?: { fetch?: typeof globalThis.fetch },
+) {
+  return createOpenApiClient<paths>({
+    baseUrl,
+    ...(options?.fetch ? { fetch: options.fetch } : {}),
+  });
+}

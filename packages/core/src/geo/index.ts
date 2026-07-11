@@ -1,0 +1,138 @@
+/** Coordonnée géographique WGS84 (degrés décimaux). */
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** Point projeté en repère local plan (mètres), valable à l'échelle d'une randonnée. */
+export interface LocalXY {
+  x: number;
+  y: number;
+}
+
+const EARTH_RADIUS_M = 6_371_008.8;
+const DEG = Math.PI / 180;
+
+/** Distance géodésique (haversine) en mètres. */
+export function haversineDistance(a: LatLng, b: LatLng): number {
+  const dLat = (b.lat - a.lat) * DEG;
+  const dLng = (b.lng - a.lng) * DEG;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(a.lat * DEG) * Math.cos(b.lat * DEG) * sinLng * sinLng;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Cap initial de a vers b, en degrés [0, 360). */
+export function bearing(a: LatLng, b: LatLng): number {
+  const φ1 = a.lat * DEG;
+  const φ2 = b.lat * DEG;
+  const dLng = (b.lng - a.lng) * DEG;
+  const y = Math.sin(dLng) * Math.cos(φ2);
+  const x =
+    Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(dLng);
+  const θ = Math.atan2(y, x) / DEG;
+  return (θ + 360) % 360;
+}
+
+/**
+ * Projection équirectangulaire autour d'une origine locale.
+ * Suffisamment précise (< 0,1 % d'erreur) à l'échelle d'un itinéraire de
+ * randonnée ; permet des calculs point-segment en géométrie plane.
+ */
+export function toLocalXY(origin: LatLng, p: LatLng): LocalXY {
+  const x = (p.lng - origin.lng) * DEG * Math.cos(origin.lat * DEG) * EARTH_RADIUS_M;
+  const y = (p.lat - origin.lat) * DEG * EARTH_RADIUS_M;
+  return { x, y };
+}
+
+/**
+ * Projette `p` sur le segment [a, b] (repère local plan).
+ * Retourne le point projeté, la distance à ce point et la position
+ * relative t ∈ [0, 1] le long du segment.
+ */
+export function projectOnSegment(
+  p: LocalXY,
+  a: LocalXY,
+  b: LocalXY,
+): { point: LocalXY; distance: number; t: number } {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby;
+  const t =
+    len2 === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
+  const point = { x: a.x + t * abx, y: a.y + t * aby };
+  const dx = p.x - point.x;
+  const dy = p.y - point.y;
+  return { point, distance: Math.hypot(dx, dy), t };
+}
+
+/** Différence angulaire signée minimale entre deux caps, en degrés (-180, 180]. */
+export function angleDelta(fromDeg: number, toDeg: number): number {
+  let d = (toDeg - fromDeg) % 360;
+  if (d > 180) d -= 360;
+  if (d <= -180) d += 360;
+  return d;
+}
+
+/**
+ * Altitude interpolée linéairement à la distance d dans un profil
+ * [distance cumulée, altitude], bornée aux extrémités (miroir TS du
+ * seed.ElevationAt du backend Go). Null sur profil vide.
+ */
+export function elevationAtM(
+  profile: readonly (readonly [number, number])[],
+  d: number,
+): number | null {
+  if (profile.length === 0) return null;
+  const first = profile[0]!;
+  if (d <= first[0]) return first[1];
+  const last = profile[profile.length - 1]!;
+  if (d >= last[0]) return last[1];
+  for (let i = 1; i < profile.length; i++) {
+    const b = profile[i]!;
+    if (d <= b[0]) {
+      const a = profile[i - 1]!;
+      if (b[0] === a[0]) return b[1];
+      const t = (d - a[0]) / (b[0] - a[0]);
+      return a[1] + t * (b[1] - a[1]);
+    }
+  }
+  return last[1];
+}
+
+/**
+ * Point interpolé à `atM` mètres le long d'une polyligne (distances
+ * haversine cumulées), borné aux extrémités. Null sur polyligne vide.
+ */
+export function pointAtM(line: readonly LatLng[], atM: number): LatLng | null {
+  if (line.length === 0) return null;
+  if (atM <= 0 || line.length === 1) return line[0]!;
+  let traveled = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const seg = haversineDistance(a, b);
+    if (traveled + seg >= atM) {
+      const t = seg === 0 ? 0 : (atM - traveled) / seg;
+      return { lat: a.lat + t * (b.lat - a.lat), lng: a.lng + t * (b.lng - a.lng) };
+    }
+    traveled += seg;
+  }
+  return line[line.length - 1]!;
+}
+
+/**
+ * Cap cible exprimé relativement à l'orientation du téléphone (boussole),
+ * normalisé [0, 360) — la rotation à appliquer à la flèche de guidage.
+ */
+export function headingRelativeBearing(
+  targetBearingDeg: number,
+  headingDeg: number,
+): number {
+  return ((targetBearingDeg - headingDeg) % 360 + 360) % 360;
+}

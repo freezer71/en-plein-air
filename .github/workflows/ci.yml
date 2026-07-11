@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ts:
+    name: TypeScript (apps + packages)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Le client API doit être à jour vis-à-vis du contrat OpenAPI.
+      - name: Vérifier la fraîcheur du client généré
+        run: |
+          pnpm --filter @epa/api-client generate
+          git diff --exit-code packages/api-client/src/schema.d.ts \
+            || (echo "::error::schema.d.ts n'est pas à jour — lancer 'pnpm --filter @epa/api-client generate'" && exit 1)
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  go:
+    name: Go (services/api)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    services:
+      postgres:
+        image: imresamu/postgis:17-3.5
+        env:
+          POSTGRES_USER: epa
+          POSTGRES_PASSWORD: epa
+          POSTGRES_DB: epa_test
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U epa -d epa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+        env:
+          TEST_DATABASE_URL: postgres://epa:epa@localhost:54322/epa_test
+      - name: Build de l'image Docker
+        run: docker build -t en-plein-air-api:ci .
+
+  # Le déploiement VPS (push image + docker compose up par SSH) sera ajouté
+  # quand le VPS et le registre seront provisionnés.

@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { CatalogueMap } from "@/components/catalogue-map";
+import { TrailCard } from "@/components/trail-card";
+import { TrailFilters } from "@/components/trail-filters";
+import { listTrails } from "@/lib/api";
+
+export const metadata: Metadata = {
+  title: "Sentiers de randonnée — En Plein Air",
+  description:
+    "Catalogue de sentiers de randonnée : recherche par position et difficulté, distance, dénivelé, durée estimée.",
+};
+
+interface Props {
+  searchParams: Promise<{ q?: string; effort?: string; near?: string }>;
+}
+
+export default async function SentiersPage({ searchParams }: Props) {
+  const { q, effort, near } = await searchParams;
+  const trails = await listTrails({ q, effort, near });
+
+  return (
+    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl font-semibold tracking-tight">
+            Sentiers
+          </h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            {near ? "Autour de vous" : "Autour de Chamonix"} · données dérivées
+            d&apos;OpenStreetMap
+          </p>
+        </div>
+        <p className="text-sm text-ink-faint">
+          {trails.length} sentier{trails.length > 1 ? "s" : ""}
+        </p>
+      </header>
+
+      <div className="mt-6">
+        <Suspense>
+          <TrailFilters />
+        </Suspense>
+      </div>
+
+      {trails.length === 0 ? (
+        <p className="mt-16 text-center text-ink-soft">
+          Aucun sentier ne correspond à ces filtres.
+        </p>
+      ) : (
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+          <ul className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {trails.map((trail) => (
+              <li key={trail.id}>
+                <TrailCard trail={trail} />
+              </li>
+            ))}
+          </ul>
+          {/* Carte façon Airbnb : collante à droite sur grand écran. */}
+          <div className="hidden lg:block">
+            <div className="sticky top-24 h-[calc(100vh-8rem)]">
+              <CatalogueMap trails={trails} />
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,156 @@
+package trails
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"enpleinair/api/internal/auth"
+)
+
+type Handler struct {
+	store *PgStore
+}
+
+func NewHandler(store *PgStore) *Handler { return &Handler{store: store} }
+
+// Mount monte les routes du catalogue sous /v1. Les routes personnelles
+// (sentiers sauvegardés) sont protégées par le middleware d'auth fourni.
+func (h *Handler) Mount(r chi.Router, requireAuth func(http.Handler) http.Handler) {
+	r.Get("/trails", h.list)
+	r.Get("/trails/{slug}", h.get)
+	r.Get("/trails/{slug}/gpx", h.exportGPX)
+	r.Get("/trails/{slug}/bivouac-spots", h.listBivouacSpots)
+	r.Get("/trails/{slug}/pois", h.listPois)
+
+	r.Group(func(r chi.Router) {
+		r.Use(requireAuth)
+		r.Get("/me/saved-trails", h.listSaved)
+		r.Put("/me/saved-trails/{trailID}", h.save)
+		r.Delete("/me/saved-trails/{trailID}", h.unsave)
+		r.Get("/trails/{slug}/checkpoints", h.listCheckpoints)
+		r.Post("/trails/{slug}/checkpoints", h.createCheckpoint)
+		r.Delete("/me/checkpoints/{checkpointID}", h.deleteCheckpoint)
+	})
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	var near *Near
+	if raw := q.Get("near"); raw != "" {
+		parts := strings.SplitN(raw, ",", 2)
+		if len(parts) != 2 {
+			writeError(w, http.StatusBadRequest, "invalid_near", "near attend « lat,lng »")
+			return
+		}
+		lat, errLat := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+		lng, errLng := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+		if errLat != nil || errLng != nil || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+			writeError(w, http.StatusBadRequest, "invalid_near", "near attend « lat,lng »")
+			return
+		}
+		near = &Near{Lat: lat, Lng: lng}
+	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+
+	var efforts []int
+	if raw := q.Get("effort"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			level, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil || level < 1 || level > 5 {
+				writeError(w, http.StatusBadRequest, "invalid_effort", "effort attend des niveaux 1 à 5 séparés par des virgules")
+				return
+			}
+			efforts = append(efforts, level)
+		}
+	}
+
+	list, err := h.store.List(r.Context(), near, q.Get("q"), efforts, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trails": list})
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (h *Handler) exportGPX(w http.ResponseWriter, r *http.Request) {
+	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	data, err := WriteGPX(detail)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	w.Header().Set("Content-Type", "application/gpx+xml")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+detail.Slug+`.gpx"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (h *Handler) listSaved(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	list, err := h.store.ListSaved(r.Context(), userID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trails": list})
+}
+
+func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	err := h.store.Save(r.Context(), userID, chi.URLParam(r, "trailID"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) unsave(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	if err := h.store.Unsave(r.Context(), userID, chi.URLParam(r, "trailID")); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeJSON(w http.ResponseWriter, code int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, code int, errCode, message string) {
+	writeJSON(w, code, map[string]string{"code": errCode, "message": message})
+}

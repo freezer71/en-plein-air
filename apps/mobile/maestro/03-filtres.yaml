@@ -1,0 +1,30 @@
+# Recherche et filtres de difficulté sur la liste des sentiers.
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Rechercher un sentier…"
+    timeout: 20000
+# Passage en vue liste, puis recherche : le sentier créé par l'admin web
+# doit apparaître.
+- tapOn:
+    id: "explore-toggle-mode"
+- tapOn:
+    id: "trails-search"
+- inputText: "cascade"
+- extendedWaitUntil:
+    visible: "Cascade de Bérard.*"
+    timeout: 10000
+- takeScreenshot: shots/recherche-cascade
+# Filtre effort 1 : la Cascade (facile) reste, le Lac Cornu (3/5) disparaît.
+- tapOn:
+    id: "trails-search"
+- eraseText
+- tapOn:
+    id: "chip-effort-1"
+- extendedWaitUntil:
+    visible: "Cascade de Bérard.*"
+    timeout: 10000
+- assertNotVisible: "Lac Cornu.*"
+- takeScreenshot: shots/filtre-effort-1

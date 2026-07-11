@@ -1,0 +1,54 @@
+# Sélecteur de fond de carte : la fiche affiche la pilule « IGN », la bascule
+# active le Plan IGN (attribution « © IGN » affichée) puis revient au fond
+# libre. Vérifie aussi la carte « Quand partir » et le bouton d'export GPX.
+appId: app.enpleinair.mobile
+---
+- launchApp
+- openLink: enpleinair://sentier/col-de-tricot-5332686
+- extendedWaitUntil:
+    visible: "Col de Tricot"
+    timeout: 15000
+
+# Fond libre actif : la pilule propose de passer au Plan IGN (le texte
+# accessible du bouton est son accessibilityLabel, pas « IGN »).
+- assertVisible:
+    id: "map-style-toggle"
+- assertVisible: ".*passer à Plan IGN.*"
+
+# Bascule vers le Plan IGN : attribution obligatoire + retour proposé.
+- tapOn:
+    id: "map-style-toggle"
+- extendedWaitUntil:
+    visible: ".*© IGN — Géoplateforme.*"
+    timeout: 10000
+- assertVisible: ".*passer à Carte libre.*"
+- takeScreenshot: shots/fond-plan-ign
+
+# Retour au fond libre : l'attribution IGN disparaît.
+- tapOn:
+    id: "map-style-toggle"
+- extendedWaitUntil:
+    notVisible: ".*© IGN — Géoplateforme.*"
+    timeout: 10000
+
+# « Quand partir » : pastilles 7 jours sélectionnables + détail du jour.
+- scrollUntilVisible:
+    element:
+      id: "weather-windows"
+    direction: DOWN
+- assertVisible: "Quand partir"
+- assertVisible: ".*Meilleur jour.*"
+# Sélectionner un jour futur : le détail et l'heure limite suivent.
+- tapOn:
+    id: "weather-day-2"
+- assertVisible:
+    id: "weather-day-detail"
+- assertVisible: ".*finir de jour.*"
+
+# Export GPX : le bouton est présent en bas de fiche (le share sheet natif
+# n'est pas piloté par Maestro — on s'arrête à sa présence).
+- scrollUntilVisible:
+    element:
+      id: "trail-export-gpx"
+    direction: DOWN
+- assertVisible: "Exporter en GPX"

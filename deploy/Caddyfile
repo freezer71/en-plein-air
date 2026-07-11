@@ -1,0 +1,5 @@
+# Remplacer par le domaine réel de l'API (ex. api.enpleinair.fr).
+# Caddy obtient et renouvelle le certificat TLS automatiquement.
+api.enpleinair.example {
+	reverse_proxy api:8080
+}

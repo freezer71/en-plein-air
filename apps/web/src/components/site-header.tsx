@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+
+import { BrandLogo } from "@/components/brand-logo";
+import { useSession } from "@/lib/web-session";
+
+/** En-tête commun : logo montagne + navigation + état de session. */
+export function SiteHeader() {
+  const { status, user, bootstrap, logout } = useSession();
+
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-contour bg-paper/90 backdrop-blur">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-6">
+        <Link href="/" className="flex items-center gap-3">
+          <BrandLogo size={32} />
+          <span className="font-display text-xl font-semibold tracking-tight">
+            En Plein Air
+          </span>
+        </Link>
+
+        <nav className="ml-auto flex items-center gap-5 text-sm">
+          <Link href="/sentiers" className="hover:text-blaze">
+            Sentiers
+          </Link>
+          {status === "signedIn" && (
+            <Link href="/favoris" className="hover:text-blaze">
+              Favoris
+            </Link>
+          )}
+          {status === "signedIn" && (
+            <Link href="/trips" className="hover:text-blaze">
+              Trips
+            </Link>
+          )}
+          {user?.role === "admin" && (
+            <Link
+              href="/admin"
+              className="rounded-full border border-blaze px-3 py-1 text-blaze hover:bg-blaze hover:text-paper-raised">
+              Admin
+            </Link>
+          )}
+          {status === "signedIn" && user ? (
+            <span className="flex items-center gap-3">
+              <span className="hidden text-ink-soft sm:inline">
+                {user.displayName || user.email}
+              </span>
+              <button
+                onClick={logout}
+                className="text-ink-faint underline-offset-4 hover:underline">
+                Déconnexion
+              </button>
+            </span>
+          ) : (
+            <Link
+              href="/connexion"
+              className="rounded-full bg-ink px-4 py-1.5 text-paper-raised transition-colors hover:bg-blaze">
+              Connexion
+            </Link>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}
