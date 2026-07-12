@@ -1,0 +1,77 @@
+# Contrôles de la carte d'accueil : zoom ± et recentrage sur la position
+# (le recentrage relance la recherche → puce « Autour de moi » active).
+# Prérequis : position simulée posée près de Chamonix (comme flows 02/04).
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+# Purger une éventuelle sortie active (reprise automatique du guidage).
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+
+# Les trois contrôles sont là (le recentrage n'apparaît qu'avec un fix GPS).
+- assertVisible:
+    id: "map-zoom-in"
+- assertVisible:
+    id: "map-zoom-out"
+- extendedWaitUntil:
+    visible:
+      id: "map-recenter"
+    timeout: 15000
+
+# Zoom + / zoom − : le niveau de zoom est un état de la caméra, invisible
+# pour l'arbre d'accessibilité — vérifié visuellement via les captures.
+- tapOn:
+    id: "map-zoom-in"
+- tapOn:
+    id: "map-zoom-in"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: shots/controles-zoom-in
+- tapOn:
+    id: "map-zoom-out"
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Recentrage : la caméra glisse sur la position et la recherche se relance
+# autour d'elle — la puce « Autour de moi » passe à l'état actif.
+- assertVisible:
+    id: "chip-near-me"
+    selected: false
+- tapOn:
+    id: "map-recenter"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: "chip-near-me"
+      selected: true
+    timeout: 10000
+- takeScreenshot: shots/controles-recentrage
+
+# Permission localisation refusée : zoom ± toujours là, recentrage absent.
+# Maestro ré-accorde toutes les permissions au launchApp par défaut — le
+# refus doit être déclaré ici (valeurs iOS : always / inUse / never).
+- launchApp:
+    stopApp: true
+    permissions:
+      location: never
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+- assertVisible:
+    id: "map-zoom-in"
+- assertVisible:
+    id: "map-zoom-out"
+- assertNotVisible:
+    id: "map-recenter"

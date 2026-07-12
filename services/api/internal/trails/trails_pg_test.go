@@ -65,7 +65,7 @@ func TestListNearOrdersByDistance(t *testing.T) {
 	ctx := context.Background()
 
 	// Depuis Chamonix : le Balcon d'abord, le Tour des Fiz ensuite.
-	list, err := store.List(ctx, &Near{Lat: 45.92, Lng: 6.87}, "", nil, 10)
+	list, err := store.List(ctx, ListParams{Near: &Near{Lat: 45.92, Lng: 6.87}, Limit: 10})
 	if err != nil {
 		t.Fatalf("List : %v", err)
 	}
@@ -90,9 +90,70 @@ func TestListNearOrdersByDistance(t *testing.T) {
 	}
 }
 
+func TestListNearWithRadiusExcludesFarTrails(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	near := &Near{Lat: 45.92, Lng: 6.87}
+
+	// 5 km : seul le Balcon (le Tour des Fiz est à ~20 km).
+	bounded, err := store.List(ctx, ListParams{Near: near, RadiusM: 5_000, Limit: 10})
+	if err != nil {
+		t.Fatalf("List radius 5 km : %v", err)
+	}
+	if len(bounded) != 1 || bounded[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("radius 5 km : %+v", bounded)
+	}
+
+	// 100 km (plafond) : les deux.
+	wide, err := store.List(ctx, ListParams{Near: near, RadiusM: 100_000, Limit: 10})
+	if err != nil || len(wide) != 2 {
+		t.Fatalf("radius 100 km : %+v, %v", wide, err)
+	}
+
+	// 0 = sans borne : comportement historique.
+	unbounded, err := store.List(ctx, ListParams{Near: near, Limit: 10})
+	if err != nil || len(unbounded) != 2 {
+		t.Fatalf("sans radius : %+v, %v", unbounded, err)
+	}
+
+	// Sous le plancher : clampé à 1 km, le Balcon (< 500 m) reste visible.
+	floor, err := store.List(ctx, ListParams{Near: near, RadiusM: 50, Limit: 10})
+	if err != nil || len(floor) != 1 || floor[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("radius clampé au plancher : %+v, %v", floor, err)
+	}
+}
+
+func TestListPaginatesWithStableOrder(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+
+	// Branche near (tri par distance) : pages de 1, disjointes et couvrantes.
+	near := &Near{Lat: 45.92, Lng: 6.87}
+	wantByDistance := []string{"balcon-de-chamonix-101", "tour-des-fiz-102"}
+	for i, want := range wantByDistance {
+		page, err := store.List(ctx, ListParams{Near: near, Limit: 1, Offset: i})
+		if err != nil || len(page) != 1 || page[0].Slug != want {
+			t.Fatalf("near offset %d : %+v, %v (attendu %s)", i, page, err, want)
+		}
+	}
+	empty, err := store.List(ctx, ListParams{Near: near, Limit: 1, Offset: 2})
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("near offset 2 : %+v, %v (attendu vide)", empty, err)
+	}
+
+	// Branche nom (tri alphabétique) : Balcon avant Tour.
+	wantByName := []string{"balcon-de-chamonix-101", "tour-des-fiz-102"}
+	for i, want := range wantByName {
+		page, err := store.List(ctx, ListParams{Limit: 1, Offset: i})
+		if err != nil || len(page) != 1 || page[0].Slug != want {
+			t.Fatalf("nom offset %d : %+v, %v (attendu %s)", i, page, err, want)
+		}
+	}
+}
+
 func TestListFullTextSearch(t *testing.T) {
 	store, _ := newTestStore(t)
-	list, err := store.List(context.Background(), nil, "fiz", nil, 10)
+	list, err := store.List(context.Background(), ListParams{Q: "fiz", Limit: 10})
 	if err != nil {
 		t.Fatalf("List : %v", err)
 	}
@@ -105,7 +166,7 @@ func TestListFiltersByEffort(t *testing.T) {
 	store, _ := newTestStore(t)
 	ctx := context.Background()
 
-	easy, err := store.List(ctx, nil, "", []int{1, 2}, 10)
+	easy, err := store.List(ctx, ListParams{Efforts: []int{1, 2}, Limit: 10})
 	if err != nil {
 		t.Fatalf("List efforts 1-2 : %v", err)
 	}
@@ -113,7 +174,7 @@ func TestListFiltersByEffort(t *testing.T) {
 		t.Fatalf("efforts 1-2 : %+v", easy)
 	}
 
-	hard, err := store.List(ctx, nil, "", []int{4, 5}, 10)
+	hard, err := store.List(ctx, ListParams{Efforts: []int{4, 5}, Limit: 10})
 	if err != nil {
 		t.Fatalf("List efforts 4-5 : %v", err)
 	}
@@ -122,7 +183,7 @@ func TestListFiltersByEffort(t *testing.T) {
 	}
 
 	// Filtres combinés avec near : tri par distance conservé.
-	both, err := store.List(ctx, &Near{Lat: 45.92, Lng: 6.87}, "", []int{1, 4}, 10)
+	both, err := store.List(ctx, ListParams{Near: &Near{Lat: 45.92, Lng: 6.87}, Efforts: []int{1, 4}, Limit: 10})
 	if err != nil || len(both) != 2 || both[0].Slug != "balcon-de-chamonix-101" {
 		t.Fatalf("near + efforts : %+v, %v", both, err)
 	}
@@ -149,7 +210,7 @@ func TestGetBySlugReturnsGeometryAndProfile(t *testing.T) {
 		t.Fatalf("détail inattendu : %+v", detail)
 	}
 	var geom struct {
-		Type        string          `json:"type"`
+		Type        string         `json:"type"`
 		Coordinates [][][2]float64 `json:"coordinates"`
 	}
 	if err := json.Unmarshal(detail.GeometryGeoJSON, &geom); err != nil {

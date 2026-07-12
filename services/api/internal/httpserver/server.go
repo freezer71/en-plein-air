@@ -10,6 +10,7 @@ import (
 
 	"enpleinair/api/internal/auth"
 	"enpleinair/api/internal/config"
+	"enpleinair/api/internal/geocode"
 	"enpleinair/api/internal/trails"
 	"enpleinair/api/internal/trips"
 	"enpleinair/api/internal/weather"
@@ -33,9 +34,11 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 	r.Get("/health", handleHealth(cfg, pool))
 
 	weatherSvc := weather.New(cfg.WeatherBaseURL, 10*time.Minute)
+	geocodeHandler := geocode.NewHandler(&geocode.IGN{BaseURL: cfg.GeocodeBaseURL})
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Get("/weather", weatherSvc.HandleForecast)
+		r.Get("/geocode", geocodeHandler.HandleSearch)
 		if authSvc != nil {
 			authHandler := auth.NewHandler(authSvc)
 			authHandler.Mount(r)

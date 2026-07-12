@@ -7,6 +7,8 @@ export type CheckpointKind = components["schemas"]["CheckpointKind"];
 export type BivouacSpot = components["schemas"]["BivouacSpot"];
 export type TrailPoi = components["schemas"]["TrailPoi"];
 export type Trip = components["schemas"]["Trip"];
+export type Place = components["schemas"]["Place"];
+export type TrailSummary = components["schemas"]["TrailSummary"];
 
 /**
  * Client HTTP typé, généré depuis services/api/openapi.yaml

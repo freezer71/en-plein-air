@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { CatalogueMap } from "@/components/catalogue-map";
+import { Pagination } from "@/components/pagination";
 import { TrailCard } from "@/components/trail-card";
 import { TrailFilters } from "@/components/trail-filters";
 import { listTrails } from "@/lib/api";
@@ -13,12 +14,22 @@ export const metadata: Metadata = {
 };
 
 interface Props {
-  searchParams: Promise<{ q?: string; effort?: string; near?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    effort?: string;
+    near?: string;
+    lieu?: string;
+    page?: string;
+  }>;
 }
 
 export default async function SentiersPage({ searchParams }: Props) {
-  const { q, effort, near } = await searchParams;
-  const trails = await listTrails({ q, effort, near });
+  const { q, effort, near, lieu, page: pageRaw } = await searchParams;
+  const page = Math.max(1, Number.parseInt(pageRaw ?? "1", 10) || 1);
+  const { trails, nextOffset } = await listTrails({ q, effort, near }, page);
+
+  const subtitle =
+    near && lieu ? `Autour de ${lieu}` : near ? "Autour de vous" : "Autour de Chamonix";
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
@@ -28,12 +39,12 @@ export default async function SentiersPage({ searchParams }: Props) {
             Sentiers
           </h1>
           <p className="mt-1 text-sm text-ink-soft">
-            {near ? "Autour de vous" : "Autour de Chamonix"} · données dérivées
-            d&apos;OpenStreetMap
+            {subtitle} · données dérivées d&apos;OpenStreetMap
           </p>
         </div>
         <p className="text-sm text-ink-faint">
           {trails.length} sentier{trails.length > 1 ? "s" : ""}
+          {page > 1 || nextOffset != null ? ` · page ${page}` : ""}
         </p>
       </header>
 
@@ -64,6 +75,12 @@ export default async function SentiersPage({ searchParams }: Props) {
           </div>
         </div>
       )}
+
+      <Pagination
+        page={page}
+        hasNext={nextOffset != null}
+        searchParams={{ q, effort, near, lieu }}
+      />
     </main>
   );
 }

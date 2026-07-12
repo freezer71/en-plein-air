@@ -56,6 +56,89 @@ func TestListTrailsEndpoint(t *testing.T) {
 	}
 }
 
+func TestListTrailsPagination(t *testing.T) {
+	h, _ := newTestRouter(t)
+
+	type page struct {
+		Trails     []Summary `json:"trails"`
+		NextOffset *int      `json:"nextOffset"`
+	}
+	fetch := func(path string) page {
+		t.Helper()
+		rec, body := get(t, h, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s : code = %d : %s", path, rec.Code, body)
+		}
+		var out page
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatalf("%s : JSON : %v", path, err)
+		}
+		return out
+	}
+
+	first := fetch("/v1/trails?limit=1")
+	if len(first.Trails) != 1 || first.Trails[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("page 1 : %+v", first.Trails)
+	}
+	if first.NextOffset == nil || *first.NextOffset != 1 {
+		t.Fatalf("nextOffset page 1 = %v, attendu 1", first.NextOffset)
+	}
+
+	second := fetch("/v1/trails?limit=1&offset=1")
+	if len(second.Trails) != 1 || second.Trails[0].Slug != "tour-des-fiz-102" {
+		t.Fatalf("page 2 : %+v", second.Trails)
+	}
+	if second.NextOffset == nil || *second.NextOffset != 2 {
+		t.Fatalf("nextOffset page 2 = %v, attendu 2", second.NextOffset)
+	}
+
+	// Dernière page pleine → page suivante vide, nextOffset null : le client s'arrête.
+	last := fetch("/v1/trails?limit=1&offset=2")
+	if len(last.Trails) != 0 || last.NextOffset != nil {
+		t.Fatalf("page 3 : %+v, nextOffset %v (attendu vide/null)", last.Trails, last.NextOffset)
+	}
+}
+
+func TestListTrailsRadiusFiltersAndClamps(t *testing.T) {
+	h, _ := newTestRouter(t)
+
+	rec, body := get(t, h, "/v1/trails?near=45.92,6.87&radius=5000", "")
+	var out struct {
+		Trails []Summary `json:"trails"`
+	}
+	if err := json.Unmarshal(body, &out); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("radius 5000 : code %d, err %v", rec.Code, err)
+	}
+	if len(out.Trails) != 1 || out.Trails[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("radius 5000 : %+v", out.Trails)
+	}
+
+	// radius=50 clampé au plancher (1 km) : le Balcon (< 500 m) reste retourné.
+	rec, body = get(t, h, "/v1/trails?near=45.92,6.87&radius=50", "")
+	out.Trails = nil
+	if err := json.Unmarshal(body, &out); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("radius 50 : code %d, err %v", rec.Code, err)
+	}
+	if len(out.Trails) != 1 || out.Trails[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("radius clampé : %+v", out.Trails)
+	}
+}
+
+func TestListTrailsRejectsBadPaginationParams(t *testing.T) {
+	h, _ := newTestRouter(t)
+	for _, path := range []string{
+		"/v1/trails?offset=-1",
+		"/v1/trails?offset=abc",
+		"/v1/trails?radius=abc",
+		"/v1/trails?near=45.92,6.87&radius=0",
+	} {
+		rec, _ := get(t, h, path, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s : code = %d, attendu 400", path, rec.Code)
+		}
+	}
+}
+
 func TestListTrailsRejectsBadNear(t *testing.T) {
 	h, _ := newTestRouter(t)
 	rec, _ := get(t, h, "/v1/trails?near=pas-des-coordonnees", "")

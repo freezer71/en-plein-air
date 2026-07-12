@@ -180,6 +180,22 @@ paths:
             type: integer
             default: 20
             maximum: 100
+        - name: radius
+          in: query
+          description: >-
+            Rayon en mètres autour de « near » (clampé serveur entre 1000 et
+            100000). Ignoré sans « near » ; absent = recherche sans borne.
+          schema:
+            type: integer
+            minimum: 1000
+            maximum: 100000
+        - name: offset
+          in: query
+          description: "Décalage de pagination (reprendre le nextOffset de la page précédente)"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         "200":
           description: Sentiers correspondants
@@ -187,12 +203,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [trails]
+                required: [trails, nextOffset]
                 properties:
                   trails:
                     type: array
                     items:
                       $ref: "#/components/schemas/TrailSummary"
+                  nextOffset:
+                    type: [integer, "null"]
+                    description: >-
+                      Offset de la page suivante, null quand il n'y a plus de
+                      résultats. Quand le total est un multiple exact du limit,
+                      la dernière page pleine renvoie un nextOffset menant à
+                      une page vide — s'arrêter sur trails vide.
   /trails/{slug}:
     get:
       operationId: getTrail
@@ -586,6 +609,43 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /geocode:
+    get:
+      operationId: geocode
+      summary: Résoudre un lieu en coordonnées (géocodage IGN Géoplateforme proxifié)
+      tags: [geocode]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: "Lieu recherché (commune, lieu-dit, POI)"
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 5
+      responses:
+        "200":
+          description: Lieux correspondants, du plus pertinent au moins pertinent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places]
+                properties:
+                  places:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Place"
+        "400":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /admin/trails:
     post:
       operationId: adminCreateTrail
@@ -734,6 +794,20 @@ components:
         expiresIn:
           type: integer
           description: Durée de vie de l'access token en secondes
+    Place:
+      type: object
+      required: [label, lat, lng]
+      properties:
+        label:
+          type: string
+          description: Nom du lieu (commune, lieu-dit, POI)
+        lat:
+          type: number
+        lng:
+          type: number
+        context:
+          type: string
+          description: "Désambiguïsation (« Dieulefit, 26 » pour un lieu-dit homonyme)"
     TrailSummary:
       type: object
       required: [id, slug, name, lengthM]

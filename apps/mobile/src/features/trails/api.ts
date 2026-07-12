@@ -29,20 +29,28 @@ function fetchPois(slug: string) {
 
 export interface TrailQuery {
   near?: { lat: number; lng: number };
+  /** Rayon de recherche en mètres autour de `near` (clampé serveur à 100 km). */
+  radiusM?: number;
   q?: string;
   /** Niveaux d'effort à inclure (vide = tous). */
   efforts?: number[];
+  /** true = recherche par nom seul, sans centre (suggestions). */
+  noNear?: boolean;
 }
 
-function fetchTrails(query: TrailQuery) {
+export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
   const near = query.near ?? DEFAULT_NEAR;
   return api.GET('/trails', {
     params: {
       query: {
-        near: `${near.lat},${near.lng}`,
+        ...(query.noNear ? {} : { near: `${near.lat},${near.lng}` }),
+        ...(query.radiusM != null && !query.noNear
+          ? { radius: Math.round(query.radiusM) }
+          : {}),
         ...(query.q ? { q: query.q } : {}),
         ...(query.efforts?.length ? { effort: query.efforts.join(',') } : {}),
-        limit: 30,
+        limit,
+        ...(offset > 0 ? { offset } : {}),
       },
     },
   });
@@ -58,15 +66,6 @@ function fetchWeather(lat: number, lng: number, elevation?: number) {
       query: { lat, lng, ...(elevation != null ? { elevation } : {}) },
     },
   });
-}
-
-export function useTrails(query: TrailQuery = {}) {
-  const near = query.near ?? DEFAULT_NEAR;
-  return useLoadable(
-    async () => (await fetchTrails(query)).data?.trails ?? null,
-    [query.near?.lat, query.near?.lng, query.q, query.efforts?.join(',')],
-    `trails:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:${query.q ?? ''}:${query.efforts?.join(',') ?? ''}`,
-  );
 }
 
 export function useSavedTrails(enabled: boolean) {

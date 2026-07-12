@@ -5,7 +5,7 @@ appId: app.enpleinair.mobile
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Rechercher un sentier…"
+    visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
 # La position de l'utilisateur est un calque de carte (user-dot), invisible
 # pour l'arbre d'accessibilité — vérifiée visuellement via les captures.

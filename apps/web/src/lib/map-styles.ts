@@ -96,7 +96,18 @@ export class MapStyleToggle implements maplibregl.IControl {
   }
 
   onRemove(): void {
-    if (this.map && this.attribution) this.map.removeControl(this.attribution);
+    // Deux chemins d'arrivée : removeControl(toggle) sur carte vivante (il
+    // faut bien retirer l'attribution) et map.remove(), qui appelle le
+    // onRemove de CHAQUE contrôle sans purger sa liste — l'attribution est
+    // alors déjà détachée (hasControl répond pourtant vrai) et la retirer
+    // une seconde fois jette dans MapLibre.
+    if (this.map && this.attribution && this.map.hasControl(this.attribution)) {
+      try {
+        this.map.removeControl(this.attribution);
+      } catch {
+        // Attribution déjà détachée par map.remove() : rien à retirer.
+      }
+    }
     this.attribution = undefined;
     this.map = undefined;
     this.container?.remove();
@@ -106,7 +117,9 @@ export class MapStyleToggle implements maplibregl.IControl {
   /** Recrée le contrôle d'attribution avec celle du fond actif. */
   private syncAttribution(): void {
     if (!this.map) return;
-    if (this.attribution) this.map.removeControl(this.attribution);
+    if (this.attribution && this.map.hasControl(this.attribution)) {
+      this.map.removeControl(this.attribution);
+    }
     const custom = MAP_STYLES[this.current].attribution;
     this.attribution = new maplibregl.AttributionControl({
       compact: true,

@@ -17,7 +17,7 @@ appId: app.enpleinair.mobile
       - tapOn:
           id: "outing-finish"
 - extendedWaitUntil:
-    visible: "Rechercher un sentier…"
+    visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
 # L'Explorer ouvre en mode carte : basculer en liste pour viser le sentier.
 - tapOn:
@@ -143,5 +143,5 @@ appId: app.enpleinair.mobile
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Rechercher un sentier…"
+    visible: "Rechercher un sentier ou un lieu…"
     timeout: 25000

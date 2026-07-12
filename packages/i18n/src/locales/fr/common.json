@@ -42,14 +42,23 @@
     "km": "km",
     "effort": "Effort {{level}}/5",
     "at": "à {{km}} km",
-    "searchPlaceholder": "Rechercher un sentier…",
+    "searchPlaceholder": "Rechercher un sentier ou un lieu…",
     "aroundMe": "📍 Autour de moi",
     "favoritesOnly": "★ Favoris",
     "effortLabels": ["Facile", "Modéré", "Soutenu", "Difficile", "Très difficile"],
     "showList": "☰ Liste",
     "showMap": "🗺 Carte",
     "viewTrail": "Voir la fiche",
-    "close": "Fermer"
+    "close": "Fermer",
+    "loadingMore": "Chargement…",
+    "loadMoreError": "Impossible de charger la suite."
+  },
+  "search": {
+    "sectionPlaces": "Lieux",
+    "sectionTrails": "Sentiers",
+    "noResults": "Aucun résultat",
+    "error": "Recherche indisponible. Vérifiez votre connexion.",
+    "clearPlace": "Retirer le lieu"
   },
   "favorites": {
     "title": "Favoris",

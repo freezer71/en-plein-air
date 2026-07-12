@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
+import { useImperativeHandle, useMemo, useRef, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { LatLng } from '@epa/core';
+import { haversineDistance, type LatLng } from '@epa/core';
 import { EFFORT_LEVELS } from '@/components/effort-badge';
+import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -17,18 +19,44 @@ try {
   maplibre = null;
 }
 
+/** Avale le rejet d'une animation caméra interrompue (écran quitté). */
+function swallow(result: unknown): void {
+  void (result as Promise<unknown> | undefined)?.catch?.(() => {});
+}
+
+/** Rayon supposé avant le premier événement carte (≈ viewport au zoom 11). */
+const DEFAULT_RADIUS_M = 10_000;
+
+export interface ExploreMapHandle {
+  /** Glisse la caméra vers un point (sélection d'un lieu dans la recherche). */
+  easeTo: (center: LatLng, zoomLevel?: number) => void;
+}
+
 interface ExploreMapProps {
   trails: TrailSummary[];
   selectedId: string | null;
   /** Tracé du sentier sélectionné (chargé au clic uniquement). */
   selectedLine: LatLng[];
   onSelect: (trail: TrailSummary) => void;
-  /** Appelé à la fin d'un déplacement utilisateur, avec le centre [lng, lat]. */
-  onUserMove: (center: [number, number]) => void;
+  /**
+   * Appelé à la fin d'un déplacement utilisateur avec le centre et le rayon
+   * couvrant le viewport (demi-diagonale) — la recherche suit la carte.
+   * `recentered` distingue le bouton ⌖ (recherche « autour de moi ») d'un pan.
+   */
+  onUserMove: (move: {
+    lat: number;
+    lng: number;
+    radiusM: number;
+    recentered?: boolean;
+  }) => void;
   /** Position de l'utilisateur (null tant que permission/fix manquent). */
   userFix?: LatLng | null;
   /** Orientation du téléphone en degrés (carte nord en haut → absolue). */
   userOrientation?: number | null;
+  /** Centre initial de la caméra (défaut : Chamonix). */
+  initialCenter?: LatLng;
+  /** Poignée impérative (recentrage sur un lieu choisi). */
+  ref?: Ref<ExploreMapHandle>;
 }
 
 /**
@@ -44,12 +72,31 @@ export function ExploreMap({
   onUserMove,
   userFix,
   userOrientation,
+  initialCenter,
+  ref,
 }: ExploreMapProps) {
   const markers = useMemo(
     () => trails.filter((t) => t.startLat != null && t.startLng != null),
     [trails],
   );
   const styleId = useMapStyle((s) => s.styleId);
+  const cameraRef = useRef<CameraRef>(null);
+  const mapRef = useRef<MapRef>(null);
+  // Rayon du dernier viewport connu : le recentrage sur la position (easeTo,
+  // pas une interaction) réutilise cette valeur pour relancer la recherche.
+  const lastRadiusM = useRef(DEFAULT_RADIUS_M);
+
+  useImperativeHandle(ref, () => ({
+    easeTo: (center: LatLng, zoomLevel?: number) => {
+      swallow(
+        cameraRef.current?.easeTo({
+          center: [center.lng, center.lat],
+          ...(zoomLevel != null ? { zoom: zoomLevel } : {}),
+          duration: 600,
+        }),
+      );
+    },
+  }));
 
   if (!maplibre) {
     return (
@@ -63,18 +110,60 @@ export function ExploreMap({
 
   const { Map: MapLibreMap, Camera, Marker, GeoJSONSource, Layer } = maplibre;
 
+  const zoomBy = (delta: number) => {
+    void (async () => {
+      const current = await mapRef.current?.getZoom();
+      if (current != null) {
+        swallow(cameraRef.current?.zoomTo(current + delta, { duration: 250 }));
+      }
+    })();
+  };
+
+  const recenter = userFix
+    ? () => {
+        swallow(
+          cameraRef.current?.easeTo({
+            center: [userFix.lng, userFix.lat],
+            duration: 600,
+          }),
+        );
+        // easeTo n'est pas une interaction utilisateur → onRegionDidChange ne
+        // relancera pas la recherche : on notifie explicitement le parent.
+        onUserMove({
+          lat: userFix.lat,
+          lng: userFix.lng,
+          radiusM: lastRadiusM.current,
+          recentered: true,
+        });
+      }
+    : undefined;
+
   return (
     <View style={styles.wrap}>
       <MapLibreMap
+        ref={mapRef}
         style={styles.map}
         mapStyle={MAP_STYLES[styleId].url}
         onRegionDidChange={(event) => {
-          const { userInteraction, center } = event.nativeEvent;
+          const { userInteraction, center, bounds } = event.nativeEvent;
+          // Rayon = demi-diagonale du viewport : plus on dézoome, plus la
+          // recherche porte loin (le serveur plafonne à 100 km). Mémorisé à
+          // chaque événement, interactions comme animations (zoomTo…).
+          const [west, south, east, north] = bounds;
+          lastRadiusM.current =
+            haversineDistance({ lat: south, lng: west }, { lat: north, lng: east }) / 2;
           if (userInteraction) {
-            onUserMove(center as [number, number]);
+            const [lng, lat] = center;
+            onUserMove({ lat, lng, radiusM: lastRadiusM.current });
           }
         }}>
-        <Camera initialViewState={{ center: [6.8694, 45.9237], zoom: 11 }} />
+        <Camera
+          ref={cameraRef}
+          initialViewState={{
+            center: initialCenter ? [initialCenter.lng, initialCenter.lat] : [6.8694, 45.9237],
+            zoom: 11,
+          }}
+        />
 
         {selectedLine.length >= 2 && (
           <GeoJSONSource
@@ -179,6 +268,11 @@ export function ExploreMap({
         })}
       </MapLibreMap>
       <MapStyleToggle />
+      <MapControls
+        onZoomIn={() => zoomBy(1)}
+        onZoomOut={() => zoomBy(-1)}
+        onRecenter={recenter}
+      />
     </View>
   );
 }

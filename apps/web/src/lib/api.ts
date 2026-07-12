@@ -19,20 +19,28 @@ export interface TrailFilters {
   near?: string;
 }
 
-export async function listTrails(filters: TrailFilters = {}) {
+/** Taille de page du catalogue (grilles 2 colonnes → rangées pleines). */
+export const PAGE_SIZE = 24;
+
+export async function listTrails(filters: TrailFilters = {}, page = 1) {
   const res = await api.GET("/trails", {
     params: {
       query: {
         near: filters.near ?? DEFAULT_NEAR,
         ...(filters.q ? { q: filters.q } : {}),
         ...(filters.effort ? { effort: filters.effort } : {}),
-        limit: 50,
+        limit: PAGE_SIZE,
+        ...(page > 1 ? { offset: (page - 1) * PAGE_SIZE } : {}),
       },
     },
     // Le catalogue filtré est dynamique : pas de cache long.
     next: { revalidate: 60 },
   });
-  return res.data?.trails ?? [];
+  return {
+    trails: res.data?.trails ?? [],
+    // null = plus de page suivante.
+    nextOffset: res.data?.nextOffset ?? null,
+  };
 }
 
 export async function getTrail(slug: string) {

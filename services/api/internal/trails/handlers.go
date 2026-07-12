@@ -58,6 +58,30 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 
+	offset := 0
+	if raw := q.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_offset", "offset attend un entier positif ou nul")
+			return
+		}
+		offset = v
+	}
+
+	// Rayon en mètres autour de « near » (le clamp 1–100 km est silencieux,
+	// cf. normalize) ; ignoré sans « near ».
+	radius := 0
+	if raw := q.Get("radius"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_radius", "radius attend un entier positif en mètres")
+			return
+		}
+		if near != nil {
+			radius = v
+		}
+	}
+
 	var efforts []int
 	if raw := q.Get("effort"); raw != "" {
 		for _, part := range strings.Split(raw, ",") {
@@ -70,12 +94,22 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	list, err := h.store.List(r.Context(), near, q.Get("q"), efforts, limit)
+	params := ListParams{Near: near, RadiusM: radius, Q: q.Get("q"),
+		Efforts: efforts, Limit: limit, Offset: offset}.normalize()
+	list, err := h.store.List(r.Context(), params)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"trails": list})
+	// Page pleine → il y a (probablement) une suite ; pas de COUNT global.
+	// Quand le total est un multiple exact du limit, la dernière page pleine
+	// renvoie un nextOffset menant à une page vide — le client s'y arrête.
+	var next *int
+	if len(list) == params.Limit {
+		v := params.Offset + len(list)
+		next = &v
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trails": list, "nextOffset": next})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

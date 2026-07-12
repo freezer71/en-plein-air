@@ -1,13 +1,26 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  searchPlaces,
+  searchTrailsByName,
+  type Place,
+  type TrailSuggestion,
+} from "@/lib/geocode";
 
 const EFFORT_LABELS = ["Facile", "Modéré", "Soutenu", "Difficile", "Très diff."];
 
+interface Suggestions {
+  places: Place[];
+  trails: TrailSuggestion[];
+}
+
 /**
- * Barre de filtres du catalogue : recherche, niveaux d'effort, « autour de
- * moi ». L'état vit dans l'URL (partageable, rendue côté serveur).
+ * Barre de filtres du catalogue : recherche unifiée (sentiers + lieux),
+ * niveaux d'effort, « autour de moi ». L'état vit dans l'URL (partageable,
+ * rendue côté serveur) ; choisir un lieu pose near=coordonnées + lieu=label.
  */
 export function TrailFilters() {
   const router = useRouter();
@@ -15,24 +28,53 @@ export function TrailFilters() {
   const params = useSearchParams();
 
   const [search, setSearch] = useState(params.get("q") ?? "");
+  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
+  const [open, setOpen] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
   const selected = new Set(
     (params.get("effort") ?? "").split(",").filter(Boolean).map(Number),
   );
-  const nearMe = params.has("near");
+  const nearMe = params.has("near") && !params.has("lieu");
+  const lieu = params.get("lieu");
+  // Choisir un lieu vide le champ (setSearch("")) : sans ce drapeau, l'effet
+  // débouncé re-synchroniserait q avec des params périmés (?q=…) et
+  // écraserait la navigation near+lieu qui vient de partir.
+  const skipQSync = useRef(false);
 
-  // Recherche avec un léger débounce pour éviter une navigation par frappe.
+  // Recherche avec un léger débounce : navigation q + suggestions en
+  // parallèle (lieux via géocodage, sentiers par nom).
   useEffect(() => {
     const handle = setTimeout(() => {
-      if ((params.get("q") ?? "") !== search) {
-        navigate({ q: search });
+      if (skipQSync.current) {
+        skipQSync.current = false;
+        if (search === "") return;
       }
+      if ((params.get("q") ?? "") !== search) {
+        navigate({ q: search || null });
+      }
+      const trimmed = search.trim();
+      if (trimmed.length < 2) {
+        setSuggestions(null);
+        setOpen(false);
+        return;
+      }
+      void Promise.all([searchPlaces(trimmed), searchTrailsByName(trimmed)]).then(
+        ([places, trails]) => {
+          setSuggestions({ places, trails });
+          setHighlighted(-1);
+          setOpen(true);
+        },
+      );
     }, 350);
     return () => clearTimeout(handle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  // Tout changement de filtre repart en page 1 : le paramètre page est
+  // systématiquement purgé.
   function navigate(patch: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
+    next.delete("page");
     for (const [key, value] of Object.entries(patch)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -56,22 +98,156 @@ export function TrailFilters() {
       (pos) =>
         navigate({
           near: `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`,
+          lieu: null,
         }),
-      () => navigate({ near: null }),
+      () => navigate({ near: null, lieu: null }),
       { timeout: 8000 },
     );
   }
 
+  function selectPlace(place: Place) {
+    skipQSync.current = true;
+    setSearch("");
+    setSuggestions(null);
+    setOpen(false);
+    navigate({
+      q: null,
+      near: `${place.lat.toFixed(5)},${place.lng.toFixed(5)}`,
+      lieu: place.label,
+    });
+  }
+
+  function selectTrail(trail: TrailSuggestion) {
+    setOpen(false);
+    router.push(`/sentiers/${trail.slug}`);
+  }
+
+  // Liste aplatie (lieux puis sentiers) pour la navigation clavier.
+  const flat: Array<{ kind: "place"; place: Place } | { kind: "trail"; trail: TrailSuggestion }> =
+    suggestions
+      ? [
+          ...suggestions.places.map((place) => ({ kind: "place" as const, place })),
+          ...suggestions.trails.map((trail) => ({ kind: "trail" as const, trail })),
+        ]
+      : [];
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open || flat.length === 0) {
+      if (e.key === "Escape") setOpen(false);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlighted((h) => (h + 1) % flat.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlighted((h) => (h <= 0 ? flat.length - 1 : h - 1));
+    } else if (e.key === "Enter" && highlighted >= 0) {
+      e.preventDefault();
+      const item = flat[highlighted];
+      if (item.kind === "place") selectPlace(item.place);
+      else selectTrail(item.trail);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  }
+
+  const showPanel = open && suggestions !== null;
+
   return (
     <div className="flex flex-col gap-3">
-      <input
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Rechercher un sentier…"
-        className="w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze"
-        aria-label="Rechercher un sentier"
-      />
+      <div
+        className="relative"
+        onBlur={(e) => {
+          // Fermer quand le focus sort du bloc (les items gardent le focus
+          // dans le bloc grâce au onMouseDown preventDefault).
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+        }}>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onFocus={() => {
+            if (suggestions) setOpen(true);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="Rechercher un sentier ou un lieu…"
+          className="w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze"
+          aria-label="Rechercher un sentier ou un lieu"
+          role="combobox"
+          aria-expanded={showPanel}
+          aria-controls="search-suggestions"
+          aria-activedescendant={
+            highlighted >= 0 ? `suggestion-${highlighted}` : undefined
+          }
+          aria-autocomplete="list"
+        />
+        {showPanel && (
+          <div
+            id="search-suggestions"
+            role="listbox"
+            className="absolute top-full z-20 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-contour bg-paper-raised shadow-lg">
+            {flat.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-ink-faint">Aucun résultat</p>
+            ) : (
+              <>
+                {suggestions!.places.length > 0 && (
+                  <p className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-faint">
+                    Lieux
+                  </p>
+                )}
+                {flat.map((item, index) => {
+                  const isPlace = item.kind === "place";
+                  const showTrailHeader =
+                    !isPlace &&
+                    index === suggestions!.places.length &&
+                    suggestions!.trails.length > 0;
+                  return (
+                    <div key={isPlace ? `p-${index}` : `t-${item.trail.id}`}>
+                      {showTrailHeader && (
+                        <p className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-faint">
+                          Sentiers
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        id={`suggestion-${index}`}
+                        role="option"
+                        aria-selected={highlighted === index}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          isPlace ? selectPlace(item.place) : selectTrail(item.trail)
+                        }
+                        onMouseEnter={() => setHighlighted(index)}
+                        className={`block w-full px-4 py-2 text-left text-sm ${
+                          highlighted === index ? "bg-contour/40" : ""
+                        }`}>
+                        {isPlace ? (
+                          <>
+                            <span>📍 {item.place.label}</span>
+                            {item.place.context && (
+                              <span className="ml-2 text-xs text-ink-faint">
+                                {item.place.context}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <span>🥾 {item.trail.name}</span>
+                            <span className="ml-2 text-xs text-ink-faint">
+                              {(item.trail.lengthM / 1000).toFixed(1).replace(".", ",")} km
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-ink-faint">
           Effort
@@ -93,6 +269,14 @@ export function TrailFilters() {
             </button>
           );
         })}
+        {lieu && (
+          <button
+            onClick={() => navigate({ near: null, lieu: null })}
+            aria-label="Retirer le lieu"
+            className="rounded-full border border-ink bg-ink px-3 py-1 text-xs font-medium text-paper-raised">
+            📍 {lieu} ✕
+          </button>
+        )}
         <button
           onClick={toggleNearMe}
           aria-pressed={nearMe}

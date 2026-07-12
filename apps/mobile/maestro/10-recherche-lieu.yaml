@@ -1,0 +1,45 @@
+# Recherche unifiée : taper un lieu → suggestions « Lieux » (géocodage IGN),
+# choisir → recherche recentrée (puce lieu active), croix → puce retirée.
+# Prérequis : API joignable (le géocodage passe par /geocode) + internet.
+appId: app.enpleinair.mobile
+---
+- launchApp:
+    stopApp: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+
+# Taper un lieu : le panneau propose la section Lieux (et Sentiers si match).
+- tapOn:
+    id: "trails-search"
+- inputText: "chamonix"
+- extendedWaitUntil:
+    visible: "Lieux"
+    timeout: 15000
+- takeScreenshot: shots/recherche-suggestions
+
+# Choisir le premier lieu : carte + recherche recentrées, puce lieu active.
+- tapOn:
+    id: "suggestion-place-0"
+- extendedWaitUntil:
+    visible:
+      id: "chip-place"
+    timeout: 10000
+- takeScreenshot: shots/recherche-lieu-actif
+
+# La croix retire le lieu sans déplacer la recherche.
+- tapOn:
+    id: "chip-place"
+- extendedWaitUntil:
+    notVisible:
+      id: "chip-place"
+    timeout: 8000

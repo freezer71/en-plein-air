@@ -306,6 +306,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/geocode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Résoudre un lieu en coordonnées (géocodage IGN Géoplateforme proxifié) */
+        get: operations["geocode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/trails": {
         parameters: {
             query?: never;
@@ -352,6 +369,14 @@ export interface components {
             refreshToken: string;
             /** @description Durée de vie de l'access token en secondes */
             expiresIn: number;
+        };
+        Place: {
+            /** @description Nom du lieu (commune, lieu-dit, POI) */
+            label: string;
+            lat: number;
+            lng: number;
+            /** @description Désambiguïsation (« Dieulefit, 26 » pour un lieu-dit homonyme) */
+            context?: string;
         };
         TrailSummary: {
             /** Format: uuid */
@@ -671,6 +696,10 @@ export interface operations {
                 /** @description Niveaux d'effort à inclure, séparés par des virgules (ex. « 1,2 ») */
                 effort?: string;
                 limit?: number;
+                /** @description Rayon en mètres autour de « near » (clampé serveur entre 1000 et 100000). Ignoré sans « near » ; absent = recherche sans borne. */
+                radius?: number;
+                /** @description Décalage de pagination (reprendre le nextOffset de la page précédente) */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -686,6 +715,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         trails: components["schemas"]["TrailSummary"][];
+                        /** @description Offset de la page suivante, null quand il n'y a plus de résultats. Quand le total est un multiple exact du limit, la dernière page pleine renvoie un nextOffset menant à une page vide — s'arrêter sur trails vide. */
+                        nextOffset: number | null;
                     };
                 };
             };
@@ -1080,6 +1111,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Forecast"];
+                };
+            };
+            400: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    geocode: {
+        parameters: {
+            query: {
+                /** @description Lieu recherché (commune, lieu-dit, POI) */
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lieux correspondants, du plus pertinent au moins pertinent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        places: components["schemas"]["Place"][];
+                    };
                 };
             };
             400: components["responses"]["Error"];

@@ -30,6 +30,10 @@ type Config struct {
 	// (customer-api) sans changer de code ; vide = endpoint gratuit.
 	WeatherBaseURL string
 
+	// GeocodeBaseURL surcharge l'endpoint du géocodage IGN Géoplateforme
+	// (tests, bascule de fournisseur) ; vide = endpoint public.
+	GeocodeBaseURL string
+
 	// CORSOrigins liste les origines web autorisées (EPA_CORS_ORIGINS,
 	// séparées par des virgules). En dev, localhost est toujours accepté.
 	CORSOrigins []string
@@ -48,6 +52,7 @@ func Load() (Config, error) {
 		AppleClientID:  os.Getenv("EPA_APPLE_CLIENT_ID"),
 		GoogleClientID: os.Getenv("EPA_GOOGLE_CLIENT_ID"),
 		WeatherBaseURL: os.Getenv("EPA_WEATHER_URL"),
+		GeocodeBaseURL: os.Getenv("EPA_GEOCODE_URL"),
 	}
 	if raw := os.Getenv("EPA_CORS_ORIGINS"); raw != "" {
 		for _, origin := range strings.Split(raw, ",") {

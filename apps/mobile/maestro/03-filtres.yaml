@@ -4,7 +4,7 @@ appId: app.enpleinair.mobile
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Rechercher un sentier…"
+    visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
 # Passage en vue liste, puis recherche : le sentier créé par l'admin web
 # doit apparaître.

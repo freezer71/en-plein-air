@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   TextInput,
@@ -12,9 +13,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import type { Place } from '@epa/api-client';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
-import { ExploreMap } from '@/components/explore-map';
+import { ExploreMap, type ExploreMapHandle } from '@/components/explore-map';
+import { SearchSuggestions } from '@/components/search-suggestions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailRow } from '@/components/trail-row';
@@ -27,12 +30,29 @@ import {
   toPolyline,
   useSavedTrails,
   useTrail,
-  useTrails,
   type TrailSummary,
 } from '@/features/trails/api';
+import { usePaginatedTrails } from '@/features/trails/use-paginated-trails';
 import { t } from '@/lib/i18n';
 
 const EFFORT_FILTERS = [1, 2, 3, 4, 5];
+
+/** Budget de marqueurs sur la carte, quel que soit le cumul paginé en liste. */
+const MAP_MARKER_BUDGET = 50;
+
+/**
+ * Centre de recherche et sa provenance :
+ * - 'pan'   : déplacement de la carte (rayon = viewport) — écrase le lieu ;
+ * - 'me'    : puce « Autour de moi » (position GPS ponctuelle) ;
+ * - 'place' : lieu choisi dans les suggestions (label affiché en puce).
+ */
+type NearState = {
+  lat: number;
+  lng: number;
+  radiusM?: number;
+  source: 'pan' | 'me' | 'place';
+  label?: string;
+};
 
 // Reprise de sortie : une seule vérification par démarrage à froid.
 let resumeChecked = false;
@@ -61,15 +81,21 @@ export default function ExplorerScreen() {
   const [search, setSearch] = useState('');
   const [efforts, setEfforts] = useState<Set<number>>(new Set());
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [near, setNear] = useState<{ lat: number; lng: number } | undefined>();
+  const [near, setNear] = useState<NearState | undefined>();
   const [selected, setSelected] = useState<TrailSummary | null>(null);
   const moveDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mapHandle = useRef<ExploreMapHandle>(null);
 
   const query = useMemo(
-    () => ({ q: search.trim() || undefined, efforts: [...efforts], near }),
+    () => ({
+      q: search.trim() || undefined,
+      efforts: [...efforts],
+      near: near ? { lat: near.lat, lng: near.lng } : undefined,
+      radiusM: near?.radiusM,
+    }),
     [search, efforts, near],
   );
-  const all = useTrails(query);
+  const list = usePaginatedTrails(query);
   const saved = useSavedTrails(favoritesOnly && sessionStatus === 'signedIn');
 
   // Le tracé n'est chargé qu'au clic sur un marqueur.
@@ -81,7 +107,7 @@ export default function ExplorerScreen() {
   );
 
   const trails = useMemo(() => {
-    const base = favoritesOnly ? (saved.data ?? []) : (all.data ?? []);
+    const base = favoritesOnly ? (saved.data ?? []) : list.items;
     if (!favoritesOnly) return base;
     return base.filter(
       (trail) =>
@@ -89,9 +115,13 @@ export default function ExplorerScreen() {
         (efforts.size === 0 ||
           (trail.effortLevel != null && efforts.has(trail.effortLevel))),
     );
-  }, [favoritesOnly, all.data, saved.data, query.q, efforts]);
+  }, [favoritesOnly, list.items, saved.data, query.q, efforts]);
 
-  const loading = favoritesOnly ? saved.loading : all.loading;
+  // La carte n'affiche que la première page, même si la liste a accumulé
+  // plusieurs pages en scroll infini avant la bascule.
+  const mapTrails = useMemo(() => trails.slice(0, MAP_MARKER_BUDGET), [trails]);
+
+  const loading = favoritesOnly ? saved.loading : list.loading;
 
   const toggleEffort = (level: number) => {
     setEfforts((prev) => {
@@ -103,7 +133,7 @@ export default function ExplorerScreen() {
   };
 
   const toggleNearMe = async () => {
-    if (near) {
+    if (near?.source === 'me') {
       setNear(undefined);
       return;
     }
@@ -112,13 +142,49 @@ export default function ExplorerScreen() {
     const pos = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
-    setNear({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    setNear({ lat: pos.coords.latitude, lng: pos.coords.longitude, source: 'me' });
   };
 
-  // Airbnb-style : déplacer la carte relance la recherche autour du centre.
-  const onUserMove = ([lng, lat]: [number, number]) => {
+  // Airbnb-style : déplacer la carte relance la recherche autour du centre,
+  // dans le rayon du viewport. Écrase un éventuel lieu choisi (la puce
+  // disparaît) : la recherche n'est plus « autour de X ». Le bouton ⌖
+  // (recentered) ancre la recherche sur la position → puce « Autour de moi ».
+  const onUserMove = (move: {
+    lat: number;
+    lng: number;
+    radiusM: number;
+    recentered?: boolean;
+  }) => {
     if (moveDebounce.current) clearTimeout(moveDebounce.current);
-    moveDebounce.current = setTimeout(() => setNear({ lat, lng }), 500);
+    moveDebounce.current = setTimeout(
+      () =>
+        setNear({
+          lat: move.lat,
+          lng: move.lng,
+          radiusM: move.radiusM,
+          source: move.recentered ? 'me' : 'pan',
+        }),
+      500,
+    );
+  };
+
+  // Lieu choisi dans les suggestions : recherche + caméra recentrées dessus.
+  const selectPlace = (place: Place) => {
+    setSearch('');
+    Keyboard.dismiss();
+    setNear({ lat: place.lat, lng: place.lng, source: 'place', label: place.label });
+    mapHandle.current?.easeTo({ lat: place.lat, lng: place.lng }, 12);
+  };
+
+  const selectTrailSuggestion = (trail: TrailSummary) => {
+    Keyboard.dismiss();
+    router.push(`/sentier/${trail.slug}`);
+  };
+
+  // La croix de la puce lieu retire le label sans déplacer la recherche
+  // (la carte est toujours centrée sur le lieu — la vider serait incohérent).
+  const clearPlace = () => {
+    setNear((prev) => (prev ? { ...prev, source: 'pan', label: undefined } : prev));
   };
 
   return (
@@ -127,9 +193,13 @@ export default function ExplorerScreen() {
         <SearchHeader
           search={search}
           onSearch={setSearch}
+          onSelectPlace={selectPlace}
+          onSelectTrail={selectTrailSuggestion}
+          placeLabel={near?.source === 'place' ? near.label : undefined}
+          onClearPlace={clearPlace}
           efforts={efforts}
           onToggleEffort={toggleEffort}
-          nearActive={near != null}
+          nearActive={near?.source === 'me'}
           onToggleNear={() => void toggleNearMe()}
           favoritesOnly={favoritesOnly}
           onToggleFavorites={
@@ -142,13 +212,15 @@ export default function ExplorerScreen() {
         <View style={styles.content}>
           {mode === 'carte' ? (
             <ExploreMap
-              trails={trails}
+              ref={mapHandle}
+              trails={mapTrails}
               selectedId={selected?.id ?? null}
               selectedLine={selectedLine}
               onSelect={setSelected}
               onUserMove={onUserMove}
               userFix={userLocation.fix}
               userOrientation={userLocation.orientation}
+              initialCenter={near ? { lat: near.lat, lng: near.lng } : undefined}
             />
           ) : loading ? (
             <ActivityIndicator style={styles.loader} />
@@ -158,8 +230,33 @@ export default function ExplorerScreen() {
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
               keyboardShouldPersistTaps="handled"
+              onEndReached={favoritesOnly ? undefined : list.loadMore}
+              onEndReachedThreshold={0.4}
               ListEmptyComponent={
                 <ThemedText style={styles.empty}>{t('trails.empty')}</ThemedText>
+              }
+              ListFooterComponent={
+                favoritesOnly ? null : list.loadingMore ? (
+                  <View style={styles.listFooter}>
+                    <ActivityIndicator size="small" />
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t('trails.loadingMore')}
+                    </ThemedText>
+                  </View>
+                ) : list.loadMoreError ? (
+                  <View style={styles.listFooter}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t('trails.loadMoreError')}
+                    </ThemedText>
+                    <Button
+                      label={t('trails.retry')}
+                      variant="secondary"
+                      size="sm"
+                      onPress={list.retryMore}
+                      testID="trails-retry-more"
+                    />
+                  </View>
+                ) : null
               }
               renderItem={({ item }) => <TrailRow trail={item} />}
             />
@@ -224,6 +321,11 @@ export default function ExplorerScreen() {
 function SearchHeader(props: {
   search: string;
   onSearch: (value: string) => void;
+  onSelectPlace: (place: Place) => void;
+  onSelectTrail: (trail: TrailSummary) => void;
+  /** Lieu actif (source 'place') — affiché en puce retirable. */
+  placeLabel?: string;
+  onClearPlace: () => void;
   efforts: Set<number>;
   onToggleEffort: (level: number) => void;
   nearActive: boolean;
@@ -233,25 +335,39 @@ function SearchHeader(props: {
 }) {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const [focused, setFocused] = useState(false);
 
   return (
     <View style={[styles.header, { borderBottomColor: colors.contour }]}>
-      <TextInput
-        style={[
-          styles.search,
-          {
-            backgroundColor: colors.backgroundElement,
-            color: colors.text,
-            borderColor: colors.contour,
-          },
-        ]}
-        placeholder={t('trails.searchPlaceholder')}
-        placeholderTextColor={colors.textSecondary}
-        value={props.search}
-        onChangeText={props.onSearch}
-        autoCorrect={false}
-        testID="trails-search"
-      />
+      {/* zIndex : le panneau de suggestions flotte au-dessus des puces et de
+          la carte, sans être rogné par le header. */}
+      <View style={styles.searchWrap}>
+        <TextInput
+          style={[
+            styles.search,
+            {
+              backgroundColor: colors.backgroundElement,
+              color: colors.text,
+              borderColor: colors.contour,
+            },
+          ]}
+          placeholder={t('trails.searchPlaceholder')}
+          placeholderTextColor={colors.textSecondary}
+          value={props.search}
+          onChangeText={props.onSearch}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          autoCorrect={false}
+          testID="trails-search"
+        />
+        {focused && (
+          <SearchSuggestions
+            query={props.search}
+            onSelectPlace={props.onSelectPlace}
+            onSelectTrail={props.onSelectTrail}
+          />
+        )}
+      </View>
       <FlatList
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -262,6 +378,15 @@ function SearchHeader(props: {
         keyExtractor={(level) => String(level)}
         ListHeaderComponent={
           <View style={styles.headerChips}>
+            {props.placeLabel != null && (
+              <Chip
+                label={`📍 ${props.placeLabel}  ✕`}
+                active
+                onPress={props.onClearPlace}
+                accessibilityLabel={t('search.clearPlace')}
+                testID="chip-place"
+              />
+            )}
             <Chip
               label={t('trails.aroundMe')}
               active={props.nearActive}
@@ -296,11 +421,13 @@ function Chip({
   active,
   onPress,
   testID,
+  accessibilityLabel,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
   testID?: string;
+  accessibilityLabel?: string;
 }) {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
@@ -308,6 +435,7 @@ function Chip({
     <Pressable
       onPress={onPress}
       testID={testID}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: active }}
       style={[
         styles.chip,
@@ -344,6 +472,12 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     gap: Spacing.two,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    // Le panneau de suggestions déborde du header : au-dessus de la carte.
+    zIndex: 10,
+  },
+  searchWrap: {
+    position: 'relative',
+    zIndex: 20,
   },
   search: {
     borderRadius: Radii.field,
@@ -351,6 +485,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: 10,
     fontSize: 15,
+  },
+  listFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.three,
   },
   chipsRow: {
     height: CHIP_HEIGHT,
@@ -394,7 +535,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: Spacing.three,
     right: Spacing.three,
-    bottom: BottomTabInset + Spacing.six + Spacing.five,
+    // Au-dessus du bord HAUT du bouton « Liste » (36 = hauteur Button sm).
+    bottom: BottomTabInset + Spacing.six + 36 + Spacing.two,
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three,
