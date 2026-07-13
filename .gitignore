@@ -29,3 +29,11 @@ coverage/
 # Sorties prebuild Expo (CNG)
 apps/mobile/ios/
 apps/mobile/android/
+
+# Artefacts Expo/EAS ne devant JAMAIS exister à la racine du monorepo :
+# l'app est dans apps/mobile. Un `eas build` lancé par erreur depuis la racine
+# les régénère et les fait pointer sur une app fantôme sans code.
+/app.json
+/eas.json
+/ios/
+/android/

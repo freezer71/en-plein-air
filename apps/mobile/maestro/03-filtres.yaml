@@ -1,5 +1,5 @@
 # Recherche et filtres de difficulté sur la liste des sentiers.
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

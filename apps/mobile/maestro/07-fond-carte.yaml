@@ -1,7 +1,7 @@
 # Sélecteur de fond de carte : la fiche affiche la pilule « IGN », la bascule
 # active le Plan IGN (attribution « © IGN » affichée) puis revient au fond
 # libre. Vérifie aussi la carte « Quand partir » et le bouton d'export GPX.
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp
 - openLink: enpleinair://sentier/col-de-tricot-5332686

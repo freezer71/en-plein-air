@@ -1,7 +1,7 @@
 # Contrôles de la carte d'accueil : zoom ± et recentrage sur la position
 # (le recentrage relance la recherche → puce « Autour de moi » active).
 # Prérequis : position simulée posée près de Chamonix (comme flows 02/04).
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

@@ -1,6 +1,6 @@
 # Inscription complète via l'interface, puis vérification de la session.
 # Usage : maestro test -e EMAIL=quelquun@example.org 01-inscription.yaml
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

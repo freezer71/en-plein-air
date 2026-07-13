@@ -2,7 +2,7 @@
 # création, checklist illustrée cochable, provisions, liste des trips,
 # guide générique, puis nettoyage (suppression du trip).
 # Prérequis : session connectée dans l'app (comme les autres flows).
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

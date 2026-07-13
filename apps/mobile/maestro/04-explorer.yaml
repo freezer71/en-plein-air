@@ -1,6 +1,6 @@
 # Écran Explorer : marqueur → tracé + carte d'info, bascule liste.
 # Prérequis : position simulée posée près de Chamonix (comme flow 02).
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

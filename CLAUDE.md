@@ -50,7 +50,7 @@ Avec DB, `-p 1` est **obligatoire** sur `./...` : les packages `auth` et `trails
 ```bash
 maestro test apps/mobile/maestro/<flow>.yaml
 ```
-Prérequis : simulateur iOS démarré + dev build `app.enpleinair.mobile` installé, `make db-up` + `make api` + `pnpm start` (Metro), `export JAVA_HOME=/opt/homebrew/opt/openjdk`, et pour la plupart des flows une position simulée près de Chamonix : `xcrun simctl location booted set 45.94,6.80`. Détails dans le skill scoped `apps/mobile:verify`.
+Prérequis : simulateur iOS démarré + dev build `app.koumalabs.enpleinair` installé, `make db-up` + `make api` + `pnpm start` (Metro), `export JAVA_HOME=/opt/homebrew/opt/openjdk`, et pour la plupart des flows une position simulée près de Chamonix : `xcrun simctl location booted set 45.94,6.80`. Détails dans le skill scoped `apps/mobile:verify`.
 
 ## Règle critique : contrat d'API
 

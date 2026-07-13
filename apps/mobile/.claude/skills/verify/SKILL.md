@@ -8,7 +8,7 @@ description: Vérifier un changement de l'app mobile en conditions réelles — 
 ## Prérequis d'environnement (à vérifier avant de conclure BLOCKED)
 
 - Simulateur démarré : `xcrun simctl list devices booted`
-- App installée : `xcrun simctl get_app_container booted app.enpleinair.mobile`
+- App installée : `xcrun simctl get_app_container booted app.koumalabs.enpleinair`
 - Base PostGIS : `docker compose ps` (port 54322) — sinon `make db-up`
 - API Go : `curl http://localhost:8781/health` — sinon `make api`
 - Metro : `curl http://localhost:8081/status` — sinon `cd apps/mobile && pnpm start`

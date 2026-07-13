@@ -1,7 +1,7 @@
 # Fiche sentier : stats + checkpoints + météo, puis démarrage du guidage.
 # Prérequis : session ouverte et position simulée posée au départ du sentier
 # (xcrun simctl location).
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true

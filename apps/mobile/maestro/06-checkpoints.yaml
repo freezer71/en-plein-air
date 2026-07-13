@@ -1,7 +1,7 @@
 # Checkpoints & bivouac : la fiche affiche les spots suggérés, un appui long
 # pose un checkpoint typé, la liste permet de le supprimer.
 # Pré-requis : session connectée dans l'app (comme les autres flows).
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp
 - openLink: enpleinair://sentier/col-de-tricot-5332686

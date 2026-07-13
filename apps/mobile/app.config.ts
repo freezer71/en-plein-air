@@ -20,7 +20,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: "automatic",
   ios: {
     icon: "./assets/expo.icon",
-    bundleIdentifier: "app.enpleinair.mobile",
+    bundleIdentifier: "app.koumalabs.enpleinair",
     infoPlist: {
       UIBackgroundModes: ["location"],
       NSLocationWhenInUseUsageDescription:
@@ -30,7 +30,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    package: "app.enpleinair.mobile",
+    package: "app.koumalabs.enpleinair",
     adaptiveIcon: {
       backgroundColor: "#f6f3ea",
       foregroundImage: "./assets/images/android-icon-foreground.png",
@@ -74,5 +74,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: {
     typedRoutes: true,
     reactCompiler: true,
+  },
+  extra: {
+    eas: {
+      projectId: "c4aa7e97-e985-4079-b76c-b25b9a3f017f",
+    },
   },
 });

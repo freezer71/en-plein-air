@@ -1,7 +1,7 @@
 # Recherche unifiée : taper un lieu → suggestions « Lieux » (géocodage IGN),
 # choisir → recherche recentrée (puce lieu active), croix → puce retirée.
 # Prérequis : API joignable (le géocodage passe par /geocode) + internet.
-appId: app.enpleinair.mobile
+appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
