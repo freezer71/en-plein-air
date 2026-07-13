@@ -13,6 +13,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "En Plein Air",
   slug: "en-plein-air",
+  owner: "tharsan71",
   version: "0.1.0",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
@@ -77,7 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     eas: {
-      projectId: "c4aa7e97-e985-4079-b76c-b25b9a3f017f",
+      projectId: "3d4c8ad6-c98e-4d3f-b25b-8083f2285287",
     },
   },
 });
