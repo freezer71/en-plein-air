@@ -14,5 +14,12 @@
     "production": {
       "autoIncrement": true
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "9M6324GD46"
+      }
+    }
   }
 }

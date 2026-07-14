@@ -23,6 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     icon: "./assets/expo.icon",
     bundleIdentifier: "app.koumalabs.enpleinair",
     infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
       UIBackgroundModes: ["location"],
       NSLocationWhenInUseUsageDescription:
         "Votre position affiche votre progression sur le sentier et permet le guidage pendant la randonnée.",
