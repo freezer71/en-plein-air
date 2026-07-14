@@ -5,11 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -52,10 +49,6 @@ type OverpassPois struct {
 }
 
 func (f *OverpassPois) Pois(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([]OsmPoi, error) {
-	baseURL := f.BaseURL
-	if baseURL == "" {
-		baseURL = "https://overpass-api.de/api/interpreter"
-	}
 	client := f.Client
 	if client == nil {
 		client = &http.Client{Timeout: 60 * time.Second}
@@ -68,33 +61,21 @@ func (f *OverpassPois) Pois(ctx context.Context, minLat, minLng, maxLat, maxLng 
 		`node["man_made"~"^(water_tap|water_point)$"]` + bbox + `;` +
 		`nwr["tourism"="camp_site"]` + bbox + `;` +
 		`);out center;`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL,
-		strings.NewReader(url.Values{"data": {query}}.Encode()))
+	body, err := overpassPost(ctx, client, f.BaseURL, query, "EnPleinAir-api/0.1 (points d'eau)")
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "EnPleinAir-api/0.1 (points d'eau)")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return nil, fmt.Errorf("overpass : statut %d : %s", resp.StatusCode, body)
 	}
 
 	var out struct {
 		Elements []struct {
-			ID     int64             `json:"id"`
-			Lat    float64           `json:"lat"`
-			Lon    float64           `json:"lon"`
+			ID     int64                       `json:"id"`
+			Lat    float64                     `json:"lat"`
+			Lon    float64                     `json:"lon"`
 			Center *struct{ Lat, Lon float64 } `json:"center"`
-			Tags   map[string]string `json:"tags"`
+			Tags   map[string]string           `json:"tags"`
 		} `json:"elements"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, err
 	}
 

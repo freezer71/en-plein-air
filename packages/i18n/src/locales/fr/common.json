@@ -67,6 +67,18 @@
     "empty": "Aucun favori pour l'instant — explorez les sentiers et touchez « Sauvegarder ».",
     "explore": "Explorer les sentiers"
   },
+  "userTrails": {
+    "title": "Mes traces",
+    "subtitle": "Vos traces GPX importées, privées.",
+    "signedOut": "Connectez-vous pour importer et retrouver vos traces GPX.",
+    "import": "Importer une trace GPX",
+    "importError": "Import impossible. Vérifiez le fichier GPX.",
+    "empty": "Aucune trace importée pour l'instant.",
+    "delete": "Supprimer",
+    "cancel": "Annuler",
+    "deleteConfirmTitle": "Supprimer la trace",
+    "deleteConfirmMessage": "Cette trace sera définitivement supprimée."
+  },
   "trail": {
     "distance": "Distance",
     "ascent": "Dénivelé +",

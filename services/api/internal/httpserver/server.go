@@ -45,6 +45,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 			if pool != nil {
 				trailStore := trails.NewPgStore(pool)
 				trails.NewHandler(trailStore).Mount(r, authHandler.RequireAuth)
+				trails.NewMineHandler(trailStore, nil, nil).Mount(r, authHandler.RequireAuth)
 				trails.NewAdminHandler(trailStore, nil, nil).
 					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 				trips.NewHandler(trips.NewPgStore(pool)).Mount(r, authHandler.RequireAuth)

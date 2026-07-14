@@ -34,6 +34,11 @@ export function SiteHeader() {
             </Link>
           )}
           {status === "signedIn" && (
+            <Link href="/mes-traces" className="hover:text-blaze">
+              Mes traces
+            </Link>
+          )}
+          {status === "signedIn" && (
             <Link href="/trips" className="hover:text-blaze">
               Trips
             </Link>
