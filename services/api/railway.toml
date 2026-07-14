@@ -1,0 +1,18 @@
+# Configuration Railway du service API (config-as-code).
+# Lue relativement au Root Directory du service, à régler sur « services/api »
+# dans les réglages Railway (Railway y trouve ce fichier et le Dockerfile).
+# Doc : https://docs.railway.com/reference/config-as-code
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+# Serveur HTTP (écoute sur $PORT injecté par Railway).
+startCommand = "/app/api"
+# Applique les migrations goose embarquées avant chaque démarrage.
+preDeployCommand = "/app/migrate"
+healthcheckPath = "/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 3
