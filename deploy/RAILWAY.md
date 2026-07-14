@@ -29,10 +29,16 @@ migrations sont appliquées automatiquement avant chaque démarrage via le binai
 
 ## 2. Service API (depuis le repo GitHub)
 
-1. Ajouter un service **GitHub Repo** pointant sur ce dépôt.
-2. Réglages du service → **Root Directory = `services/api`**.
-   Railway y trouve `railway.toml` (builder Dockerfile, healthcheck, preDeploy)
-   et le `Dockerfile`.
+1. Ajouter un service **GitHub Repo** pointant sur ce dépôt, sur la branche qui
+   contient les fichiers de déploiement (`Dockerfile`, `railway.toml`, `cmd/migrate`).
+2. **AVANT le premier déploiement**, régler *Settings → Source →*
+   **Root Directory = `services/api`**.
+   > ⚠️ Réglage indispensable. Sans lui, Railway build depuis la racine du
+   > monorepo, ne voit ni `railway.toml` ni le `Dockerfile` (qui sont sous
+   > `services/api/`), lance Railpack sur le workspace pnpm et échoue avec
+   > `✖ No start command detected`. Avec ce réglage, Railway lit
+   > `services/api/railway.toml` (builder Dockerfile, healthcheck, preDeploy).
+   Si le service a déjà échoué : régler le Root Directory puis *Redeploy*.
 3. Variables du service API (voir `deploy/.env.railway.example`) :
    - `EPA_ENV=prod`
    - `EPA_JWT_SECRET=<openssl rand -base64 48>`
