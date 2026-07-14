@@ -4,10 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"enpleinair/api/internal/seed"
@@ -26,10 +23,6 @@ type OverpassWaterways struct {
 }
 
 func (f *OverpassWaterways) Waterways(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([][]seed.Point, error) {
-	baseURL := f.BaseURL
-	if baseURL == "" {
-		baseURL = "https://overpass-api.de/api/interpreter"
-	}
 	client := f.Client
 	if client == nil {
 		client = &http.Client{Timeout: 60 * time.Second}
@@ -38,22 +31,10 @@ func (f *OverpassWaterways) Waterways(ctx context.Context, minLat, minLng, maxLa
 	query := fmt.Sprintf(
 		`[out:json][timeout:45];way["waterway"~"^(river|stream|canal)$"](%f,%f,%f,%f);out geom;`,
 		minLat, minLng, maxLat, maxLng)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL,
-		strings.NewReader(url.Values{"data": {query}}.Encode()))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// L'étiquette Overpass exige un User-Agent identifiable.
-	req.Header.Set("User-Agent", "EnPleinAir-api/0.1 (bivouac spots)")
-	resp, err := client.Do(req)
+	body, err := overpassPost(ctx, client, f.BaseURL, query, "EnPleinAir-api/0.1 (bivouac spots)")
 	if err != nil {
 		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return nil, fmt.Errorf("overpass : statut %d : %s", resp.StatusCode, body)
 	}
 
 	var out struct {
@@ -64,7 +45,7 @@ func (f *OverpassWaterways) Waterways(ctx context.Context, minLat, minLng, maxLa
 			} `json:"geometry"`
 		} `json:"elements"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, err
 	}
 	lines := make([][]seed.Point, 0, len(out.Elements))

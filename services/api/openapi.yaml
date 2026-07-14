@@ -297,6 +297,155 @@ paths:
           description: Retiré
         "401":
           $ref: "#/components/responses/Error"
+  /me/trails:
+    get:
+      operationId: listMyTrails
+      summary: Traces GPX privées importées par l'utilisateur
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Traces importées (les plus récentes d'abord)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trails]
+                properties:
+                  trails:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/UserTrailSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: importMyTrail
+      summary: Importer une trace GPX privée (enrichie — dénivelé, durée, effort, bivouacs, POI)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gpx]
+              properties:
+                name:
+                  type: string
+                  description: Nom de la trace ; à défaut le nom porté par le GPX, sinon « Trace importée »
+                ref:
+                  type: string
+                description:
+                  type: string
+                gpx:
+                  type: string
+                  description: Contenu du fichier GPX (XML)
+      responses:
+        "201":
+          description: Trace importée et enrichie (distance, dénivelé, durée, effort, bivouacs, POI)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserTrailDetail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /me/trails/{trailId}:
+    parameters:
+      - name: trailId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getMyTrail
+      summary: Détail d'une trace importée (tracé, profil, bivouacs, POI)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Trace importée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserTrailDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyTrail
+      summary: Supprimer une trace importée
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Supprimée
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /me/trails/{trailId}/gpx:
+    get:
+      operationId: exportMyTrailGpx
+      summary: Export GPX d'une trace importée (altitudes incluses)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Fichier GPX 1.1 en pièce jointe
+          content:
+            application/gpx+xml:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /me/trails/{trailId}/recompute:
+    post:
+      operationId: recomputeMyTrail
+      summary: Recalculer les points d'eau/camp et suggestions de bivouac d'une trace
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trailId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Trace enrichie à nouveau (POI et bivouacs réévalués)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserTrailDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /me/trips:
     get:
       operationId: listMyTrips
@@ -937,6 +1086,67 @@ components:
         score:
           type: number
           description: Qualité de l'emplacement (0 à 1)
+    UserTrailSummary:
+      type: object
+      required: [id, name, lengthM, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        ref:
+          type: string
+          description: Référence libre (ex. « GR 20 »)
+        lengthM:
+          type: integer
+        ascentM:
+          type: integer
+        durationEstMin:
+          type: integer
+        effortLevel:
+          type: integer
+          minimum: 1
+          maximum: 5
+        createdAt:
+          type: string
+          format: date-time
+        startLat:
+          type: number
+          description: Latitude du départ du tracé (marqueurs de carte)
+        startLng:
+          type: number
+          description: Longitude du départ du tracé
+    UserTrailDetail:
+      allOf:
+        - $ref: "#/components/schemas/UserTrailSummary"
+        - type: object
+          required: [geometry, description, bivouacSpots, pois]
+          properties:
+            description:
+              type: string
+            descentM:
+              type: integer
+            geometry:
+              description: Tracé GeoJSON (MultiLineString, WGS84)
+              type: object
+            elevationProfile:
+              description: Échantillons [distance_m, altitude_m]
+              type: array
+              items:
+                type: array
+                items:
+                  type: number
+            bivouacSpots:
+              description: Emplacements de bivouac suggérés le long de la trace
+              type: array
+              items:
+                $ref: "#/components/schemas/BivouacSpot"
+            pois:
+              description: POI eau/camp proches de la trace
+              type: array
+              items:
+                $ref: "#/components/schemas/TrailPoi"
     Trip:
       type: object
       required: [id, trail, days, partySize, cuts, checkedItems, createdAt, updatedAt]

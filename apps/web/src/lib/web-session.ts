@@ -162,6 +162,16 @@ async function loadUser(
   return true;
 }
 
+/**
+ * Requête authentifiée hors client openapi-fetch (ex. téléchargement d'un blob
+ * GPX) : ajoute le Bearer et bénéficie du refresh transparent sur 401.
+ */
+export async function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  return authAwareFetch(`${BASE_URL}${path}`, { ...init, headers });
+}
+
 export async function setTrailSaved(trailId: string, saved: boolean): Promise<boolean> {
   const params = { params: { path: { trailId } } };
   const res = saved

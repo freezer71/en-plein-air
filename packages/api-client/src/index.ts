@@ -9,6 +9,8 @@ export type TrailPoi = components["schemas"]["TrailPoi"];
 export type Trip = components["schemas"]["Trip"];
 export type Place = components["schemas"]["Place"];
 export type TrailSummary = components["schemas"]["TrailSummary"];
+export type UserTrailSummary = components["schemas"]["UserTrailSummary"];
+export type UserTrailDetail = components["schemas"]["UserTrailDetail"];
 
 /**
  * Client HTTP typé, généré depuis services/api/openapi.yaml
