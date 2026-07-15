@@ -35,8 +35,14 @@ func main() {
 	fetcher := &trails.OverpassWaterways{}
 	poiFetcher := &trails.OverpassPois{}
 
+	// Catalogue uniquement : les traces des utilisateurs (owner_id non nul) sont
+	// enrichies à l'import et via leur bouton « Recalculer » — un backfill sur
+	// elles risquerait d'écraser leurs POI si Overpass est momentanément instable.
 	rows, err := pool.Query(ctx,
-		`SELECT id, slug, ST_AsGeoJSON(geom), COALESCE(elevation_profile, 'null') FROM trails ORDER BY slug`)
+		`SELECT id, slug, ST_AsGeoJSON(geom), COALESCE(elevation_profile, 'null')
+		 FROM trails
+		 WHERE owner_id IS NULL AND deleted_at IS NULL
+		 ORDER BY slug`)
 	if err != nil {
 		log.Fatalf("liste des sentiers : %v", err)
 	}
@@ -84,13 +90,16 @@ func main() {
 
 		spots := trails.ComputeBivouacSpots(ctx, fetcher, points, dists, elevations)
 		if err := store.ReplaceBivouacSpots(ctx, t.id, spots); err != nil {
-			log.Fatalf("  %s : enregistrement : %v", t.slug, err)
+			// Un échec isolé (DB) ne doit pas interrompre le reste du catalogue.
+			log.Printf("  %s : enregistrement bivouacs échoué : %v", t.slug, err)
+			continue
 		}
 		time.Sleep(1 * time.Second) // politesse envers Overpass
 
 		pois := trails.ComputeTrailPois(ctx, poiFetcher, points, dists)
 		if err := store.ReplacePois(ctx, t.id, pois); err != nil {
-			log.Fatalf("  %s : enregistrement POI : %v", t.slug, err)
+			log.Printf("  %s : enregistrement POI échoué : %v", t.slug, err)
+			continue
 		}
 		log.Printf("  ✓ %s : %d spots, %d POI", t.slug, len(spots), len(pois))
 		time.Sleep(1 * time.Second) // politesse envers Overpass
