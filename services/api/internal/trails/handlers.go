@@ -18,14 +18,19 @@ type Handler struct {
 
 func NewHandler(store *PgStore) *Handler { return &Handler{store: store} }
 
-// Mount monte les routes du catalogue sous /v1. Les routes personnelles
-// (sentiers sauvegardés) sont protégées par le middleware d'auth fourni.
-func (h *Handler) Mount(r chi.Router, requireAuth func(http.Handler) http.Handler) {
-	r.Get("/trails", h.list)
-	r.Get("/trails/{slug}", h.get)
-	r.Get("/trails/{slug}/gpx", h.exportGPX)
-	r.Get("/trails/{slug}/bivouac-spots", h.listBivouacSpots)
-	r.Get("/trails/{slug}/pois", h.listPois)
+// Mount monte les routes du catalogue sous /v1. Les lectures passent par
+// optionalAuth : anonymes pour le public, mais elles révèlent en plus au
+// propriétaire authentifié ses propres sentiers privés. Les routes personnelles
+// (sauvegardés, checkpoints) restent protégées par requireAuth.
+func (h *Handler) Mount(r chi.Router, requireAuth, optionalAuth func(http.Handler) http.Handler) {
+	r.Group(func(r chi.Router) {
+		r.Use(optionalAuth)
+		r.Get("/trails", h.list)
+		r.Get("/trails/{slug}", h.get)
+		r.Get("/trails/{slug}/gpx", h.exportGPX)
+		r.Get("/trails/{slug}/bivouac-spots", h.listBivouacSpots)
+		r.Get("/trails/{slug}/pois", h.listPois)
+	})
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireAuth)
@@ -113,7 +118,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"))
+	viewerID, _ := auth.UserIDFromContext(r.Context())
+	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"), viewerID)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
 		return
@@ -126,7 +132,8 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) exportGPX(w http.ResponseWriter, r *http.Request) {
-	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"))
+	viewerID, _ := auth.UserIDFromContext(r.Context())
+	detail, err := h.store.GetBySlug(r.Context(), chi.URLParam(r, "slug"), viewerID)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
 		return

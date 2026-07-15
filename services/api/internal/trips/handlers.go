@@ -126,7 +126,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_start_date", "startDate attend le format AAAA-MM-JJ")
 		return
 	}
-	lengthM, err := h.store.TrailLengthM(r.Context(), req.TrailID)
+	lengthM, err := h.store.TrailLengthM(r.Context(), req.TrailID, userID)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
 		return

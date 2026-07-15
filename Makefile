@@ -7,7 +7,7 @@ GOOSE = cd services/api && go tool goose -dir migrations postgres "$(DATABASE_UR
 
 TEST_DATABASE_URL ?= postgres://epa:epa@localhost:54322/epa_test
 
-.PHONY: db-up db-down db-reset migrate migrate-down migrate-status api psql test-integration
+.PHONY: db-up db-down db-reset migrate migrate-down migrate-status api psql test-integration seed backfill seed-full
 
 db-up: ## Démarrer la base PostGIS locale
 	docker compose up -d db --wait
@@ -31,6 +31,16 @@ migrate-status: ## État des migrations
 
 api: ## Lancer l'API Go branchée sur la base locale
 	cd services/api && DATABASE_URL="$(DATABASE_URL)" PORT=8781 go run ./cmd/api
+
+seed: ## Importer le catalogue pilote OSM (géométrie + altimétrie)
+	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/seed
+
+backfill: ## Recalculer bivouacs + POI eau/camp de tout le catalogue (Overpass)
+	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/backfill-spots
+
+seed-full: ## Catalogue complet en une commande : seed puis enrichissement
+	$(MAKE) seed
+	$(MAKE) backfill
 
 psql: ## Ouvrir un shell SQL dans la base locale
 	docker compose exec db psql -U epa -d epa

@@ -13,7 +13,7 @@ import { t } from '@/lib/i18n';
 export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
   const theme = useTheme();
   return (
-    <Link href={`/mes-traces/${trail.id}`} asChild>
+    <Link href={`/sentier/${trail.slug}`} asChild>
       <Pressable testID={`user-trail-${trail.id}`}>
         <ThemedView
           type="backgroundElement"
@@ -25,11 +25,14 @@ export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
             {trail.durationEstMin != null &&
               `  ·  ${formatHours(trail.durationEstMin)}`}
           </ThemedText>
-          {trail.effortLevel != null && (
-            <View style={styles.footer}>
-              <EffortBadge level={trail.effortLevel} />
-            </View>
-          )}
+          <View style={styles.footer}>
+            {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
+            <ThemedText type="small" themeColor="textSecondary">
+              {trail.visibility === 'public'
+                ? t('userTrails.visibilityPublic')
+                : t('userTrails.visibilityPrivate')}
+            </ThemedText>
+          </View>
         </ThemedView>
       </Pressable>
     </Link>

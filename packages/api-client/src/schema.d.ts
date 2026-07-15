@@ -165,7 +165,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Traces GPX privées importées par l'utilisateur */
+        /** Traces GPX importées par l'utilisateur (privées et publiées) */
         get: operations["listMyTrails"];
         put?: never;
         /** Importer une trace GPX privée (enrichie — dénivelé, durée, effort, bivouacs, POI) */
@@ -193,7 +193,8 @@ export interface paths {
         delete: operations["deleteMyTrail"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Modifier une trace importée (publier / repasser en privé, renommer) */
+        patch: operations["updateMyTrail"];
         trace?: never;
     };
     "/me/trails/{trailId}/gpx": {
@@ -455,6 +456,11 @@ export interface components {
             id: string;
             slug: string;
             name: string;
+            /**
+             * @description « public » : sentier du catalogue (OSM/admin) ou trace publiée, visible de tous. « private » : trace importée non publiée, visible de son seul propriétaire.
+             * @enum {string}
+             */
+            visibility: "public" | "private";
             /** @description Référence du balisage (ex. « GR 20 ») */
             ref?: string;
             lengthM: number;
@@ -475,6 +481,11 @@ export interface components {
         };
         TrailDetail: components["schemas"]["TrailSummary"] & {
             description: string;
+            /**
+             * Format: uuid
+             * @description Propriétaire de la trace importée (absent pour le catalogue OSM/admin) — sert à afficher les commandes du propriétaire.
+             */
+            ownerId?: string;
             descentM?: number;
             technicityLevel?: number;
             riskLevel?: number;
@@ -519,30 +530,8 @@ export interface components {
             /** @description Qualité de l'emplacement (0 à 1) */
             score: number;
         };
-        UserTrailSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @description Référence libre (ex. « GR 20 ») */
-            ref?: string;
-            lengthM: number;
-            ascentM?: number;
-            durationEstMin?: number;
-            effortLevel?: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description Latitude du départ du tracé (marqueurs de carte) */
-            startLat?: number;
-            /** @description Longitude du départ du tracé */
-            startLng?: number;
-        };
-        UserTrailDetail: components["schemas"]["UserTrailSummary"] & {
-            description: string;
-            descentM?: number;
-            /** @description Tracé GeoJSON (MultiLineString, WGS84) */
-            geometry: Record<string, never>;
-            /** @description Échantillons [distance_m, altitude_m] */
-            elevationProfile?: number[][];
+        /** @description Détail d'une trace importée : le sentier (forme catalogue, avec propriétaire et visibilité) plus son enrichissement (bivouacs, POI). */
+        UserTrailDetail: components["schemas"]["TrailDetail"] & {
             /** @description Emplacements de bivouac suggérés le long de la trace */
             bivouacSpots: components["schemas"]["BivouacSpot"][];
             /** @description POI eau/camp proches de la trace */
@@ -928,7 +917,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        trails: components["schemas"]["UserTrailSummary"][];
+                        trails: components["schemas"]["TrailSummary"][];
                     };
                 };
             };
@@ -1012,6 +1001,44 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateMyTrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trailId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description « public » publie la trace dans le catalogue ; « private » la repasse en privé.
+                     * @enum {string}
+                     */
+                    visibility?: "public" | "private";
+                    name?: string;
+                    ref?: string;
+                    description?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Trace mise à jour */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserTrailDetail"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };

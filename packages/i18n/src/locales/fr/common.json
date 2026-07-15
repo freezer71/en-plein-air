@@ -69,7 +69,7 @@
   },
   "userTrails": {
     "title": "Mes traces",
-    "subtitle": "Vos traces GPX importées, privées.",
+    "subtitle": "Vos traces GPX importées, privées par défaut.",
     "signedOut": "Connectez-vous pour importer et retrouver vos traces GPX.",
     "import": "Importer une trace GPX",
     "importError": "Import impossible. Vérifiez le fichier GPX.",
@@ -77,7 +77,13 @@
     "delete": "Supprimer",
     "cancel": "Annuler",
     "deleteConfirmTitle": "Supprimer la trace",
-    "deleteConfirmMessage": "Cette trace sera définitivement supprimée."
+    "deleteConfirmMessage": "Cette trace sera définitivement supprimée.",
+    "visibilityPrivate": "🔒 Privée",
+    "visibilityPublic": "🌍 Publiée",
+    "publish": "Publier",
+    "makePrivate": "Repasser en privé",
+    "publicHint": "Cette trace est visible de tous dans le catalogue.",
+    "privateHint": "Cette trace n'est visible que de vous."
   },
   "trail": {
     "distance": "Distance",

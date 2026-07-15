@@ -158,6 +158,11 @@ paths:
       operationId: listTrails
       summary: Rechercher des sentiers (autour d'un point ou par texte)
       tags: [trails]
+      # Auth optionnelle : anonyme = catalogue public. Le catalogue ne liste
+      # jamais les traces privées (elles n'apparaissent que dans /me/trails).
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: near
           in: query
@@ -221,6 +226,11 @@ paths:
       operationId: getTrail
       summary: Fiche détaillée d'un sentier (avec tracé)
       tags: [trails]
+      # Auth optionnelle : le propriétaire authentifié voit en plus ses propres
+      # traces privées ; un tiers ou un anonyme reçoit 404 sur une trace privée.
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
@@ -300,7 +310,7 @@ paths:
   /me/trails:
     get:
       operationId: listMyTrails
-      summary: Traces GPX privées importées par l'utilisateur
+      summary: Traces GPX importées par l'utilisateur (privées et publiées)
       tags: [trails]
       security:
         - bearerAuth: []
@@ -316,7 +326,7 @@ paths:
                   trails:
                     type: array
                     items:
-                      $ref: "#/components/schemas/UserTrailSummary"
+                      $ref: "#/components/schemas/TrailSummary"
         "401":
           $ref: "#/components/responses/Error"
     post:
@@ -379,6 +389,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserTrailDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateMyTrail
+      summary: Modifier une trace importée (publier / repasser en privé, renommer)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                visibility:
+                  type: string
+                  enum: [public, private]
+                  description: >-
+                    « public » publie la trace dans le catalogue ; « private »
+                    la repasse en privé.
+                name:
+                  type: string
+                ref:
+                  type: string
+                description:
+                  type: string
+      responses:
+        "200":
+          description: Trace mise à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserTrailDetail"
+        "400":
+          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "404":
@@ -561,6 +609,9 @@ paths:
       operationId: exportTrailGpx
       summary: Export GPX du tracé (altitudes incluses)
       tags: [trails]
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
@@ -585,6 +636,9 @@ paths:
         eau (fontaines, sources, robinets — potabilité indicative, jamais
         garantie) et aires de bivouac/camping officielles.
       tags: [trails]
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
@@ -614,6 +668,9 @@ paths:
         Emplacements standardisés calculés automatiquement : pente locale
         faible, ni trop proche ni trop loin d'un cours d'eau.
       tags: [trails]
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: slug
           in: path
@@ -959,7 +1016,7 @@ components:
           description: "Désambiguïsation (« Dieulefit, 26 » pour un lieu-dit homonyme)"
     TrailSummary:
       type: object
-      required: [id, slug, name, lengthM]
+      required: [id, slug, name, lengthM, visibility]
       properties:
         id:
           type: string
@@ -968,6 +1025,13 @@ components:
           type: string
         name:
           type: string
+        visibility:
+          type: string
+          enum: [public, private]
+          description: >-
+            « public » : sentier du catalogue (OSM/admin) ou trace publiée,
+            visible de tous. « private » : trace importée non publiée, visible
+            de son seul propriétaire.
         ref:
           type: string
           description: Référence du balisage (ex. « GR 20 »)
@@ -1002,6 +1066,12 @@ components:
           properties:
             description:
               type: string
+            ownerId:
+              type: string
+              format: uuid
+              description: >-
+                Propriétaire de la trace importée (absent pour le catalogue
+                OSM/admin) — sert à afficher les commandes du propriétaire.
             descentM:
               type: integer
             technicityLevel:
@@ -1086,57 +1156,15 @@ components:
         score:
           type: number
           description: Qualité de l'emplacement (0 à 1)
-    UserTrailSummary:
-      type: object
-      required: [id, name, lengthM, createdAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        ref:
-          type: string
-          description: Référence libre (ex. « GR 20 »)
-        lengthM:
-          type: integer
-        ascentM:
-          type: integer
-        durationEstMin:
-          type: integer
-        effortLevel:
-          type: integer
-          minimum: 1
-          maximum: 5
-        createdAt:
-          type: string
-          format: date-time
-        startLat:
-          type: number
-          description: Latitude du départ du tracé (marqueurs de carte)
-        startLng:
-          type: number
-          description: Longitude du départ du tracé
     UserTrailDetail:
+      description: >-
+        Détail d'une trace importée : le sentier (forme catalogue, avec
+        propriétaire et visibilité) plus son enrichissement (bivouacs, POI).
       allOf:
-        - $ref: "#/components/schemas/UserTrailSummary"
+        - $ref: "#/components/schemas/TrailDetail"
         - type: object
-          required: [geometry, description, bivouacSpots, pois]
+          required: [bivouacSpots, pois]
           properties:
-            description:
-              type: string
-            descentM:
-              type: integer
-            geometry:
-              description: Tracé GeoJSON (MultiLineString, WGS84)
-              type: object
-            elevationProfile:
-              description: Échantillons [distance_m, altitude_m]
-              type: array
-              items:
-                type: array
-                items:
-                  type: number
             bivouacSpots:
               description: Emplacements de bivouac suggérés le long de la trace
               type: array

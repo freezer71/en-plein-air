@@ -152,6 +152,23 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// OptionalAuth pose le user ID dans le contexte si un access token Bearer
+// valide est présent, mais laisse toujours passer la requête (token absent ou
+// invalide ⇒ anonyme). Sert les routes publiques dont la réponse dépend de
+// l'identité — typiquement le catalogue, qui révèle en plus au propriétaire ses
+// propres sentiers privés.
+func (h *Handler) OptionalAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := r.Header.Get("Authorization")
+		if token, ok := strings.CutPrefix(header, "Bearer "); ok && token != "" {
+			if userID, err := h.svc.Issuer().ParseAccessToken(token); err == nil {
+				r = r.WithContext(context.WithValue(r.Context(), contextKey{}, userID))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // RequireAdmin exige le rôle admin (à monter après RequireAuth). Le rôle est
 // relu en base à chaque requête : une rétrogradation prend effet immédiatement.
 func (h *Handler) RequireAdmin(next http.Handler) http.Handler {

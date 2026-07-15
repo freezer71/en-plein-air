@@ -1,0 +1,50 @@
+"use client";
+
+import type { BivouacSpot, TrailDetail } from "@epa/api-client";
+import Link from "next/link";
+
+import { TripPlanner } from "@/components/trip-planner";
+import { formatDuration } from "@/lib/api";
+
+/**
+ * Présentation partagée de la planification de trip, rendue à l'identique
+ * depuis le Server Component (sentier public) ou le repli client (trace privée
+ * du propriétaire).
+ */
+export function PlanifierView({
+  trail,
+  spots,
+}: {
+  trail: TrailDetail;
+  spots: BivouacSpot[];
+}) {
+  return (
+    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">
+      <nav className="text-sm">
+        <Link
+          href={`/sentiers/${trail.slug}`}
+          className="text-ink-faint underline-offset-4 hover:text-ink hover:underline">
+          ← {trail.name}
+        </Link>
+      </nav>
+      <h1 className="mt-5 font-display text-4xl font-semibold tracking-tight">
+        Planifier un trip — {trail.name}
+      </h1>
+      <p className="mt-1 text-sm text-ink-soft">
+        {(trail.lengthM / 1000).toFixed(1)} km
+        {trail.ascentM != null && ` · +${trail.ascentM} m`}
+        {trail.durationEstMin != null && ` · ${formatDuration(trail.durationEstMin)}`}
+      </p>
+
+      <TripPlanner
+        trail={{
+          id: trail.id,
+          name: trail.name,
+          lengthM: trail.lengthM,
+          elevationProfile: (trail.elevationProfile ?? []) as [number, number][],
+        }}
+        spots={spots}
+      />
+    </main>
+  );
+}
