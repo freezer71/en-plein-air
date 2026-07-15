@@ -9,7 +9,9 @@ import (
 	"enpleinair/api/internal/seed"
 )
 
-// ManualTrail est un sentier créé par un administrateur (sans identifiant OSM).
+// ManualTrail est un sentier créé sans identifiant OSM : soit par un
+// administrateur (catalogue public, OwnerID nil), soit importé par un
+// utilisateur (OwnerID renseigné, Visibility "private" par défaut).
 type ManualTrail struct {
 	Name            string
 	Ref             string
@@ -19,6 +21,10 @@ type ManualTrail struct {
 	TechnicityLevel *int
 	RiskLevel       *int
 	Enrichment      Enrichment
+	// OwnerID nil = catalogue OSM/admin ; renseigné = trace d'un utilisateur.
+	OwnerID *string
+	// Visibility "public" (défaut) ou "private". Vide ⇒ "public".
+	Visibility string
 }
 
 func (s *PgStore) InsertManual(ctx context.Context, t ManualTrail) (Detail, error) {
@@ -37,25 +43,36 @@ func (s *PgStore) InsertManual(ctx context.Context, t ManualTrail) (Detail, erro
 		return Detail{}, err
 	}
 
+	visibility := t.Visibility
+	if visibility == "" {
+		visibility = "public"
+	}
+
 	var id string
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO trails (slug, name, ref, description, geom, geom_simplified,
 			length_m, ascent_m, descent_m, duration_est_min, effort_level,
-			technicity_level, risk_level, elevation_profile)
+			technicity_level, risk_level, elevation_profile, owner_id, visibility)
 		VALUES ($1, $2, NULLIF($3, ''), $4,
 			ST_GeomFromText($5, 4326),
 			ST_SimplifyPreserveTopology(ST_GeomFromText($5, 4326), 0.00005),
-			$6, $7, $8, $9, $10, $11, $12, $13)
+			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
 		t.Slug, t.Name, t.Ref, t.Description, wkt.String(),
 		t.Enrichment.LengthM, t.Enrichment.AscentM, t.Enrichment.DescentM,
 		t.Enrichment.DurationMin, t.Enrichment.EffortLevel,
-		t.TechnicityLevel, t.RiskLevel, profileJSON,
+		t.TechnicityLevel, t.RiskLevel, profileJSON, t.OwnerID, visibility,
 	).Scan(&id)
 	if err != nil {
 		return Detail{}, fmt.Errorf("insertion : %w", err)
 	}
-	return s.GetBySlug(ctx, t.Slug)
+	// Recharge avec le propriétaire comme viewer : une trace privée fraîchement
+	// insérée doit rester lisible par son créateur.
+	viewer := ""
+	if t.OwnerID != nil {
+		viewer = *t.OwnerID
+	}
+	return s.GetBySlug(ctx, t.Slug, viewer)
 }
 
 // TrailPatch est une mise à jour partielle (nil = champ inchangé).

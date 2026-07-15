@@ -31,6 +31,9 @@ type Summary struct {
 	EffortLevel    *int       `json:"effortLevel,omitempty"`
 	DistanceM      *int       `json:"distanceM,omitempty"`
 	SavedAt        *time.Time `json:"savedAt,omitempty"`
+	// Visibilité : "public" (catalogue) ou "private" (trace importée non
+	// publiée, visible de son seul propriétaire).
+	Visibility string `json:"visibility"`
 	// Point de départ du tracé — alimente les marqueurs de la carte.
 	StartLat *float64 `json:"startLat,omitempty"`
 	StartLng *float64 `json:"startLng,omitempty"`
@@ -38,7 +41,10 @@ type Summary struct {
 
 type Detail struct {
 	Summary
-	Description      string          `json:"description"`
+	Description string `json:"description"`
+	// Propriétaire de la trace (NULL pour le catalogue OSM/admin) — sert à
+	// afficher les commandes du propriétaire (publication, suppression).
+	OwnerID          *string         `json:"ownerId,omitempty"`
 	DescentM         *int            `json:"descentM,omitempty"`
 	TechnicityLevel  *int            `json:"technicityLevel,omitempty"`
 	RiskLevel        *int            `json:"riskLevel,omitempty"`
@@ -55,12 +61,12 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 const summaryColumns = `t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 	t.duration_est_min, t.effort_level,
 	ST_Y(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))),
-	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1)))`
+	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))), t.visibility`
 
 func scanSummary(row pgx.Rows, withDistance bool) (Summary, error) {
 	var s Summary
 	dest := []any{&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM, &s.AscentM,
-		&s.DurationEstMin, &s.EffortLevel, &s.StartLat, &s.StartLng}
+		&s.DurationEstMin, &s.EffortLevel, &s.StartLat, &s.StartLng, &s.Visibility}
 	if withDistance {
 		dest = append(dest, &s.DistanceM)
 	}
@@ -119,7 +125,8 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 				ST_Distance(t.geom_simplified::geography,
 					ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)::int AS distance_m
 			FROM trails t
-			WHERE ($3 = '' OR t.name ILIKE '%' || $3 || '%')
+			WHERE t.visibility = 'public' AND t.deleted_at IS NULL
+			  AND ($3 = '' OR t.name ILIKE '%' || $3 || '%')
 			  AND (COALESCE(cardinality($4::int[]), 0) = 0 OR t.effort_level = ANY($4::int[]))
 			  AND ($5 = 0 OR ST_DWithin(t.geom_simplified::geography,
 					ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $5))
@@ -130,7 +137,8 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 		rows, err = s.pool.Query(ctx, `
 			SELECT `+summaryColumns+`
 			FROM trails t
-			WHERE ($1 = '' OR t.name ILIKE '%' || $1 || '%')
+			WHERE t.visibility = 'public' AND t.deleted_at IS NULL
+			  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%')
 			  AND (COALESCE(cardinality($2::int[]), 0) = 0 OR t.effort_level = ANY($2::int[]))
 			ORDER BY t.name, t.id
 			LIMIT $3 OFFSET $4`,
@@ -152,18 +160,23 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 	return out, rows.Err()
 }
 
-func (s *PgStore) GetBySlug(ctx context.Context, slug string) (Detail, error) {
+// GetBySlug renvoie le détail d'un sentier visible par viewerID (chaîne vide =
+// anonyme). Un sentier privé consulté par un tiers (ou anonyme) est
+// indiscernable d'un inexistant : ErrNotFound.
+func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail, error) {
 	var d Detail
 	var geo, profile []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
-			t.duration_est_min, t.effort_level,
+			t.duration_est_min, t.effort_level, t.visibility, t.owner_id,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
 			ST_AsGeoJSON(t.geom), t.elevation_profile
-		FROM trails t WHERE t.slug = $1`,
-		slug,
+		FROM trails t
+		WHERE t.slug = $1 AND t.deleted_at IS NULL
+		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)`,
+		slug, viewerID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
-		&d.DurationEstMin, &d.EffortLevel,
+		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
 		&geo, &profile)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -181,21 +194,27 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug string) (Detail, error) {
 	return d, nil
 }
 
-// Save ajoute un sentier aux sauvegardés (idempotent).
+// Save ajoute un sentier aux sauvegardés (idempotent). Un sentier privé ne peut
+// être sauvegardé que par son propriétaire ; sinon ErrNotFound.
 func (s *PgStore) Save(ctx context.Context, userID, trailID string) error {
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO saved_trails (user_id, trail_id)
-		SELECT $1, id FROM trails WHERE id = $2
+		SELECT $1, id FROM trails
+		WHERE id = $2 AND deleted_at IS NULL
+		  AND (visibility = 'public' OR owner_id = $1)
 		ON CONFLICT (user_id, trail_id) DO NOTHING`,
 		userID, trailID)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		// Soit déjà sauvegardé (ok), soit sentier inexistant : distinguer.
+		// Soit déjà sauvegardé (ok), soit sentier inexistant/inaccessible.
 		var exists bool
-		if err := s.pool.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM trails WHERE id = $1)`, trailID,
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM trails
+				WHERE id = $1 AND deleted_at IS NULL
+				  AND (visibility = 'public' OR owner_id = $2))`,
+			trailID, userID,
 		).Scan(&exists); err != nil {
 			return err
 		}
@@ -221,7 +240,7 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+summaryColumns+`, st.saved_at
 		FROM saved_trails st JOIN trails t ON t.id = st.trail_id
-		WHERE st.user_id = $1
+		WHERE st.user_id = $1 AND t.deleted_at IS NULL
 		ORDER BY st.saved_at DESC, t.id
 		LIMIT `+strconv.Itoa(savedTrailsMax),
 		userID)
@@ -235,7 +254,7 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 		var s Summary
 		if err := rows.Scan(&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM,
 			&s.AscentM, &s.DurationEstMin, &s.EffortLevel,
-			&s.StartLat, &s.StartLng, &s.SavedAt); err != nil {
+			&s.StartLat, &s.StartLng, &s.Visibility, &s.SavedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

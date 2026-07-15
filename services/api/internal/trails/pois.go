@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"enpleinair/api/internal/auth"
 	"enpleinair/api/internal/seed"
 )
 
@@ -174,8 +175,8 @@ func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
 
 // --- Store ---
 
-func (s *PgStore) ListPois(ctx context.Context, slug string) ([]TrailPoi, error) {
-	if err := s.trailExists(ctx, slug); err != nil {
+func (s *PgStore) ListPois(ctx context.Context, slug, viewerID string) ([]TrailPoi, error) {
+	if err := s.trailExists(ctx, slug, viewerID); err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
@@ -224,7 +225,8 @@ func (s *PgStore) ReplacePois(ctx context.Context, trailID string, pois []TrailP
 // --- Handler ---
 
 func (h *Handler) listPois(w http.ResponseWriter, r *http.Request) {
-	pois, err := h.store.ListPois(r.Context(), chi.URLParam(r, "slug"))
+	viewerID, _ := auth.UserIDFromContext(r.Context())
+	pois, err := h.store.ListPois(r.Context(), chi.URLParam(r, "slug"), viewerID)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
 		return

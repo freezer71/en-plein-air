@@ -53,7 +53,7 @@ func TestAdminCreateComputesBivouacSpots(t *testing.T) {
 	water := &stubWaterways{offsetM: 150}
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
-		NewHandler(store).Mount(r, authHandler.RequireAuth)
+		NewHandler(store).Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 		NewAdminHandler(store, nil, water).Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 	})
 
@@ -110,7 +110,7 @@ func TestAdminCreateSurvivesWaterwaysFailure(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
-		NewHandler(store).Mount(r, authHandler.RequireAuth)
+		NewHandler(store).Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 		NewAdminHandler(store, nil, failingWaterways{}).Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 	})
 

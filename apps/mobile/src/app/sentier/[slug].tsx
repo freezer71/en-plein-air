@@ -4,6 +4,7 @@ import * as Sharing from 'expo-sharing';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -35,6 +36,7 @@ import {
   useWeather,
   type CheckpointKind,
 } from '@/features/trails/api';
+import { deleteUserTrail, setUserTrailVisibility } from '@/features/user-trails/api';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { weatherCodeLabel } from '@/lib/weather';
@@ -52,9 +54,12 @@ const KIND_EMOJI: Record<CheckpointKind, string> = {
 export default function TrailDetailScreen() {
   const theme = useTheme();
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { data: trail, loading, stale, storedAt } = useTrail(slug);
+  const { data: trail, loading, stale, storedAt, reload: reloadTrail } = useTrail(slug);
   const sessionStatus = useSession((s) => s.status);
   const signedIn = sessionStatus === 'signedIn';
+  const user = useSession((s) => s.user);
+  const isOwner = trail?.ownerId != null && trail.ownerId === user?.id;
+  const [ownerBusy, setOwnerBusy] = useState(false);
 
   const line = useMemo(
     () => (trail ? toPolyline(trail.geometry) : []),
@@ -135,6 +140,38 @@ export default function TrailDetailScreen() {
     } finally {
       setExporting(false);
     }
+  };
+
+  const toggleVisibility = async () => {
+    if (!trail) return;
+    const next = trail.visibility === 'public' ? 'private' : 'public';
+    setOwnerBusy(true);
+    const ok = await setUserTrailVisibility(trail.id, next);
+    setOwnerBusy(false);
+    if (ok) reloadTrail();
+  };
+
+  const confirmDelete = () => {
+    if (!trail) return;
+    Alert.alert(
+      t('userTrails.deleteConfirmTitle'),
+      t('userTrails.deleteConfirmMessage'),
+      [
+        { text: t('userTrails.cancel'), style: 'cancel' },
+        {
+          text: t('userTrails.delete'),
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setOwnerBusy(true);
+              const ok = await deleteUserTrail(trail.id);
+              setOwnerBusy(false);
+              if (ok) router.replace('/mes-traces');
+            })();
+          },
+        },
+      ],
+    );
   };
 
   if (loading || !trail) {
@@ -406,6 +443,38 @@ export default function TrailDetailScreen() {
           onPress={() => void exportGpx()}
           testID="trail-export-gpx"
         />
+
+        {isOwner && (
+          <ThemedView
+            type="backgroundElement"
+            style={[styles.poiCard, { borderColor: theme.contour }]}
+            testID="trail-owner-controls">
+            <ThemedText type="small" themeColor="textSecondary">
+              {trail.visibility === 'public'
+                ? t('userTrails.publicHint')
+                : t('userTrails.privateHint')}
+            </ThemedText>
+            <Button
+              label={
+                trail.visibility === 'public'
+                  ? t('userTrails.makePrivate')
+                  : t('userTrails.publish')
+              }
+              variant="ink"
+              fullWidth
+              loading={ownerBusy}
+              onPress={() => void toggleVisibility()}
+              testID="trail-toggle-visibility"
+            />
+            <Button
+              label={t('userTrails.delete')}
+              variant="ghost"
+              fullWidth
+              onPress={confirmDelete}
+              testID="trail-delete"
+            />
+          </ThemedView>
+        )}
       </ScrollView>
     </ThemedView>
   );

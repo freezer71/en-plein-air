@@ -24,10 +24,12 @@ const enrichTimeout = 25 * time.Second
 // de rando reste bien en deçà, mais on refuse une charge abusive.
 const gpxMax = 5 << 20
 
-// MineHandler expose l'importation et la gestion des traces GPX privées d'un
+// MineHandler expose l'importation et la gestion des traces GPX d'un
 // utilisateur. Réutilise tout le pipeline de l'import admin (parsing GPX,
-// altimétrie, enrichissement, bivouacs/POI) mais sous requireAuth seul, avec
-// un store scopé par user_id et une table dédiée.
+// altimétrie, enrichissement, bivouacs/POI) mais sous requireAuth seul : les
+// traces vivent dans le catalogue `trails` (owner_id + visibility), scopées par
+// propriétaire. Publiques ou privées, elles ont la même mécanique que les
+// sentiers du catalogue (guidage, trips, checkpoints, favoris).
 type MineHandler struct {
 	store      *PgStore
 	elevations ElevationFetcher
@@ -56,82 +58,35 @@ func (h *MineHandler) Mount(r chi.Router, requireAuth func(http.Handler) http.Ha
 		r.Get("/me/trails", h.list)
 		r.Post("/me/trails", h.create)
 		r.Get("/me/trails/{trailID}", h.get)
+		r.Patch("/me/trails/{trailID}", h.patch)
 		r.Delete("/me/trails/{trailID}", h.delete)
 		r.Get("/me/trails/{trailID}/gpx", h.exportGPX)
 		r.Post("/me/trails/{trailID}/recompute", h.recompute)
 	})
 }
 
-// recomputeStepM : pas de rééchantillonnage du tracé pour le recalcul (100 m,
-// comme cmd/backfill-spots).
-const recomputeStepM = 100
-
-// recompute relance le calcul des suggestions de bivouac et des POI eau/camp
-// d'une trace, à partir du tracé et du profil déjà stockés — utile quand
-// l'enrichissement initial a échoué (Overpass indisponible à l'import).
-func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
-	userID, _ := auth.UserIDFromContext(r.Context())
-	id := chi.URLParam(r, "trailID")
-	trail, err := h.store.GetUserTrail(r.Context(), userID, id)
-	if errors.Is(err, ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
-		return
-	}
+// mineDetail compose la réponse détaillée d'une trace du propriétaire : le
+// sentier + son enrichissement rechargé depuis les tables (source de vérité,
+// tableaux jamais nuls).
+func (h *MineHandler) mineDetail(ctx context.Context, userID, id string) (MineDetail, error) {
+	d, err := h.store.GetMine(ctx, userID, id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
-		return
+		return MineDetail{}, err
 	}
-
-	line := geometryToPoints(trail.GeometryGeoJSON)
-	if len(line) >= 2 && len(trail.ElevationProfile) > 0 {
-		points, dists := seed.Resample(line, recomputeStepM)
-		elevations := make([]float64, len(points))
-		for i, d := range dists {
-			elevations[i] = seed.ElevationAt(trail.ElevationProfile, d)
-		}
-		// Borné pour rester sous le timeout de requête ; l'écriture DB utilise
-		// le contexte de requête (non annulé) pour ne pas échouer si Overpass
-		// a épuisé le budget.
-		enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
-		defer cancel()
-		spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, dists, elevations)
-		pois := ComputeTrailPois(enrichCtx, h.pois, points, dists)
-		if err := h.store.UpdateUserTrailEnrichment(r.Context(), userID, id, spots, pois); err != nil {
-			if errors.Is(err, ErrNotFound) {
-				writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
-			} else {
-				writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
-			}
-			return
-		}
-		if trail, err = h.store.GetUserTrail(r.Context(), userID, id); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
-			return
-		}
+	spots, err := h.store.ListBivouacSpots(ctx, d.Slug, userID)
+	if err != nil {
+		return MineDetail{}, err
 	}
-	writeJSON(w, http.StatusOK, trail)
-}
-
-// geometryToPoints aplatit une géométrie GeoJSON MultiLineString en polyligne.
-func geometryToPoints(geo json.RawMessage) []seed.Point {
-	var g struct {
-		Coordinates [][][2]float64 `json:"coordinates"`
+	pois, err := h.store.ListPois(ctx, d.Slug, userID)
+	if err != nil {
+		return MineDetail{}, err
 	}
-	if json.Unmarshal(geo, &g) != nil {
-		return nil
-	}
-	var line []seed.Point
-	for _, part := range g.Coordinates {
-		for _, c := range part {
-			line = append(line, seed.Point{Lng: c[0], Lat: c[1]})
-		}
-	}
-	return line
+	return MineDetail{Detail: d, BivouacSpots: spots, Pois: pois}, nil
 }
 
 func (h *MineHandler) list(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	list, err := h.store.ListUserTrails(r.Context(), userID)
+	list, err := h.store.ListMine(r.Context(), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
@@ -172,34 +127,49 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// La trace entre au catalogue en privé (owner_id = utilisateur) : mêmes
+	// données qu'un sentier classique, mais visible de son seul propriétaire
+	// tant qu'il ne la publie pas.
+	name := trailName(req.Name, req.GPX)
 	enriched := enrich(points, elevations)
-	// Suggestions bivouac + POI eau/camp : best effort, comme l'import admin —
-	// un échec (Overpass indisponible) renvoie des tableaux vides sans faire
-	// échouer l'importation. Borné pour ne pas dépasser le timeout de requête.
-	enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
-	defer cancel()
-	spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, enriched.Dists, elevations)
-	pois := ComputeTrailPois(enrichCtx, h.pois, points, enriched.Dists)
-
-	detail, err := h.store.InsertUserTrail(r.Context(), userID, NewUserTrail{
-		Name:         trailName(req.Name, req.GPX),
-		Ref:          strings.TrimSpace(req.Ref),
-		Description:  strings.TrimSpace(req.Description),
-		Points:       points,
-		Enrichment:   enriched,
-		BivouacSpots: spots,
-		Pois:         pois,
+	detail, err := h.store.InsertManual(r.Context(), ManualTrail{
+		Name:        name,
+		Ref:         strings.TrimSpace(req.Ref),
+		Description: strings.TrimSpace(req.Description),
+		Slug:        adminSlug(name),
+		Points:      points,
+		Enrichment:  enriched,
+		OwnerID:     &userID,
+		Visibility:  "private",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "importation impossible")
 		return
 	}
-	writeJSON(w, http.StatusCreated, detail)
+
+	// Suggestions bivouac + POI eau/camp : best effort, comme l'import admin —
+	// un échec (Overpass indisponible) laisse la trace importée sans ces
+	// données, que l'utilisateur peut recalculer. Le calcul est borné pour
+	// rester sous le timeout de requête ; l'écriture DB utilise le contexte de
+	// requête (non annulé) pour ne pas échouer si Overpass a épuisé le budget.
+	enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
+	defer cancel()
+	spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, enriched.Dists, elevations)
+	_ = h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots)
+	pois := ComputeTrailPois(enrichCtx, h.pois, points, enriched.Dists)
+	_ = h.store.ReplacePois(r.Context(), detail.ID, pois)
+
+	full, err := h.mineDetail(r.Context(), userID, detail.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusCreated, full)
 }
 
 func (h *MineHandler) get(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	detail, err := h.store.GetUserTrail(r.Context(), userID, chi.URLParam(r, "trailID"))
+	detail, err := h.mineDetail(r.Context(), userID, chi.URLParam(r, "trailID"))
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
 		return
@@ -211,9 +181,50 @@ func (h *MineHandler) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, detail)
 }
 
+// patch met à jour une trace du propriétaire — surtout sa visibilité
+// (publier / repasser en privé).
+func (h *MineHandler) patch(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	id := chi.URLParam(r, "trailID")
+	var req struct {
+		Visibility  *string `json:"visibility"`
+		Name        *string `json:"name"`
+		Ref         *string `json:"ref"`
+		Description *string `json:"description"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
+		return
+	}
+	if req.Visibility != nil && *req.Visibility != "public" && *req.Visibility != "private" {
+		writeError(w, http.StatusBadRequest, "invalid_visibility", "visibility attend « public » ou « private »")
+		return
+	}
+	err := h.store.UpdateMine(r.Context(), userID, id, MinePatch{
+		Visibility:  req.Visibility,
+		Name:        req.Name,
+		Ref:         req.Ref,
+		Description: req.Description,
+	})
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "mise à jour impossible")
+		return
+	}
+	detail, err := h.mineDetail(r.Context(), userID, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
 func (h *MineHandler) delete(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	err := h.store.DeleteUserTrail(r.Context(), userID, chi.URLParam(r, "trailID"))
+	err := h.store.SoftDeleteMine(r.Context(), userID, chi.URLParam(r, "trailID"))
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
 		return
@@ -227,7 +238,7 @@ func (h *MineHandler) delete(w http.ResponseWriter, r *http.Request) {
 
 func (h *MineHandler) exportGPX(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	t, err := h.store.GetUserTrail(r.Context(), userID, chi.URLParam(r, "trailID"))
+	detail, err := h.store.GetMine(r.Context(), userID, chi.URLParam(r, "trailID"))
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
 		return
@@ -236,21 +247,84 @@ func (h *MineHandler) exportGPX(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
 	}
-	// WriteGPX travaille sur un Detail du catalogue : on n'en renseigne que les
-	// champs qu'il consomme (nom, géométrie, profil altimétrique).
-	data, err := WriteGPX(Detail{
-		Summary:          Summary{Name: t.Name},
-		GeometryGeoJSON:  t.GeometryGeoJSON,
-		ElevationProfile: t.ElevationProfile,
-	})
+	data, err := WriteGPX(detail)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
 	}
 	w.Header().Set("Content-Type", "application/gpx+xml")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+t.ID+`.gpx"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+detail.Slug+`.gpx"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+// recomputeStepM : pas de rééchantillonnage du tracé pour le recalcul (100 m,
+// comme cmd/backfill-spots).
+const recomputeStepM = 100
+
+// recompute relance le calcul des suggestions de bivouac et des POI eau/camp
+// d'une trace, à partir du tracé et du profil déjà stockés — utile quand
+// l'enrichissement initial a échoué (Overpass indisponible à l'import).
+func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
+	userID, _ := auth.UserIDFromContext(r.Context())
+	id := chi.URLParam(r, "trailID")
+	trail, err := h.store.GetMine(r.Context(), userID, id)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "trace introuvable")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+
+	line := geometryToPoints(trail.GeometryGeoJSON)
+	if len(line) >= 2 && len(trail.ElevationProfile) > 0 {
+		points, dists := seed.Resample(line, recomputeStepM)
+		elevations := make([]float64, len(points))
+		for i, d := range dists {
+			elevations[i] = seed.ElevationAt(trail.ElevationProfile, d)
+		}
+		// Borné pour rester sous le timeout de requête ; l'écriture DB utilise
+		// le contexte de requête (non annulé) pour ne pas échouer si Overpass
+		// a épuisé le budget.
+		enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
+		defer cancel()
+		spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, dists, elevations)
+		pois := ComputeTrailPois(enrichCtx, h.pois, points, dists)
+		if err := h.store.ReplaceBivouacSpots(r.Context(), trail.ID, spots); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
+			return
+		}
+		if err := h.store.ReplacePois(r.Context(), trail.ID, pois); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
+			return
+		}
+	}
+
+	full, err := h.mineDetail(r.Context(), userID, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, full)
+}
+
+// geometryToPoints aplatit une géométrie GeoJSON MultiLineString en polyligne.
+func geometryToPoints(geo json.RawMessage) []seed.Point {
+	var g struct {
+		Coordinates [][][2]float64 `json:"coordinates"`
+	}
+	if json.Unmarshal(geo, &g) != nil {
+		return nil
+	}
+	var line []seed.Point
+	for _, part := range g.Coordinates {
+		for _, c := range part {
+			line = append(line, seed.Point{Lng: c[0], Lat: c[1]})
+		}
+	}
+	return line
 }
 
 // trailName choisit le nom de la trace : celui fourni par l'utilisateur, sinon

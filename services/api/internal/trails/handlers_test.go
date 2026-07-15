@@ -23,7 +23,7 @@ func newTestRouter(t *testing.T) (http.Handler, *auth.Service) {
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
-		NewHandler(store).Mount(r, authHandler.RequireAuth)
+		NewHandler(store).Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 	})
 	return r, authSvc
 }

@@ -38,7 +38,8 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 const tripColumns = `
 	tr.id, tr.days, tr.party_size, tr.start_date, tr.cuts, tr.checked_items,
 	tr.created_at, tr.updated_at,
-	t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m, t.duration_est_min, t.effort_level`
+	t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m, t.duration_est_min,
+	t.effort_level, t.visibility`
 
 const tripFrom = ` FROM trips tr JOIN trails t ON t.id = tr.trail_id `
 
@@ -49,7 +50,8 @@ func scanTrip(row interface{ Scan(dest ...any) error }) (Trip, error) {
 	if err := row.Scan(&tr.ID, &tr.Days, &tr.PartySize, &startDate, &cuts,
 		&tr.CheckedItems, &tr.CreatedAt, &tr.UpdatedAt,
 		&tr.Trail.ID, &tr.Trail.Slug, &tr.Trail.Name, &tr.Trail.Ref, &tr.Trail.LengthM,
-		&tr.Trail.AscentM, &tr.Trail.DurationEstMin, &tr.Trail.EffortLevel); err != nil {
+		&tr.Trail.AscentM, &tr.Trail.DurationEstMin, &tr.Trail.EffortLevel,
+		&tr.Trail.Visibility); err != nil {
 		return Trip{}, err
 	}
 	if startDate != nil {
@@ -112,10 +114,15 @@ func (s *PgStore) Get(ctx context.Context, userID, tripID string) (Trip, error) 
 }
 
 // TrailLengthM : longueur du sentier, utilisée pour borner les coupures.
-func (s *PgStore) TrailLengthM(ctx context.Context, trailID string) (int, error) {
+// viewerID doit être le propriétaire du trip : on ne peut planifier que sur un
+// sentier public ou sur sa propre trace privée.
+func (s *PgStore) TrailLengthM(ctx context.Context, trailID, viewerID string) (int, error) {
 	var lengthM int
-	err := s.pool.QueryRow(ctx,
-		`SELECT length_m FROM trails WHERE id = $1`, trailID).Scan(&lengthM)
+	err := s.pool.QueryRow(ctx, `
+		SELECT length_m FROM trails
+		WHERE id = $1 AND deleted_at IS NULL
+		  AND (visibility = 'public' OR owner_id = NULLIF($2, '')::uuid)`,
+		trailID, viewerID).Scan(&lengthM)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
 		return 0, ErrNotFound
 	}

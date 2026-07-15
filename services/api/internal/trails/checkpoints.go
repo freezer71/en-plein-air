@@ -44,7 +44,9 @@ type BivouacSpot struct {
 // --- Store ---
 
 func (s *PgStore) ListCheckpoints(ctx context.Context, userID, slug string) ([]Checkpoint, error) {
-	if err := s.trailExists(ctx, slug); err != nil {
+	// L'utilisateur authentifié est le viewer : il voit les checkpoints d'un
+	// sentier public ou de sa propre trace privée.
+	if err := s.trailExists(ctx, slug, userID); err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
@@ -74,7 +76,9 @@ func (s *PgStore) CreateCheckpoint(ctx context.Context, userID, slug, kind, name
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO checkpoints (user_id, trail_id, kind, name, geom)
 		SELECT $1, t.id, $2, $3, ST_SetSRID(ST_MakePoint($4, $5), 4326)
-		FROM trails t WHERE t.slug = $6
+		FROM trails t
+		WHERE t.slug = $6 AND t.deleted_at IS NULL
+		  AND (t.visibility = 'public' OR t.owner_id = $1)
 		RETURNING id, created_at`,
 		userID, kind, name, lng, lat, slug,
 	).Scan(&c.ID, &c.CreatedAt)
@@ -102,8 +106,8 @@ func (s *PgStore) DeleteCheckpoint(ctx context.Context, userID, checkpointID str
 	return nil
 }
 
-func (s *PgStore) ListBivouacSpots(ctx context.Context, slug string) ([]BivouacSpot, error) {
-	if err := s.trailExists(ctx, slug); err != nil {
+func (s *PgStore) ListBivouacSpots(ctx context.Context, slug, viewerID string) ([]BivouacSpot, error) {
+	if err := s.trailExists(ctx, slug, viewerID); err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
@@ -151,10 +155,15 @@ func (s *PgStore) ReplaceBivouacSpots(ctx context.Context, trailID string, spots
 	return tx.Commit(ctx)
 }
 
-func (s *PgStore) trailExists(ctx context.Context, slug string) error {
+// trailExists sert de garde de visibilité : un sentier privé n'existe, du point
+// de vue de viewerID (chaîne vide = anonyme), que s'il en est le propriétaire.
+func (s *PgStore) trailExists(ctx context.Context, slug, viewerID string) error {
 	var exists bool
-	if err := s.pool.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM trails WHERE slug = $1)`, slug,
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM trails
+			WHERE slug = $1 AND deleted_at IS NULL
+			  AND (visibility = 'public' OR owner_id = NULLIF($2, '')::uuid))`,
+		slug, viewerID,
 	).Scan(&exists); err != nil {
 		return err
 	}
@@ -167,7 +176,8 @@ func (s *PgStore) trailExists(ctx context.Context, slug string) error {
 // --- Handlers ---
 
 func (h *Handler) listBivouacSpots(w http.ResponseWriter, r *http.Request) {
-	spots, err := h.store.ListBivouacSpots(r.Context(), chi.URLParam(r, "slug"))
+	viewerID, _ := auth.UserIDFromContext(r.Context())
+	spots, err := h.store.ListBivouacSpots(r.Context(), chi.URLParam(r, "slug"), viewerID)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
 		return

@@ -191,7 +191,7 @@ func TestListFiltersByEffort(t *testing.T) {
 
 func TestDetailIncludesDescription(t *testing.T) {
 	store, _ := newTestStore(t)
-	detail, err := store.GetBySlug(context.Background(), "balcon-de-chamonix-101")
+	detail, err := store.GetBySlug(context.Background(), "balcon-de-chamonix-101", "")
 	if err != nil {
 		t.Fatalf("GetBySlug : %v", err)
 	}
@@ -202,7 +202,7 @@ func TestDetailIncludesDescription(t *testing.T) {
 
 func TestGetBySlugReturnsGeometryAndProfile(t *testing.T) {
 	store, _ := newTestStore(t)
-	detail, err := store.GetBySlug(context.Background(), "balcon-de-chamonix-101")
+	detail, err := store.GetBySlug(context.Background(), "balcon-de-chamonix-101", "")
 	if err != nil {
 		t.Fatalf("GetBySlug : %v", err)
 	}
@@ -226,7 +226,7 @@ func TestGetBySlugReturnsGeometryAndProfile(t *testing.T) {
 
 func TestGetBySlugUnknownReturnsNotFound(t *testing.T) {
 	store, _ := newTestStore(t)
-	if _, err := store.GetBySlug(context.Background(), "inconnu"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.GetBySlug(context.Background(), "inconnu", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, attendu ErrNotFound", err)
 	}
 }

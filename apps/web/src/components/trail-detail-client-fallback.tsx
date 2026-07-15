@@ -1,0 +1,88 @@
+"use client";
+
+import type { BivouacSpot, TrailDetail, TrailPoi } from "@epa/api-client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { TrailDetailView } from "@/components/trail-detail-view";
+import { api, useSession } from "@/lib/web-session";
+
+type Loaded = { trail: TrailDetail; spots: BivouacSpot[]; pois: TrailPoi[] };
+type State = "loading" | "notfound" | Loaded;
+
+/**
+ * Repli client de la fiche sentier : le Server Component est toujours anonyme
+ * (auth web en localStorage, invisible du serveur) et ne peut donc pas charger
+ * une trace privée. Ce composant recharge le sentier avec le token de
+ * l'utilisateur — le propriétaire voit sa trace privée, et une trace tout juste
+ * publiée reste consultable même si le cache serveur la croit encore absente.
+ */
+export function TrailDetailClientFallback({ slug }: { slug: string }) {
+  const status = useSession((s) => s.status);
+  const [state, setState] = useState<State>("loading");
+
+  useEffect(() => {
+    // On attend la fin du bootstrap de session : le token doit être posé avant
+    // le fetch, sinon la requête du propriétaire partirait en anonyme.
+    if (status === "loading") return;
+    let cancelled = false;
+    void (async () => {
+      const [t, s, p] = await Promise.all([
+        api.GET("/trails/{slug}", { params: { path: { slug } } }),
+        api.GET("/trails/{slug}/bivouac-spots", { params: { path: { slug } } }),
+        api.GET("/trails/{slug}/pois", { params: { path: { slug } } }),
+      ]);
+      if (cancelled) return;
+      if (!t.data) {
+        setState("notfound");
+        return;
+      }
+      setState({
+        trail: t.data,
+        spots: s.data?.spots ?? [],
+        pois: p.data?.pois ?? [],
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [status, slug]);
+
+  if (state === "loading") {
+    return (
+      <main className="flex flex-1 items-center justify-center px-6 py-24 text-center">
+        <p className="text-ink-faint">Chargement…</p>
+      </main>
+    );
+  }
+
+  if (state === "notfound") {
+    return (
+      <main className="flex flex-1 items-center justify-center px-6 py-24 text-center">
+        <p className="text-ink-soft">
+          Sentier introuvable.
+          {status === "signedOut" && (
+            <>
+              {" "}
+              S&apos;il s&apos;agit de votre trace privée,{" "}
+              <Link
+                href="/connexion"
+                className="text-blaze underline underline-offset-4">
+                connectez-vous
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <TrailDetailView
+      initialTrail={state.trail}
+      initialSpots={state.spots}
+      initialPois={state.pois}
+    />
+  );
+}

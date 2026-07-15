@@ -56,3 +56,15 @@ export async function deleteUserTrail(id: string): Promise<boolean> {
   });
   return !res.error;
 }
+
+/** Publie une trace (visibility "public") ou la repasse en privé. */
+export async function setUserTrailVisibility(
+  id: string,
+  visibility: 'public' | 'private',
+): Promise<boolean> {
+  const res = await api.PATCH('/me/trails/{trailId}', {
+    params: { path: { trailId: id } },
+    body: { visibility },
+  });
+  return !res.error;
+}
