@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -199,6 +200,83 @@ func TestOAuthLoginRejectsInvalidIdentityToken(t *testing.T) {
 	_, err := svc.OAuthLogin(context.Background(), "apple", "google:sub:autre@example.org")
 	if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("err = %v, attendu ErrInvalidToken", err)
+	}
+}
+
+func TestLoginNormalizesEmail(t *testing.T) {
+	svc, _ := newTestService()
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "Marie@Example.ORG", validPassword, ""); err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	// Connexion avec casse et espaces différents → même compte.
+	if _, err := svc.Login(ctx, "  marie@example.org ", validPassword); err != nil {
+		t.Fatalf("l'email doit être normalisé (casse/espaces) : %v", err)
+	}
+}
+
+var errInfra = errors.New("panne DB simulée")
+
+// flakyStore force une erreur d'infrastructure sur certaines lectures pour
+// vérifier qu'elle n'est pas transformée en erreur d'authentification.
+type flakyStore struct {
+	*fakeStore
+	failCreds   bool
+	failRefresh bool
+}
+
+func (s *flakyStore) UserWithCredentialsByEmail(ctx context.Context, email string) (User, string, error) {
+	if s.failCreds {
+		return User{}, "", errInfra
+	}
+	return s.fakeStore.UserWithCredentialsByEmail(ctx, email)
+}
+
+func (s *flakyStore) RefreshTokenByHash(ctx context.Context, tokenHash []byte) (RefreshTokenRecord, error) {
+	if s.failRefresh {
+		return RefreshTokenRecord{}, errInfra
+	}
+	return s.fakeStore.RefreshTokenByHash(ctx, tokenHash)
+}
+
+func TestLoginPropagatesInfraError(t *testing.T) {
+	store := &flakyStore{fakeStore: newFakeStore(), failCreds: true}
+	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
+	svc := NewService(store, issuer, fakeVerifier{}, time.Hour)
+	_, err := svc.Login(context.Background(), "marie@example.org", validPassword)
+	if !errors.Is(err, errInfra) {
+		t.Fatalf("une panne d'infra doit remonter telle quelle (pas ErrInvalidCredentials) : %v", err)
+	}
+}
+
+func TestRefreshPropagatesInfraError(t *testing.T) {
+	store := &flakyStore{fakeStore: newFakeStore(), failRefresh: true}
+	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
+	svc := NewService(store, issuer, fakeVerifier{}, time.Hour)
+	_, err := svc.Refresh(context.Background(), "peu-importe")
+	if !errors.Is(err, errInfra) {
+		t.Fatalf("une panne d'infra doit remonter telle quelle (pas ErrInvalidToken) : %v", err)
+	}
+}
+
+// unverifiedVerifier simule un fournisseur dont l'email n'est pas vérifié.
+type unverifiedVerifier struct{}
+
+func (unverifiedVerifier) Verify(_ context.Context, provider, identityToken string) (Identity, error) {
+	parts := strings.SplitN(identityToken, ":", 3)
+	if len(parts) != 3 || parts[0] != provider {
+		return Identity{}, ErrInvalidToken
+	}
+	return Identity{Subject: parts[1], Email: parts[2], EmailVerified: false}, nil
+}
+
+func TestOAuthLoginRejectsUnverifiedEmail(t *testing.T) {
+	store := newFakeStore()
+	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
+	svc := NewService(store, issuer, unverifiedVerifier{}, time.Hour)
+	_, err := svc.OAuthLogin(context.Background(), "apple", "apple:sub-1:marie@icloud.example")
+	if !errors.Is(err, ErrOAuthEmailNotVerified) {
+		t.Fatalf("email non vérifié : err = %v, attendu ErrOAuthEmailNotVerified", err)
 	}
 }
 

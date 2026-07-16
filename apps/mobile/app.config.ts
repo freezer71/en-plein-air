@@ -3,11 +3,12 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 /**
  * Configuration Expo d'En Plein Air.
  *
- * Les permissions de localisation sont volontairement progressives :
- * « pendant l'utilisation » à l'onboarding, « toujours » demandée uniquement
- * au premier démarrage de sortie (exigence Apple 2.5.4 / prominent
- * disclosure Google Play). Les textes des purpose strings conditionnent la
- * review des stores — ne pas les raccourcir.
+ * Localisation « pendant l'utilisation » uniquement : le guidage tourne au
+ * premier plan (jalon 1). Le suivi écran éteint (arrière-plan) arrivera à un
+ * jalon ultérieur ; tant qu'aucun code de suivi en arrière-plan n'existe, on
+ * ne déclare NI permission NI capacité d'arrière-plan — sinon rejet en review
+ * App Store / Google Play (permission non justifiée par une fonctionnalité).
+ * Le texte du purpose string conditionne la review — ne pas le raccourcir.
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -24,11 +25,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: "app.koumalabs.enpleinair",
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
-      UIBackgroundModes: ["location"],
       NSLocationWhenInUseUsageDescription:
         "Votre position affiche votre progression sur le sentier et permet le guidage pendant la randonnée.",
-      NSLocationAlwaysAndWhenInUseUsageDescription:
-        "L'accès en arrière-plan permet de poursuivre le guidage et l'enregistrement de votre trace écran éteint, et de vous alerter si vous vous écartez du sentier.",
     },
   },
   android: {
@@ -40,13 +38,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
-    permissions: [
-      "ACCESS_COARSE_LOCATION",
-      "ACCESS_FINE_LOCATION",
-      "ACCESS_BACKGROUND_LOCATION",
-      "FOREGROUND_SERVICE",
-      "FOREGROUND_SERVICE_LOCATION",
-    ],
+    permissions: ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
   },
   web: {
     output: "static",
@@ -56,13 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-sharing",
     "@maplibre/maplibre-react-native",
-    [
-      "expo-location",
-      {
-        isAndroidBackgroundLocationEnabled: true,
-        isAndroidForegroundServiceEnabled: true,
-      },
-    ],
+    "expo-location",
     "expo-task-manager",
     [
       "expo-splash-screen",

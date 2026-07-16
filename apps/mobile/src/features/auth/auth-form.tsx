@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,6 +22,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // `errorCode` est global à la session : on l'efface à l'entrée sur le
+  // formulaire (et au passage connexion ↔ inscription) pour ne pas afficher
+  // l'erreur héritée de l'écran précédent.
+  useEffect(() => {
+    useSession.setState({ errorCode: null });
+  }, [mode]);
 
   const submit = async () => {
     setBusy(true);

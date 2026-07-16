@@ -62,13 +62,27 @@ func (f *fakeStore) UserByID(_ context.Context, id string) (User, error) {
 	return u, nil
 }
 
-func (f *fakeStore) FindOrCreateOAuthUser(_ context.Context, provider, subject, email string) (User, error) {
+func (f *fakeStore) FindOrCreateOAuthUser(_ context.Context, provider, subject, email string, emailVerified bool) (User, error) {
 	key := provider + "|" + subject
 	if id, ok := f.oauth[key]; ok {
 		return f.users[id], nil
 	}
+	// Aucune identité liée : la résolution par email exige un email présent et
+	// vérifié (miroir du contrat de PgStore).
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return User{}, ErrOAuthEmailRequired
+	}
+	if !emailVerified {
+		return User{}, ErrOAuthEmailNotVerified
+	}
+	if id, ok := f.emails[email]; ok {
+		f.oauth[key] = id
+		return f.users[id], nil
+	}
 	u := User{ID: f.newID(), Email: email, Role: "user"}
 	f.users[u.ID] = u
+	f.emails[email] = u.ID
 	f.oauth[key] = u.ID
 	return u, nil
 }
@@ -90,13 +104,22 @@ func (f *fakeStore) RefreshTokenByHash(_ context.Context, tokenHash []byte) (Ref
 }
 
 func (f *fakeStore) RotateRefreshToken(_ context.Context, oldID, userID string, newHash []byte, expiresAt time.Time) (string, error) {
-	now := time.Now()
-	newID := f.newID()
+	var old *RefreshTokenRecord
 	for _, rec := range f.refreshTokens {
 		if rec.ID == oldID {
-			rec.RevokedAt = &now
-			rec.ReplacedBy = &newID
+			old = rec
+			break
 		}
+	}
+	if old != nil && old.RevokedAt != nil {
+		// Ancien token déjà révoqué : rotation concurrente / réutilisation.
+		return "", ErrTokenReused
+	}
+	now := time.Now()
+	newID := f.newID()
+	if old != nil {
+		old.RevokedAt = &now
+		old.ReplacedBy = &newID
 	}
 	f.refreshTokens[hex.EncodeToString(newHash)] = &RefreshTokenRecord{
 		ID: newID, UserID: userID, ExpiresAt: expiresAt,
@@ -114,6 +137,24 @@ func (f *fakeStore) RevokeAllRefreshTokens(_ context.Context, userID string) err
 	return nil
 }
 
+func (f *fakeStore) RevokeRefreshToken(_ context.Context, tokenHash []byte) error {
+	if rec, ok := f.refreshTokens[hex.EncodeToString(tokenHash)]; ok && rec.RevokedAt == nil {
+		now := time.Now()
+		rec.RevokedAt = &now
+	}
+	return nil
+}
+
+func (f *fakeStore) PurgeExpiredRefreshTokens(_ context.Context) error {
+	now := time.Now()
+	for k, rec := range f.refreshTokens {
+		if rec.ExpiresAt.Before(now) {
+			delete(f.refreshTokens, k)
+		}
+	}
+	return nil
+}
+
 // fakeVerifier simule la vérification des identity tokens Apple/Google :
 // il accepte les tokens de la forme "<provider>:<subject>:<email>".
 type fakeVerifier struct{}
@@ -123,5 +164,7 @@ func (fakeVerifier) Verify(_ context.Context, provider, identityToken string) (I
 	if len(parts) != 3 || parts[0] != provider {
 		return Identity{}, ErrInvalidToken
 	}
-	return Identity{Subject: parts[1], Email: parts[2]}, nil
+	// Les fournisseurs réels (Apple/Google) livrent des emails vérifiés ; le
+	// fake fait de même pour rester dans le cas nominal.
+	return Identity{Subject: parts[1], Email: parts[2], EmailVerified: true}, nil
 }

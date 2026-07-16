@@ -1,21 +1,26 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-export const EFFORT_LEVELS: Record<number, { bg: string; label: string }> = {
-  1: { bg: '#2e7d46', label: 'Facile' },
-  2: { bg: '#6f7d1f', label: 'Modéré' },
-  3: { bg: '#b26a00', label: 'Soutenu' },
-  4: { bg: '#c24e12', label: 'Difficile' },
-  5: { bg: '#b3261e', label: 'Très difficile' },
+import { t } from '@/lib/i18n';
+
+// Couleur seule ici ; le libellé de cotation vient de `trails.effortLabels`
+// (i18n) pour rester la source unique — même index que la liste des filtres.
+export const EFFORT_LEVELS: Record<number, { bg: string }> = {
+  1: { bg: '#2e7d46' },
+  2: { bg: '#6f7d1f' },
+  3: { bg: '#b26a00' },
+  4: { bg: '#c24e12' },
+  5: { bg: '#b3261e' },
 };
 const LEVELS = EFFORT_LEVELS;
 
 /** Cotation d'effort 1-5 : couleur + libellé + niveau (jamais couleur seule). */
 export function EffortBadge({ level }: { level: number }) {
   const spec = LEVELS[level] ?? LEVELS[3];
+  const safeLevel = LEVELS[level] ? level : 3;
   return (
     <View style={[styles.badge, { backgroundColor: spec.bg }]}>
       <Text style={styles.label}>
-        {spec.label} · {level}/5
+        {t(`trails.effortLabels.${safeLevel - 1}`)} · {level}/5
       </Text>
     </View>
   );

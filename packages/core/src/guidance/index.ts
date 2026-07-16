@@ -26,5 +26,6 @@ export const OFF_TRACK_ENTER_M = 50;
 export const OFF_TRACK_EXIT_M = 35;
 export const OFF_TRACK_ENTER_DELAY_MS = 15_000;
 
-// Le moteur de matching position→tracé (TrackMatcher) est implémenté au
-// jalon 1, en TDD sur des traces GPX réelles.
+// Moteur de matching position→tracé (implémenté en TDD sur des traces GPX
+// réelles). Ré-exporté ici pour que `guidance/index` soit le barrel du domaine.
+export * from "./track-matcher";

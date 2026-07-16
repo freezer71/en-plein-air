@@ -1,10 +1,10 @@
 "use client";
 
 import type { BivouacSpot, TrailDetail } from "@epa/api-client";
+import { formatDurationMin } from "@epa/core";
 import Link from "next/link";
 
 import { TripPlanner } from "@/components/trip-planner";
-import { formatDuration } from "@/lib/api";
 
 /**
  * Présentation partagée de la planification de trip, rendue à l'identique
@@ -33,7 +33,7 @@ export function PlanifierView({
       <p className="mt-1 text-sm text-ink-soft">
         {(trail.lengthM / 1000).toFixed(1)} km
         {trail.ascentM != null && ` · +${trail.ascentM} m`}
-        {trail.durationEstMin != null && ` · ${formatDuration(trail.durationEstMin)}`}
+        {trail.durationEstMin != null && ` · ${formatDurationMin(trail.durationEstMin)}`}
       </p>
 
       <TripPlanner

@@ -97,6 +97,10 @@ func (s *PgStore) DeleteCheckpoint(ctx context.Context, userID, checkpointID str
 	tag, err := s.pool.Exec(ctx,
 		`DELETE FROM checkpoints WHERE id = $1 AND user_id = $2`,
 		checkpointID, userID)
+	if isInvalidUUID(err) {
+		// Un checkpointID malformé n'est pas une erreur interne : introuvable.
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}

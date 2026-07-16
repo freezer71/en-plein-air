@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Révoquer une session (déconnexion)
+         * @description Révoque la session portée par le refresh token fourni. Le refresh token dans le corps suffit à s'authentifier — aucun access token requis. Opération idempotente : un token déjà révoqué ou inconnu renvoie aussi 204.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -659,6 +679,8 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
+            /** @description Requête invalide (codes : invalid_email — email mal formé, weak_password — mot de passe de moins de 12 caractères, malformed_json — corps JSON illisible) */
+            400: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -717,7 +739,11 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
+            /** @description Requête invalide (codes : unknown_provider — provider hors « apple » / « google », malformed_json — corps JSON illisible) */
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+            /** @description Fournisseur OAuth non configuré côté serveur (code : oauth_not_configured) */
+            503: components["responses"]["Error"];
         };
     };
     refresh: {
@@ -745,6 +771,32 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    refreshToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Session révoquée (idempotent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Corps JSON illisible (code : malformed_json) */
+            400: components["responses"]["Error"];
         };
     };
     me: {
@@ -810,6 +862,8 @@ export interface operations {
                     };
                 };
             };
+            /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés) */
+            400: components["responses"]["Error"];
         };
     };
     getTrail: {
@@ -1384,7 +1438,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Prévisions actuelles + 12 h + éphéméride */
+            /** @description Prévisions actuelles + jusqu'à 24 points horaires + éphéméride */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1455,9 +1509,12 @@ export interface operations {
                     "application/json": components["schemas"]["TrailDetail"];
                 };
             };
+            /** @description Requête invalide (codes : malformed_json — corps JSON illisible, missing_name — nom absent, invalid_gpx — GPX absent ou illisible) ou technicityLevel / riskLevel hors des bornes 1 à 5 */
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            /** @description Service de dénivelé indisponible en amont (code : elevation_unavailable) */
+            502: components["responses"]["Error"];
         };
     };
     adminDeleteTrail: {

@@ -20,6 +20,9 @@ import (
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	// Logger par défaut : les proxys amont (weather, geocode) journalisent
+	// via slog.Default() ; on veut le même format JSON.
+	slog.SetDefault(logger)
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -46,9 +49,15 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           httpserver.New(cfg, pool, authSvc),
+		Addr:    ":" + cfg.Port,
+		Handler: httpserver.New(cfg, pool, authSvc),
+		// Bornes contre les clients lents (slowloris) et les connexions
+		// oisives : sans elles, un client pourrait garder une connexion
+		// ouverte indéfiniment.
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {

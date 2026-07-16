@@ -96,7 +96,16 @@ func main() {
 		}
 		time.Sleep(1 * time.Second) // politesse envers Overpass
 
+		// ComputeTrailPois renvoie nil en cas d'échec amont (Overpass), et une
+		// tranche non nil (éventuellement vide) sur succès. Ne remplacer que
+		// sur succès avéré : sinon on effacerait les POI déjà stockés à cause
+		// d'une indisponibilité passagère (backfill non idempotent).
 		pois := trails.ComputeTrailPois(ctx, poiFetcher, points, dists)
+		if pois == nil {
+			log.Printf("  %s : POI amont indisponibles, POI existants conservés", t.slug)
+			time.Sleep(1 * time.Second) // politesse envers Overpass
+			continue
+		}
 		if err := store.ReplacePois(ctx, t.id, pois); err != nil {
 			log.Printf("  %s : enregistrement POI échoué : %v", t.slug, err)
 			continue

@@ -97,9 +97,18 @@ export default function TripDetailScreen() {
         // « Supprimer » court : distinct du bouton de page (ciblage Maestro).
         text: t('checkpoints.delete'),
         style: 'destructive',
-        onPress: async () => {
-          await deleteTrip(id);
-          router.replace('/trips');
+        onPress: () => {
+          void (async () => {
+            // On ne navigue qu'après confirmation serveur : hors ligne, la
+            // suppression échoue et le trip ne doit pas « disparaître » de la
+            // liste pour réapparaître au prochain chargement.
+            const ok = await deleteTrip(id);
+            if (ok) {
+              router.replace('/trips');
+            } else {
+              Alert.alert(t('auth.errors.unknown'));
+            }
+          })();
         },
       },
     ]);

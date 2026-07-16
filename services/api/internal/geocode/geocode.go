@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -148,6 +149,7 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	places, err := h.fetcher.Search(r.Context(), q, limit)
 	if err != nil {
+		slog.Error("géocodage amont indisponible", "err", err, "q", q)
 		writeError(w, http.StatusBadGateway, "geocode_unavailable", "géocodage indisponible")
 		return
 	}

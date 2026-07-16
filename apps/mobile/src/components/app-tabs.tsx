@@ -2,6 +2,7 @@ import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
+import { t } from '@/lib/i18n';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
@@ -12,48 +13,46 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
+      {/* Icônes distinctes par onglet : SF Symbols sur iOS, symboles Material
+          (`md`) sur Android — l'ancien fallback `src` resservait la même image
+          sur quatre onglets faute de SF Symbols. */}
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Explorer</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('nav.explore')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'map', selected: 'map.fill' }}
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
+          md="map"
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="favoris">
-        <NativeTabs.Trigger.Label>Favoris</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('nav.favorites')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'star', selected: 'star.fill' }}
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
+          md="star"
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="mes-traces">
-        <NativeTabs.Trigger.Label>Mes traces</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('nav.myTrails')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'location', selected: 'location.fill' }}
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
+          md="my_location"
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="trips">
-        <NativeTabs.Trigger.Label>Trips</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('nav.trips')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'backpack', selected: 'backpack.fill' }}
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
+          md="backpack"
         />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="profil">
-        <NativeTabs.Trigger.Label>Profil</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t('nav.profile')}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           sf={{ default: 'person', selected: 'person.fill' }}
-          src={require('@/assets/images/tabIcons/home.png')}
-          renderingMode="template"
+          md="person"
         />
       </NativeTabs.Trigger>
     </NativeTabs>

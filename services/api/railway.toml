@@ -2,6 +2,19 @@
 # Lue relativement au Root Directory du service, à régler sur « services/api »
 # dans les réglages Railway (Railway y trouve ce fichier et le Dockerfile).
 # Doc : https://docs.railway.com/reference/config-as-code
+#
+# ┌─────────────────────────────────────────────────────────────────────────┐
+# │ VARIABLES OBLIGATOIRES à définir dans le dashboard Railway (service API) │
+# │ (railway.toml ne déclare PAS les variables d'environnement — schéma      │
+# │  config-as-code limité à [build]/[deploy] ; à régler côté dashboard).    │
+# ├─────────────────────────────────────────────────────────────────────────┤
+# │ EPA_ENV=prod          → SANS ELLE l'API démarre en mode dev et active un │
+# │                         secret JWT de repli non sécurisé. IMPÉRATIF.     │
+# │ EPA_JWT_SECRET=<fort>  → signe les access tokens (openssl rand -base64 48)│
+# │ EPA_CORS_ORIGINS=<url> → origines des fronts, sinon CORS bloque le web    │
+# │ DATABASE_URL=<pg url>  → base Postgres+PostGIS (région UE, cf. RGPD)      │
+# └─────────────────────────────────────────────────────────────────────────┘
+# Détails et variables optionnelles : deploy/.env.railway.example + RAILWAY.md.
 
 [build]
 builder = "DOCKERFILE"

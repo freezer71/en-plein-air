@@ -131,6 +131,59 @@ func TestOAuthEndpoint(t *testing.T) {
 	}
 }
 
+func TestLogoutEndpointRevokesAndIsIdempotent(t *testing.T) {
+	h := newTestRouter()
+	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	refresh, _ := reg["refreshToken"].(string)
+
+	// Déconnexion → 204.
+	rec, _ := doJSON(t, h, http.MethodPost, "/v1/auth/logout",
+		`{"refreshToken":"`+refresh+`"}`, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout : code = %d, attendu 204", rec.Code)
+	}
+	// Le refresh token révoqué ne fonctionne plus.
+	rec, _ = doJSON(t, h, http.MethodPost, "/v1/auth/refresh",
+		`{"refreshToken":"`+refresh+`"}`, "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh après logout : code = %d, attendu 401", rec.Code)
+	}
+	// Idempotent : re-déconnexion du même token → toujours 204.
+	rec, _ = doJSON(t, h, http.MethodPost, "/v1/auth/logout",
+		`{"refreshToken":"`+refresh+`"}`, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout idempotent : code = %d, attendu 204", rec.Code)
+	}
+	// Token inconnu → toujours 204 (pas d'énumération, idempotence).
+	rec, _ = doJSON(t, h, http.MethodPost, "/v1/auth/logout",
+		`{"refreshToken":"token-jamais-emis"}`, "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("logout token inconnu : code = %d, attendu 204", rec.Code)
+	}
+}
+
+func TestOAuthEndpointRejectsUnknownProvider(t *testing.T) {
+	h := newTestRouter()
+	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/oauth/github",
+		`{"identityToken":"peu-importe"}`, "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("code = %d, attendu 400 ; corps : %v", rec.Code, body)
+	}
+	if body["code"] != "unknown_provider" {
+		t.Fatalf("code d'erreur = %v, attendu unknown_provider", body["code"])
+	}
+}
+
+func TestAuthRejectsOversizedBody(t *testing.T) {
+	h := newTestRouter()
+	huge := `{"email":"marie@example.org","password":"un mot de passe solide","displayName":"` +
+		strings.Repeat("x", 70*1024) + `"}`
+	rec, _ := doJSON(t, h, http.MethodPost, "/v1/auth/register", huge, "")
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("corps volumineux : code = %d, attendu 413", rec.Code)
+	}
+}
+
 func TestMeEndpointRequiresValidBearer(t *testing.T) {
 	h := newTestRouter()
 	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")

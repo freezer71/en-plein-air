@@ -14,6 +14,7 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { t } from '@/lib/i18n';
 
 export default function AppTabs() {
   return (
@@ -22,16 +23,16 @@ export default function AppTabs() {
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="home" href="/" asChild>
-            <TabButton>Explorer</TabButton>
+            <TabButton>{t('nav.explore')}</TabButton>
           </TabTrigger>
           <TabTrigger name="favoris" href="/favoris" asChild>
-            <TabButton>Favoris</TabButton>
+            <TabButton>{t('nav.favorites')}</TabButton>
           </TabTrigger>
           <TabTrigger name="trips" href="/trips" asChild>
-            <TabButton>Trips</TabButton>
+            <TabButton>{t('nav.trips')}</TabButton>
           </TabTrigger>
           <TabTrigger name="profil" href="/profil" asChild>
-            <TabButton>Profil</TabButton>
+            <TabButton>{t('nav.profile')}</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>

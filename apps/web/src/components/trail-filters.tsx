@@ -9,8 +9,9 @@ import {
   type Place,
   type TrailSuggestion,
 } from "@/lib/geocode";
+import { t } from "@/lib/i18n";
 
-const EFFORT_LABELS = ["Facile", "Modéré", "Soutenu", "Difficile", "Très diff."];
+const EFFORT_LEVELS = [1, 2, 3, 4, 5];
 
 interface Suggestions {
   places: Place[];
@@ -26,6 +27,12 @@ export function TrailFilters() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  // Lecture toujours fraîche des params : le callback débouncé (350 ms) capture
+  // sinon les searchParams du rendu où il a été armé, et une navigation
+  // déclenchée pendant la fenêtre repartirait d'un état d'URL périmé — écrasant
+  // le filtre qui vient d'être appliqué.
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
 
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
@@ -49,7 +56,7 @@ export function TrailFilters() {
         skipQSync.current = false;
         if (search === "") return;
       }
-      if ((params.get("q") ?? "") !== search) {
+      if ((paramsRef.current.get("q") ?? "") !== search) {
         navigate({ q: search || null });
       }
       const trimmed = search.trim();
@@ -73,7 +80,7 @@ export function TrailFilters() {
   // Tout changement de filtre repart en page 1 : le paramètre page est
   // systématiquement purgé.
   function navigate(patch: Record<string, string | null>) {
-    const next = new URLSearchParams(params.toString());
+    const next = new URLSearchParams(paramsRef.current.toString());
     next.delete("page");
     for (const [key, value] of Object.entries(patch)) {
       if (value) next.set(key, value);
@@ -171,9 +178,9 @@ export function TrailFilters() {
             if (suggestions) setOpen(true);
           }}
           onKeyDown={onKeyDown}
-          placeholder="Rechercher un sentier ou un lieu…"
+          placeholder={t("trails.searchPlaceholder")}
           className="w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze"
-          aria-label="Rechercher un sentier ou un lieu"
+          aria-label={t("trails.searchPlaceholder")}
           role="combobox"
           aria-expanded={showPanel}
           aria-controls="search-suggestions"
@@ -188,12 +195,12 @@ export function TrailFilters() {
             role="listbox"
             className="absolute top-full z-20 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-contour bg-paper-raised shadow-lg">
             {flat.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-ink-faint">Aucun résultat</p>
+              <p className="px-4 py-3 text-sm text-ink-faint">{t("search.noResults")}</p>
             ) : (
               <>
                 {suggestions!.places.length > 0 && (
                   <p className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-faint">
-                    Lieux
+                    {t("search.sectionPlaces")}
                   </p>
                 )}
                 {flat.map((item, index) => {
@@ -206,7 +213,7 @@ export function TrailFilters() {
                     <div key={isPlace ? `p-${index}` : `t-${item.trail.id}`}>
                       {showTrailHeader && (
                         <p className="px-4 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-ink-faint">
-                          Sentiers
+                          {t("search.sectionTrails")}
                         </p>
                       )}
                       <button
@@ -235,7 +242,8 @@ export function TrailFilters() {
                           <>
                             <span>🥾 {item.trail.name}</span>
                             <span className="ml-2 text-xs text-ink-faint">
-                              {(item.trail.lengthM / 1000).toFixed(1).replace(".", ",")} km
+                              {(item.trail.lengthM / 1000).toFixed(1).replace(".", ",")}{" "}
+                              {t("trails.km")}
                             </span>
                           </>
                         )}
@@ -250,10 +258,9 @@ export function TrailFilters() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-ink-faint">
-          Effort
+          {t("trails.filterEffort")}
         </span>
-        {EFFORT_LABELS.map((label, i) => {
-          const level = i + 1;
+        {EFFORT_LEVELS.map((level, i) => {
           const active = selected.has(level);
           return (
             <button
@@ -265,14 +272,14 @@ export function TrailFilters() {
                   ? "border-blaze bg-blaze text-white"
                   : "border-contour bg-paper-raised text-ink-soft hover:border-ink-faint"
               }`}>
-              {level} · {label}
+              {level} · {t(`trails.effortLabelsShort.${i}`)}
             </button>
           );
         })}
         {lieu && (
           <button
             onClick={() => navigate({ near: null, lieu: null })}
-            aria-label="Retirer le lieu"
+            aria-label={t("search.clearPlace")}
             className="rounded-full border border-ink bg-ink px-3 py-1 text-xs font-medium text-paper-raised">
             📍 {lieu} ✕
           </button>
@@ -285,7 +292,7 @@ export function TrailFilters() {
               ? "border-ink bg-ink text-paper-raised"
               : "border-contour bg-paper-raised text-ink-soft hover:border-ink-faint"
           }`}>
-          📍 Autour de moi
+          {t("trails.aroundMe")}
         </button>
       </div>
     </div>

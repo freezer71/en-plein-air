@@ -37,7 +37,9 @@ const cannedResponse = `{
   }
 }`
 
-var testNow = time.Date(2026, 7, 10, 14, 30, 0, 0, time.UTC)
+// testNow est exprimé dans le fuseau Europe/Paris : les horodatages amont
+// (timezone=Europe/Paris) sont comparés à cet instant, pas à un UTC naïf.
+var testNow = time.Date(2026, 7, 10, 14, 30, 0, 0, parisLoc)
 
 func newTestService(t *testing.T) (*Service, *atomic.Int32) {
 	t.Helper()
@@ -180,6 +182,84 @@ func TestForecastUsesCacheWithinTTL(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("l'amont a été appelé %d fois, attendu 2", calls.Load())
+	}
+}
+
+// Deux appels à altitude identique doivent être servis par le cache : sans
+// une clé formatant la valeur pointée (et non l'adresse), le cache ne servait
+// jamais dès qu'une altitude était fournie.
+func TestForecastCachesByElevation(t *testing.T) {
+	svc, calls := newTestService(t)
+	ctx := context.Background()
+	elevA := 2000
+	if _, err := svc.Forecast(ctx, 45.92, 6.87, &elevA); err != nil {
+		t.Fatalf("1er appel : %v", err)
+	}
+	elevB := 2000 // même valeur, autre pointeur
+	if _, err := svc.Forecast(ctx, 45.92, 6.87, &elevB); err != nil {
+		t.Fatalf("2e appel : %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("amont appelé %d fois à altitude identique, attendu 1 (cache)", calls.Load())
+	}
+	// Une altitude différente ne partage pas la même entrée de cache.
+	elevC := 1500
+	if _, err := svc.Forecast(ctx, 45.92, 6.87, &elevC); err != nil {
+		t.Fatalf("3e appel : %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("amont appelé %d fois, attendu 2 (altitude différente)", calls.Load())
+	}
+}
+
+// Passé le TTL, l'entrée expirée n'est plus servie : l'amont est réinterrogé.
+func TestForecastRefetchesAfterTTL(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(cannedResponse))
+	}))
+	t.Cleanup(upstream.Close)
+	svc := New(upstream.URL, 10*time.Minute)
+	current := testNow
+	svc.now = func() time.Time { return current }
+
+	ctx := context.Background()
+	if _, err := svc.Forecast(ctx, 45.92, 6.87, nil); err != nil {
+		t.Fatalf("1er appel : %v", err)
+	}
+	current = current.Add(11 * time.Minute) // au-delà du TTL
+	if _, err := svc.Forecast(ctx, 45.92, 6.87, nil); err != nil {
+		t.Fatalf("2e appel : %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("amont appelé %d fois, attendu 2 (cache expiré)", calls.Load())
+	}
+}
+
+// Un statut amont non 200 se traduit par un 502 côté client.
+func TestWeatherHandlerUpstreamErrorIs502(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	t.Cleanup(upstream.Close)
+	svc := New(upstream.URL, 10*time.Minute)
+	svc.now = func() time.Time { return testNow }
+
+	r := chi.NewRouter()
+	r.Get("/v1/weather", svc.HandleForecast)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/weather?lat=45.92&lng=6.87", nil))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("statut amont 500 : code = %d, attendu 502 : %s", rec.Code, rec.Body.String())
+	}
+	var body struct{ Code string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("JSON : %v", err)
+	}
+	if body.Code != "weather_unavailable" {
+		t.Fatalf("code d'erreur = %q, attendu weather_unavailable", body.Code)
 	}
 }
 

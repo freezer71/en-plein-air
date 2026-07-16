@@ -1,11 +1,11 @@
 "use client";
 
 import type { TrailSummary } from "@epa/api-client";
+import { formatDurationMin } from "@epa/core";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EffortBadge } from "@/components/effort-badge";
-import { formatDuration } from "@/lib/api";
 import { api, useSession } from "@/lib/web-session";
 
 /**
@@ -172,7 +172,7 @@ function UserTrailCard({ trail }: { trail: TrailSummary }) {
       <p className="mt-2 text-sm text-ink-soft">
         {(trail.lengthM / 1000).toFixed(1)} km
         {trail.ascentM != null && <> · +{trail.ascentM} m</>}
-        {trail.durationEstMin != null && <> · {formatDuration(trail.durationEstMin)}</>}
+        {trail.durationEstMin != null && <> · {formatDurationMin(trail.durationEstMin)}</>}
       </p>
       {trail.effortLevel != null && (
         <div className="mt-3">

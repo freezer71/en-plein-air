@@ -56,6 +56,17 @@ describe("formatDistanceM", () => {
     expect(formatDistanceM(231_388)).toBe("231 km");
   });
 
+  it("reste cohérent aux bornes d'arrondi m/km et décimale/entier", () => {
+    // 999,5 m s'arrondit à 1 000 m : même rendu que 1 000 m (pas « 1000 m »).
+    expect(formatDistanceM(999.5)).toBe("1,0 km");
+    expect(formatDistanceM(1000)).toBe("1,0 km");
+    // 9 999 m arrondit à 10,0 km : même rendu que 10 000 m (pas « 10,0 km »).
+    expect(formatDistanceM(9999)).toBe("10 km");
+    expect(formatDistanceM(10_000)).toBe("10 km");
+    // 9 949 m reste sous la barre : une décimale.
+    expect(formatDistanceM(9949)).toBe("9,9 km");
+  });
+
   it("borne les valeurs négatives ou invalides à 0 m", () => {
     expect(formatDistanceM(-12)).toBe("0 m");
     expect(formatDistanceM(Number.NaN)).toBe("0 m");

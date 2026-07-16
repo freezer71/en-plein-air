@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { buildHourlyChartModel, type HourlyPoint } from '@epa/core';
+import { useTheme } from '@/hooks/use-theme';
 
 interface Props {
   hourly: HourlyPoint[];
@@ -27,8 +28,15 @@ const MOBILE_CHART = {
  * précipitations, repères toutes les 3 h.
  */
 export function WeatherChart({ hourly }: Props) {
+  const theme = useTheme();
   const model = buildHourlyChartModel(hourly, MOBILE_CHART);
   if (!model) return null;
+
+  // Encre du thème pour les repères/axes, rouge du balisage pour la courbe
+  // de température — lisibles en clair comme en sombre (les teintes en dur
+  // étaient quasi invisibles sur fond sombre).
+  const ink = theme.text;
+  const blaze = theme.blaze;
 
   return (
     // RN ne déduit pas la hauteur du viewBox (contrairement au web) :
@@ -40,10 +48,10 @@ export function WeatherChart({ hourly }: Props) {
         viewBox={`0 0 ${model.width} ${model.height}`}
         accessibilityLabel="Évolution des températures et des précipitations sur les prochaines heures">
         {/* Repères min/max de température */}
-        <SvgText x={2} y={model.yTMax + 4} fontSize={11} fill="#1e3a2b" opacity={0.55}>
+        <SvgText x={2} y={model.yTMax + 4} fontSize={11} fill={ink} opacity={0.55}>
           {`${model.tMax}°`}
         </SvgText>
-        <SvgText x={2} y={model.yTMin + 4} fontSize={11} fill="#1e3a2b" opacity={0.55}>
+        <SvgText x={2} y={model.yTMin + 4} fontSize={11} fill={ink} opacity={0.55}>
           {`${model.tMin}°`}
         </SvgText>
         <Line
@@ -51,7 +59,7 @@ export function WeatherChart({ hourly }: Props) {
           y1={model.baseline.y1}
           x2={model.baseline.x2}
           y2={model.baseline.y2}
-          stroke="#1e3a2b"
+          stroke={ink}
           strokeOpacity={0.15}
         />
 
@@ -73,7 +81,7 @@ export function WeatherChart({ hourly }: Props) {
         <Path
           d={model.curvePath}
           fill="none"
-          stroke="#c0331b"
+          stroke={blaze}
           strokeWidth={2.5}
           strokeLinejoin="round"
         />
@@ -87,7 +95,7 @@ export function WeatherChart({ hourly }: Props) {
             fontSize={11}
             fontWeight="600"
             textAnchor="middle"
-            fill="#c0331b">
+            fill={blaze}>
             {`${l.temp}°`}
           </SvgText>
         ))}
@@ -98,7 +106,7 @@ export function WeatherChart({ hourly }: Props) {
             y={model.height - 8}
             fontSize={11}
             textAnchor="middle"
-            fill="#1e3a2b"
+            fill={ink}
             opacity={0.55}>
             {l.hour}
           </SvgText>

@@ -30,9 +30,19 @@ export function PackDiagram({
               stroke={selected ? "#c0331b" : "currentColor"}
               strokeOpacity={selected ? 1 : 0.3}
               strokeWidth={selected ? 2 : 1}
-              className="cursor-pointer"
+              className="cursor-pointer focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-blaze"
               data-testid={`pack-zone-${z.zone}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected}
+              aria-label={t(`checklist.zones.${z.zone}`)}
               onClick={() => onZonePress(selected ? null : z.zone)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onZonePress(selected ? null : z.zone);
+                }
+              }}
             />
           );
         })}

@@ -55,7 +55,7 @@ import { t } from '@/lib/i18n';
  */
 export default function OutingScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { data: trail } = useTrail(slug);
+  const { data: trail, loading: trailLoading, reload: reloadTrail } = useTrail(slug);
 
   const line = useMemo(
     () => (trail ? toPolyline(trail.geometry) : []),
@@ -72,13 +72,13 @@ export default function OutingScreen() {
   const subscription = useRef<Location.LocationSubscription | null>(null);
 
   // Chrono de sortie : repris du disque si la même sortie était en cours
-  // (l'app a pu être fermée), démarré sinon. Persisté à chaque transition.
+  // (l'app a pu être fermée), démarré sinon. La persistance n'a lieu qu'une
+  // fois le sentier validé (voir plus bas) pour ne pas créer de sortie
+  // fantôme sur un slug invalide.
   const [timer, setTimer] = useState<OutingTimer>(() => {
     const active = loadActiveOuting();
     if (active && active.slug === slug) return active.timer;
-    const fresh = startTimer(Date.now());
-    saveActiveOuting({ slug, timer: fresh, markers: [] });
-    return fresh;
+    return startTimer(Date.now());
   });
   // Marqueurs de sortie (« ma tente est ici ») : même fichier que le chrono,
   // donc même reprise après fermeture et même purge au « Terminer ».
@@ -86,6 +86,19 @@ export default function OutingScreen() {
     const active = loadActiveOuting();
     return active && active.slug === slug ? (active.markers ?? []) : [];
   });
+
+  // Sortie active persistée seulement après validation du sentier : un slug
+  // introuvable ne doit pas laisser une sortie sur disque (sinon reprise
+  // fantôme + spinner infini au prochain démarrage à froid).
+  const seededSlug = useRef<string | null>(null);
+  useEffect(() => {
+    if (!trail || seededSlug.current === slug) return;
+    seededSlug.current = slug;
+    const active = loadActiveOuting();
+    if (!(active && active.slug === slug)) {
+      saveActiveOuting({ slug, timer, markers });
+    }
+  }, [trail, slug, timer, markers]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
@@ -212,7 +225,40 @@ export default function OutingScreen() {
     };
   }, [matcher]);
 
-  if (!trail || !matcher) {
+  if (!trail) {
+    return (
+      <ThemedView style={styles.loader}>
+        {trailLoading ? (
+          <ActivityIndicator />
+        ) : (
+          // Slug introuvable ou réseau coupé sans cache : plutôt qu'un spinner
+          // infini, on informe et on propose de réessayer ou d'abandonner (ce
+          // qui purge une éventuelle sortie fantôme restée sur disque).
+          <View style={styles.errorBox} testID="outing-error">
+            <ThemedText style={styles.alertText}>{t('trails.loadError')}</ThemedText>
+            <Button
+              label={t('trails.retry')}
+              variant="secondary"
+              fullWidth
+              onPress={reloadTrail}
+              testID="outing-retry"
+            />
+            <Button
+              label={t('outing.finish')}
+              variant="ghost"
+              fullWidth
+              onPress={() => {
+                clearActiveOuting();
+                router.back();
+              }}
+              testID="outing-abort"
+            />
+          </View>
+        )}
+      </ThemedView>
+    );
+  }
+  if (!matcher) {
     return (
       <ThemedView style={styles.loader}>
         <ActivityIndicator />
@@ -397,20 +443,14 @@ export default function OutingScreen() {
         <Pressable style={styles.sheetBackdrop} onPress={() => setMarkSheetOpen(false)} />
         <ThemedView style={styles.sheet} testID="marker-sheet">
           <ThemedText type="subtitle">{t('outing.markTitle')}</ThemedText>
-          {(
-            [
-              { kind: 'tente', name: 'Ma tente' },
-              { kind: 'amis', name: 'Mes amis' },
-              { kind: 'vue', name: 'Point de vue' },
-            ] as const
-          ).map((preset) => (
+          {(['tente', 'amis', 'vue'] as const).map((kind) => (
             <Button
-              key={preset.kind}
-              label={t(`outing.markerKinds.${preset.kind}`)}
+              key={kind}
+              label={t(`outing.markerKinds.${kind}`)}
               variant="secondary"
               fullWidth
-              onPress={() => addMarker(preset.kind, preset.name)}
-              testID={`marker-kind-${preset.kind}`}
+              onPress={() => addMarker(kind, t(`outing.markerPresets.${kind}`))}
+              testID={`marker-kind-${kind}`}
             />
           ))}
           <View style={styles.customRow}>
@@ -425,7 +465,9 @@ export default function OutingScreen() {
             <Button
               label={t('outing.markerKinds.autre')}
               size="sm"
-              onPress={() => addMarker('autre', customName.trim() || 'Point')}
+              onPress={() =>
+                addMarker('autre', customName.trim() || t('outing.markerDefaultName'))
+              }
               testID="marker-kind-autre"
             />
           </View>
@@ -467,6 +509,12 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  errorBox: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
   },
   mapContainer: {
     flex: 1,

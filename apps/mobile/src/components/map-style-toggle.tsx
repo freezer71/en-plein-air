@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
+import { t } from '@/lib/i18n';
 import { MAP_STYLES, otherMapStyle, useMapStyle } from '@/lib/map-styles';
 
 /**
@@ -18,9 +19,9 @@ export function MapStyleToggle() {
       <Pressable
         onPress={toggle}
         testID="map-style-toggle"
-        accessibilityLabel={`Fond de carte : passer à ${target.label}`}
+        accessibilityLabel={t('map.toggleTo', { label: t(target.labelKey) })}
         style={styles.button}>
-        <Text style={styles.text}>{target.short}</Text>
+        <Text style={styles.text}>{t(target.shortKey)}</Text>
       </Pressable>
       {attribution && <Text style={styles.attribution}>{attribution}</Text>}
     </>

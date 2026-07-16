@@ -1,6 +1,5 @@
 export * from "./geo/index";
 export * from "./guidance/index";
-export * from "./guidance/trackMatcher";
 export * from "./planning/index";
 export * from "./checklists/index";
 export * from "./entitlements/index";

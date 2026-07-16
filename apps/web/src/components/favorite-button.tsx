@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { t } from "@/lib/i18n";
 import { api, setTrailSaved, useSession } from "@/lib/web-session";
 
 /** Bouton favori d'une fiche sentier — synchronisé avec l'app mobile. */
@@ -55,7 +56,7 @@ export function FavoriteButton({ trailId }: { trailId: string }) {
           ? "border-blaze bg-blaze text-white"
           : "border-contour bg-paper-raised text-ink hover:border-blaze hover:text-blaze"
       }`}>
-      {active ? "★ Dans vos favoris" : "☆ Ajouter aux favoris"}
+      {active ? t("favorites.inFavorites") : t("favorites.addToFavorites")}
     </button>
   );
 }

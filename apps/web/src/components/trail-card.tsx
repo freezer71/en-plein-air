@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { formatDurationMin } from "@epa/core";
+
 import { EffortBadge } from "@/components/effort-badge";
-import { formatDuration } from "@/lib/api";
 
 export interface TrailCardData {
   id: string;
@@ -35,7 +36,7 @@ export function TrailCard({ trail }: { trail: TrailCardData }) {
         {(trail.lengthM / 1000).toFixed(1)} km
         {trail.ascentM != null && <> · +{trail.ascentM} m</>}
         {trail.durationEstMin != null && (
-          <> · {formatDuration(trail.durationEstMin)}</>
+          <> · {formatDurationMin(trail.durationEstMin)}</>
         )}
       </p>
 

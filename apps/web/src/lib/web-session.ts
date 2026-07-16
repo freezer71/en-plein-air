@@ -62,7 +62,8 @@ interface SessionState {
   bootstrap: () => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<boolean>;
   login: (email: string, password: string) => Promise<boolean>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  clearError: () => void;
 }
 
 function saveTokens(pair: { accessToken: string; refreshToken: string }) {
@@ -77,7 +78,31 @@ function clearTokens() {
   storage.del(REFRESH_KEY);
 }
 
-async function tryRefresh(): Promise<boolean> {
+// Un seul refresh en vol : deux 401 simultanés partageraient sinon le même
+// refresh token opaque, et la rotation côté serveur détecterait une réutilisation
+// (révocation de toute la session). Les appels concurrents attendent la même
+// promesse et réutilisent son résultat.
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Force un rafraîchissement de l'access token (partagé/mutexé). Utile pour les
+ * routes à auth optionnelle qui renvoient un résultat anonyme au lieu d'un 401
+ * quand le Bearer est expiré : le refresh transparent d'`authAwareFetch` ne s'y
+ * déclenche jamais, l'appelant doit le provoquer puis rejouer sa requête.
+ */
+export function refreshSession(): Promise<boolean> {
+  return tryRefresh();
+}
+
+function tryRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = doRefresh().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function doRefresh(): Promise<boolean> {
   const refreshToken = storage.get(REFRESH_KEY);
   if (!refreshToken) return false;
   try {
@@ -144,10 +169,25 @@ export const useSession = create<SessionState>((set) => ({
     }
   },
 
-  logout: () => {
+  logout: async () => {
+    // Révocation serveur best-effort AVANT le nettoyage local : on tente
+    // d'invalider le refresh token opaque côté serveur, mais une panne
+    // réseau/serveur ne doit jamais bloquer la déconnexion locale.
+    const refreshToken = storage.get(REFRESH_KEY);
+    if (refreshToken) {
+      try {
+        await api.POST("/auth/logout", { body: { refreshToken } });
+      } catch {
+        // Ignoré : la déconnexion locale reste prioritaire.
+      }
+    }
     clearTokens();
     set({ status: "signedOut", user: null, errorCode: null });
   },
+
+  // Purge l'erreur (globale au store) : sans ça, une erreur de connexion
+  // resterait affichée en passant sur le formulaire d'inscription.
+  clearError: () => set({ errorCode: null }),
 }));
 
 async function loadUser(

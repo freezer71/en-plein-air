@@ -5,14 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { defaultEntitlements, hasFeature } from "@epa/core";
+import { defaultEntitlements, formatDurationMin, hasFeature } from "@epa/core";
 
 import { EffortBadge } from "@/components/effort-badge";
 import { ElevationProfile } from "@/components/elevation-profile";
 import { FavoriteButton } from "@/components/favorite-button";
 import { TrailPoiMap } from "@/components/trail-poi-map";
 import { WeatherWindows } from "@/components/weather-windows";
-import { formatDuration } from "@/lib/api";
 import { api, fetchWithAuth, useSession } from "@/lib/web-session";
 
 // URL de l'API vue du navigateur (l'export GPX d'une trace publique est un
@@ -108,7 +107,7 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
   if (trail.ascentM != null) stats.push(["Dénivelé +", `${trail.ascentM} m`]);
   if (trail.descentM != null) stats.push(["Dénivelé -", `${trail.descentM} m`]);
   if (trail.durationEstMin != null)
-    stats.push(["Durée estimée", formatDuration(trail.durationEstMin)]);
+    stats.push(["Durée estimée", formatDurationMin(trail.durationEstMin)]);
   if (trail.technicityLevel != null)
     stats.push(["Technicité", `${trail.technicityLevel}/5`]);
   if (trail.riskLevel != null) stats.push(["Risque", `${trail.riskLevel}/5`]);

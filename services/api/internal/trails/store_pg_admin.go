@@ -92,9 +92,13 @@ func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) 
 			description = COALESCE($4, description),
 			technicity_level = COALESCE($5, technicity_level),
 			risk_level = COALESCE($6, risk_level)
-		WHERE id = $1`,
+		WHERE id = $1 AND deleted_at IS NULL`,
 		id, patch.Name, patch.Ref, patch.Description,
 		patch.TechnicityLevel, patch.RiskLevel)
+	if isInvalidUUID(err) {
+		// Un id malformé n'est pas une erreur interne : ressource introuvable.
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
@@ -104,8 +108,17 @@ func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) 
 	return nil
 }
 
+// DeleteTrail retire un sentier du catalogue par soft-delete : on pose
+// deleted_at plutôt qu'un DELETE physique, qui détruirait en cascade les
+// données liées (checkpoints, trips, favoris). Les lectures filtrent déjà
+// deleted_at IS NULL, donc le sentier disparaît immédiatement.
 func (s *PgStore) DeleteTrail(ctx context.Context, id string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM trails WHERE id = $1`, id)
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE trails SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`, id)
+	if isInvalidUUID(err) {
+		// Un id malformé n'est pas une erreur interne : ressource introuvable.
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}

@@ -22,18 +22,18 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailRow } from '@/components/trail-row';
 import { BottomTabInset, Colors, INK_SOLID, Radii, Spacing } from '@/constants/theme';
-import { useSession } from '@/features/auth/session';
+import { api, useSession } from '@/features/auth/session';
 import { loadActiveOuting } from '@/features/outing/active-outing';
 import { useTheme } from '@/hooks/use-theme';
 import { useUserLocation } from '@/hooks/use-user-location';
 import {
   toPolyline,
   useSavedTrails,
-  useTrail,
   type TrailSummary,
 } from '@/features/trails/api';
 import { usePaginatedTrails } from '@/features/trails/use-paginated-trails';
 import { t } from '@/lib/i18n';
+import { useLoadable } from '@/lib/use-loadable';
 
 const EFFORT_FILTERS = [1, 2, 3, 4, 5];
 
@@ -98,8 +98,20 @@ export default function ExplorerScreen() {
   const list = usePaginatedTrails(query);
   const saved = useSavedTrails(favoritesOnly && sessionStatus === 'signedIn');
 
-  // Le tracé n'est chargé qu'au clic sur un marqueur.
-  const selectedDetail = useTrail(selected?.slug ?? '');
+  // Le tracé n'est chargé qu'au clic sur un marqueur : sans sélection, aucun
+  // fetch (un slug vide déclencherait un GET voué à l'échec à chaque montage).
+  const selectedSlug = selected?.slug ?? '';
+  const selectedDetail = useLoadable(
+    async () => {
+      if (!selectedSlug) return null;
+      const res = await api.GET('/trails/{slug}', {
+        params: { path: { slug: selectedSlug } },
+      });
+      return res.data ?? null;
+    },
+    [selectedSlug],
+    selectedSlug ? `trail:${selectedSlug}` : undefined,
+  );
   const selectedLine = useMemo(
     () =>
       selected && selectedDetail.data ? toPolyline(selectedDetail.data.geometry) : [],
