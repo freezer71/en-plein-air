@@ -41,7 +41,16 @@ const tripColumns = `
 	t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m, t.duration_est_min,
 	t.effort_level, t.visibility`
 
-const tripFrom = ` FROM trips tr JOIN trails t ON t.id = tr.trail_id `
+// La jointure rejoue la garde de visibilité à chaque lecture : un sentier
+// supprimé (soft-delete) ou repassé en privé par un tiers disparaît des trips
+// (on ne planifie que sur un sentier public ou sa propre trace privée).
+const tripFrom = ` FROM trips tr JOIN trails t ON t.id = tr.trail_id
+	AND t.deleted_at IS NULL
+	AND (t.visibility = 'public' OR t.owner_id = tr.user_id) `
+
+// tripsMax borne la liste des trips d'un utilisateur : jamais une réponse non
+// bornée (cf. savedTrailsMax/userTrailsMax côté trails).
+const tripsMax = 200
 
 func scanTrip(row interface{ Scan(dest ...any) error }) (Trip, error) {
 	var tr Trip
@@ -83,10 +92,13 @@ func isInvalidUUID(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "22P02"
 }
 
-func (s *PgStore) List(ctx context.Context, userID string) ([]Trip, error) {
+// List renvoie les trips de userID, des plus récents aux plus anciens, bornés
+// par limit/offset (tri stable par id pour une pagination sans saut ni doublon).
+func (s *PgStore) List(ctx context.Context, userID string, limit, offset int) ([]Trip, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT `+tripColumns+tripFrom+`WHERE tr.user_id = $1 ORDER BY tr.created_at DESC`,
-		userID)
+		`SELECT `+tripColumns+tripFrom+
+			`WHERE tr.user_id = $1 ORDER BY tr.created_at DESC, tr.id LIMIT $2 OFFSET $3`,
+		userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

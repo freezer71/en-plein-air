@@ -22,7 +22,7 @@ import { WeatherChart } from '@/components/weather-chart';
 import { WeatherTimeline } from '@/components/weather-timeline';
 import { WeatherWindows } from '@/components/weather-windows';
 import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
-import { BASE_URL, useSession } from '@/features/auth/session';
+import { BASE_URL, getAccessToken, useSession } from '@/features/auth/session';
 import {
   addCheckpoint,
   removeCheckpoint,
@@ -126,9 +126,13 @@ export default function TrailDetailScreen() {
     try {
       const destination = new FileSystem.File(FileSystem.Paths.cache, `${trail.slug}.gpx`);
       if (destination.exists) destination.delete();
+      // Le téléchargement ne passe pas par le client typé : on signe la
+      // requête à la main, sinon l'export d'une trace privée échoue (404).
+      const token = getAccessToken();
       const file = await FileSystem.File.downloadFileAsync(
         `${BASE_URL}/trails/${trail.slug}/gpx`,
         destination,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
       );
       await Sharing.shareAsync(file.uri, {
         mimeType: 'application/gpx+xml',
@@ -174,10 +178,24 @@ export default function TrailDetailScreen() {
     );
   };
 
-  if (loading || !trail) {
+  if (!trail) {
     return (
       <ThemedView style={styles.loader}>
-        <ActivityIndicator />
+        {loading ? (
+          <ActivityIndicator />
+        ) : (
+          // Slug introuvable (404) ou réseau coupé sans cache : on ne laisse
+          // pas tourner un spinner à l'infini, on propose de réessayer.
+          <View style={styles.errorBox} testID="trail-error">
+            <ThemedText>{t('trails.loadError')}</ThemedText>
+            <Button
+              label={t('trails.retry')}
+              variant="secondary"
+              onPress={reloadTrail}
+              testID="trail-retry"
+            />
+          </View>
+        )}
       </ThemedView>
     );
   }
@@ -366,7 +384,9 @@ export default function TrailDetailScreen() {
                     onPress={() => void deleteCheckpoint(cp.id)}
                     disabled={busy}
                     hitSlop={8}
-                    accessibilityLabel={`Supprimer ${cp.name || t(`checkpoints.kinds.${cp.kind}`)}`}
+                    accessibilityLabel={t('checkpoints.deleteLabel', {
+                      name: cp.name || t(`checkpoints.kinds.${cp.kind}`),
+                    })}
                     testID={`checkpoint-delete-${cp.id}`}>
                     <ThemedText type="small" style={{ color: theme.blaze }}>
                       {t('checkpoints.delete')}
@@ -510,6 +530,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  errorBox: {
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
   },
   mapContainer: {
     height: 260,

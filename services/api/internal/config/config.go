@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -43,7 +44,10 @@ const devJWTSecret = "dev-secret-insecure-do-not-use"
 
 func Load() (Config, error) {
 	cfg := Config{
-		Env:            getenv("EPA_ENV", "dev"),
+		// Défaut « prod » fail-safe : un déploiement qui oublie EPA_ENV ne doit
+		// pas retomber en mode dev et signer les tokens avec le secret de dev
+		// (c'était la faille). Le dev local pose EPA_ENV=dev (voir .env.example).
+		Env:            getenv("EPA_ENV", "prod"),
 		Port:           getenv("PORT", "8080"),
 		DatabaseURL:    os.Getenv("DATABASE_URL"),
 		JWTSecret:      os.Getenv("EPA_JWT_SECRET"),
@@ -61,16 +65,22 @@ func Load() (Config, error) {
 			}
 		}
 	}
-	if cfg.Env != "dev" {
-		if cfg.DatabaseURL == "" {
-			return Config{}, fmt.Errorf("DATABASE_URL est obligatoire hors dev (EPA_ENV=%s)", cfg.Env)
-		}
+	if cfg.Env == "dev" {
+		// Dev (mode dégradé sans base OU base locale) : le repli sur le secret de
+		// dev est toléré pour ne pas imposer de configuration au développeur.
 		if cfg.JWTSecret == "" {
-			return Config{}, fmt.Errorf("EPA_JWT_SECRET est obligatoire hors dev (EPA_ENV=%s)", cfg.Env)
+			cfg.JWTSecret = devJWTSecret
 		}
+		return cfg, nil
 	}
-	if cfg.JWTSecret == "" {
-		cfg.JWTSecret = devJWTSecret
+	// Hors dev, on suppose des données réelles : la base et un vrai secret sont
+	// obligatoires, et le secret de dev ne doit JAMAIS signer de tokens (le repli
+	// silencieux serait une faille critique).
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL est obligatoire hors dev (EPA_ENV=%s)", cfg.Env)
+	}
+	if cfg.JWTSecret == "" || cfg.JWTSecret == devJWTSecret {
+		return Config{}, errors.New("EPA_JWT_SECRET est obligatoire hors dev et doit différer du secret de dev ; il ne doit jamais signer de tokens sur des données réelles")
 	}
 	return cfg, nil
 }

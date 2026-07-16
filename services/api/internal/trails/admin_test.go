@@ -185,6 +185,57 @@ func TestAdminUpdateAndDeleteTrail(t *testing.T) {
 	}
 }
 
+func TestAdminRejectsMalformedUUID(t *testing.T) {
+	h, adminToken, _, _ := newAdminTestRouter(t)
+
+	// Un id non-UUID doit répondre 404 (introuvable), jamais 500.
+	for _, tc := range []struct {
+		method, body string
+	}{
+		{http.MethodPatch, `{"description":"x"}`},
+		{http.MethodDelete, ""},
+	} {
+		rec, _ := adminJSON(t, h, tc.method, "/v1/admin/trails/pas-un-uuid", tc.body, adminToken)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s id malformé : code = %d, attendu 404", tc.method, rec.Code)
+		}
+	}
+}
+
+func TestAdminRejectsOutOfRangeLevels(t *testing.T) {
+	h, adminToken, _, _ := newAdminTestRouter(t)
+
+	// À la création : niveaux hors bornes → 400 (sinon violation du CHECK → 500).
+	for _, tc := range []struct {
+		name, field string
+		value       int
+		wantCode    string
+	}{
+		{"technicité trop haute", "technicityLevel", 6, "invalid_technicity"},
+		{"technicité nulle", "technicityLevel", 0, "invalid_technicity"},
+		{"risque trop haut", "riskLevel", 6, "invalid_risk"},
+	} {
+		payload, err := json.Marshal(map[string]any{
+			"name": "Niveau limite", "gpx": gpxFixture, tc.field: tc.value,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, body := adminJSON(t, h, http.MethodPost, "/v1/admin/trails", string(payload), adminToken)
+		if rec.Code != http.StatusBadRequest || body["code"] != tc.wantCode {
+			t.Fatalf("%s : code = %d / %v, attendu 400 / %s", tc.name, rec.Code, body["code"], tc.wantCode)
+		}
+	}
+
+	// Au PATCH : même garde sur un sentier existant.
+	_, created := adminJSON(t, h, http.MethodPost, "/v1/admin/trails", createBody(t), adminToken)
+	id, _ := created["id"].(string)
+	rec, body := adminJSON(t, h, http.MethodPatch, "/v1/admin/trails/"+id, `{"riskLevel":9}`, adminToken)
+	if rec.Code != http.StatusBadRequest || body["code"] != "invalid_risk" {
+		t.Fatalf("PATCH niveau hors bornes : code = %d / %v, attendu 400 / invalid_risk", rec.Code, body["code"])
+	}
+}
+
 // Le fetcher d'altitude n'est sollicité que si le GPX n'a pas d'<ele>.
 type stubElevations struct{ called bool }
 

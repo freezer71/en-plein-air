@@ -48,13 +48,33 @@ func (v *OIDCVerifier) Verify(ctx context.Context, provider, identityToken strin
 	if err != nil {
 		return Identity{}, fmt.Errorf("%w : %v", ErrInvalidToken, err)
 	}
+	// email_verified est tantôt un booléen (Google), tantôt la chaîne "true"
+	// (Apple) : on accepte les deux, et toute absence vaut « non vérifié ».
 	var claims struct {
-		Email string `json:"email"`
+		Email         string `json:"email"`
+		EmailVerified any    `json:"email_verified"`
 	}
 	if err := token.Claims(&claims); err != nil {
 		return Identity{}, fmt.Errorf("%w : claims illisibles", ErrInvalidToken)
 	}
-	return Identity{Subject: token.Subject, Email: claims.Email}, nil
+	return Identity{
+		Subject:       token.Subject,
+		Email:         claims.Email,
+		EmailVerified: claimIsTrue(claims.EmailVerified),
+	}, nil
+}
+
+// claimIsTrue interprète un claim booléen exprimé en bool ou en chaîne
+// ("true"). Toute autre valeur (dont l'absence, nil) vaut faux.
+func claimIsTrue(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		return t == "true"
+	default:
+		return false
+	}
 }
 
 func (v *OIDCVerifier) verifierFor(ctx context.Context, provider string) (*oidc.IDTokenVerifier, error) {

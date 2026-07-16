@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { t } from "@/lib/i18n";
+
 interface PaginationProps {
   page: number;
   hasNext: boolean;
@@ -30,24 +32,24 @@ const disabledClass =
 export function Pagination({ page, hasNext, searchParams }: PaginationProps) {
   if (page === 1 && !hasNext) return null;
   return (
-    <nav aria-label="Pagination" className="mt-10 flex items-center justify-center gap-4">
+    <nav aria-label={t("pagination.label")} className="mt-10 flex items-center justify-center gap-4">
       {page > 1 ? (
         <Link href={pageHref(searchParams, page - 1)} className={linkClass} rel="prev">
-          ← Précédent
+          ← {t("pagination.previous")}
         </Link>
       ) : (
         <span className={disabledClass} aria-hidden>
-          ← Précédent
+          ← {t("pagination.previous")}
         </span>
       )}
-      <span className="text-sm text-ink-faint">Page {page}</span>
+      <span className="text-sm text-ink-faint">{t("pagination.page", { page })}</span>
       {hasNext ? (
         <Link href={pageHref(searchParams, page + 1)} className={linkClass} rel="next">
-          Suivant →
+          {t("pagination.next")} →
         </Link>
       ) : (
         <span className={disabledClass} aria-hidden>
-          Suivant →
+          {t("pagination.next")} →
         </span>
       )}
     </nav>

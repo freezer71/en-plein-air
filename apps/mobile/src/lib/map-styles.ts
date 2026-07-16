@@ -9,8 +9,9 @@ export type MapStyleId = 'openfreemap' | 'planIgn';
 
 interface MapStyleEntry {
   id: MapStyleId;
-  label: string;
-  short: string;
+  /** Clés i18n (résolues par `t()` à l'affichage) plutôt que libellés en dur. */
+  labelKey: string;
+  shortKey: string;
   url: string;
   attribution?: string;
 }
@@ -18,14 +19,14 @@ interface MapStyleEntry {
 export const MAP_STYLES: Record<MapStyleId, MapStyleEntry> = {
   openfreemap: {
     id: 'openfreemap',
-    label: 'Carte libre',
-    short: 'Libre',
+    labelKey: 'map.styleFree',
+    shortKey: 'map.styleFreeShort',
     url: 'https://tiles.openfreemap.org/styles/liberty',
   },
   planIgn: {
     id: 'planIgn',
-    label: 'Plan IGN',
-    short: 'IGN',
+    labelKey: 'map.styleIgn',
+    shortKey: 'map.styleIgnShort',
     url: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',
     // Le style Géoplateforme ne déclare pas d'attribution : on l'affiche
     // nous-mêmes (obligation de la Licence Ouverte).

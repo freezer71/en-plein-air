@@ -9,13 +9,19 @@
     "trails": "Sentiers",
     "outing": "Sortie",
     "bivouac": "Bivouac",
-    "profile": "Profil"
+    "profile": "Profil",
+    "explore": "Explorer",
+    "favorites": "Favoris",
+    "myTrails": "Mes traces",
+    "trips": "Trips",
+    "admin": "Admin"
   },
   "auth": {
     "login": "Se connecter",
     "loginTitle": "Connexion",
     "register": "Créer un compte",
     "logout": "Se déconnecter",
+    "logoutShort": "Déconnexion",
     "email": "Adresse email",
     "password": "Mot de passe",
     "passwordHint": "12 caractères minimum",
@@ -46,6 +52,8 @@
     "aroundMe": "📍 Autour de moi",
     "favoritesOnly": "★ Favoris",
     "effortLabels": ["Facile", "Modéré", "Soutenu", "Difficile", "Très difficile"],
+    "effortLabelsShort": ["Facile", "Modéré", "Soutenu", "Difficile", "Très diff."],
+    "filterEffort": "Effort",
     "showList": "☰ Liste",
     "showMap": "🗺 Carte",
     "viewTrail": "Voir la fiche",
@@ -65,7 +73,9 @@
     "subtitle": "Synchronisés avec le site web",
     "signedOut": "Connectez-vous pour retrouver vos sentiers favoris.",
     "empty": "Aucun favori pour l'instant — explorez les sentiers et touchez « Sauvegarder ».",
-    "explore": "Explorer les sentiers"
+    "explore": "Explorer les sentiers",
+    "inFavorites": "★ Dans vos favoris",
+    "addToFavorites": "☆ Ajouter aux favoris"
   },
   "userTrails": {
     "title": "Mes traces",
@@ -134,6 +144,7 @@
     "cancel": "Annuler",
     "delete": "Supprimer",
     "empty": "Aucun checkpoint pour l'instant.",
+    "deleteLabel": "Supprimer {{name}}",
     "spotPopup": "Bivouac suggéré",
     "kinds": {
       "bivouac": "Bivouac",
@@ -150,7 +161,13 @@
     "fitTrail": "Recadrer sur le tracé",
     "recenter": "Recentrer sur ma position",
     "northUp": "Nord en haut",
-    "courseUp": "Orienter selon ma direction"
+    "courseUp": "Orienter selon ma direction",
+    "styleFree": "Carte libre",
+    "styleFreeShort": "Libre",
+    "styleIgn": "Plan IGN",
+    "styleIgnShort": "IGN",
+    "toggleTo": "Fond de carte : passer à {{label}}",
+    "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build."
   },
   "trips": {
     "tab": "Trips",
@@ -284,6 +301,12 @@
       "vue": "📷 Point de vue",
       "autre": "✏️ Autre"
     },
+    "markerPresets": {
+      "tente": "Ma tente",
+      "amis": "Mes amis",
+      "vue": "Point de vue"
+    },
+    "markerDefaultName": "Point",
     "markerNamePlaceholder": "Nom (optionnel)",
     "markerSave": "Enregistrer",
     "markerCancel": "Annuler",
@@ -296,5 +319,11 @@
     "emergencyNumber": "En cas d'urgence en montagne, composez le 112",
     "weatherAge": "Météo datant de {{hours}} h",
     "disclaimer": "Les informations fournies ne remplacent ni votre jugement ni une préparation adaptée. Vous restez seul responsable de votre sécurité."
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "page": "Page {{page}}"
   }
 }

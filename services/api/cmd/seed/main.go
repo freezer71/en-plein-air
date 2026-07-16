@@ -105,7 +105,7 @@ func main() {
 			continue
 		}
 
-		samples, sampleDists := resample(line, sampleStepM)
+		samples, sampleDists := seed.Resample(line, sampleStepM)
 		elevations, err := fetchElevations(ctx, samples)
 		if err != nil {
 			log.Printf("  altitude indisponible pour %s : %v", name, err)
@@ -152,26 +152,6 @@ func fetchOverpass(ctx context.Context) (*overpassResponse, error) {
 	return &out, nil
 }
 
-// resample échantillonne la ligne tous les stepM mètres ; retourne les points
-// et leur distance cumulée.
-func resample(line []seed.Point, stepM float64) ([]seed.Point, []float64) {
-	points := []seed.Point{line[0]}
-	dists := []float64{0}
-	acc := 0.0
-	sinceLast := 0.0
-	for i := 1; i < len(line); i++ {
-		d := seed.HaversineM(line[i-1], line[i])
-		acc += d
-		sinceLast += d
-		if sinceLast >= stepM || i == len(line)-1 {
-			points = append(points, line[i])
-			dists = append(dists, acc)
-			sinceLast = 0
-		}
-	}
-	return points, dists
-}
-
 func fetchElevations(ctx context.Context, points []seed.Point) ([]float64, error) {
 	out := make([]float64, 0, len(points))
 	for start := 0; start < len(points); start += 100 {
@@ -191,6 +171,11 @@ func fetchElevations(ctx context.Context, points []seed.Point) ([]float64, error
 		resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 		if err != nil {
 			return nil, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+			resp.Body.Close()
+			return nil, fmt.Errorf("elevation : statut %d : %s", resp.StatusCode, b)
 		}
 		var body struct {
 			Elevation []float64 `json:"elevation"`

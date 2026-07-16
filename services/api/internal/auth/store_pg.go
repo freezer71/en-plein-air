@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -80,9 +81,11 @@ func (s *PgStore) UserByID(ctx context.Context, id string) (User, error) {
 }
 
 // FindOrCreateOAuthUser retrouve le compte lié à (provider, subject), sinon
-// le crée. Si l'email est déjà pris par un compte existant, l'identité OAuth
-// y est liée : les emails Apple/Google sont vérifiés par le fournisseur.
-func (s *PgStore) FindOrCreateOAuthUser(ctx context.Context, provider, subject, email string) (User, error) {
+// le crée. La résolution par égalité d'email (compte existant ou création)
+// n'est autorisée que si l'email est présent ET vérifié par le fournisseur :
+// sans quoi un tiers pourrait usurper un compte en présentant un email qu'il
+// ne contrôle pas.
+func (s *PgStore) FindOrCreateOAuthUser(ctx context.Context, provider, subject, email string, emailVerified bool) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return User{}, err
@@ -98,9 +101,21 @@ func (s *PgStore) FindOrCreateOAuthUser(ctx context.Context, provider, subject, 
 	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
 	switch {
 	case err == nil:
+		// Identité déjà liée : reconnexion légitime, aucune résolution par
+		// email nécessaire.
 		return u, tx.Commit(ctx)
 	case !errors.Is(err, pgx.ErrNoRows):
 		return User{}, err
+	}
+
+	// Aucune identité connue : toute liaison passe désormais par l'email, qui
+	// doit être présent et vérifié.
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return User{}, ErrOAuthEmailRequired
+	}
+	if !emailVerified {
+		return User{}, ErrOAuthEmailNotVerified
 	}
 
 	// Pas d'identité connue : compte existant par email, sinon création.
@@ -140,9 +155,12 @@ func (s *PgStore) InsertRefreshToken(ctx context.Context, userID string, tokenHa
 
 func (s *PgStore) RefreshTokenByHash(ctx context.Context, tokenHash []byte) (RefreshTokenRecord, error) {
 	var rec RefreshTokenRecord
+	// Le join sur users + deleted_at IS NULL empêche un compte soft-supprimé de
+	// rafraîchir : ses tokens deviennent inutilisables (traités comme inconnus).
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, user_id, expires_at, revoked_at, replaced_by
-		 FROM refresh_tokens WHERE token_hash = $1`,
+		`SELECT rt.id, rt.user_id, rt.expires_at, rt.revoked_at, rt.replaced_by
+		 FROM refresh_tokens rt JOIN users u ON u.id = rt.user_id
+		 WHERE rt.token_hash = $1 AND u.deleted_at IS NULL`,
 		tokenHash,
 	).Scan(&rec.ID, &rec.UserID, &rec.ExpiresAt, &rec.RevokedAt, &rec.ReplacedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -166,12 +184,19 @@ func (s *PgStore) RotateRefreshToken(ctx context.Context, oldID, userID string, 
 	).Scan(&newID); err != nil {
 		return "", fmt.Errorf("insertion du nouveau token : %w", err)
 	}
-	if _, err := tx.Exec(ctx,
+	tag, err := tx.Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = now(), replaced_by = $2
 		 WHERE id = $1 AND revoked_at IS NULL`,
 		oldID, newID,
-	); err != nil {
+	)
+	if err != nil {
 		return "", fmt.Errorf("révocation de l'ancien token : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		// L'ancien token était déjà révoqué : une rotation concurrente l'a
+		// devancé (ou c'est une réutilisation). On n'insère pas de nouveau
+		// token — le rollback annule l'INSERT ci-dessus.
+		return "", ErrTokenReused
 	}
 	return newID, tx.Commit(ctx)
 }
@@ -181,6 +206,28 @@ func (s *PgStore) RevokeAllRefreshTokens(ctx context.Context, userID string) err
 		`UPDATE refresh_tokens SET revoked_at = now()
 		 WHERE user_id = $1 AND revoked_at IS NULL`,
 		userID,
+	)
+	return err
+}
+
+// RevokeRefreshToken révoque le token correspondant à l'empreinte donnée
+// (déconnexion). Idempotent : 0 ligne affectée (token inconnu ou déjà révoqué)
+// n'est pas une erreur.
+func (s *PgStore) RevokeRefreshToken(ctx context.Context, tokenHash []byte) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = now()
+		 WHERE token_hash = $1 AND revoked_at IS NULL`,
+		tokenHash,
+	)
+	return err
+}
+
+// PurgeExpiredRefreshTokens supprime les tokens expirés : une fois expirés ils
+// ne sont plus rafraîchissables, et leur conservation n'apporte plus rien à la
+// détection de réutilisation. Appelée de façon opportuniste (best-effort).
+func (s *PgStore) PurgeExpiredRefreshTokens(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx,
+		`DELETE FROM refresh_tokens WHERE expires_at < now()`,
 	)
 	return err
 }

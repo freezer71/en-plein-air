@@ -61,7 +61,17 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		near = &Near{Lat: lat, Lng: lng}
 	}
-	limit, _ := strconv.Atoi(q.Get("limit"))
+	// limit non parseable (ou < 1) → 400, pour la cohérence avec offset/radius
+	// ci-dessous (le clamp du plafond à 100 reste silencieux, cf. normalize).
+	limit := 0
+	if raw := q.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit attend un entier positif")
+			return
+		}
+		limit = v
+	}
 
 	offset := 0
 	if raw := q.Get("offset"); raw != "" {
@@ -179,7 +189,12 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) unsave(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	if err := h.store.Unsave(r.Context(), userID, chi.URLParam(r, "trailID")); err != nil {
+	err := h.store.Unsave(r.Context(), userID, chi.URLParam(r, "trailID"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
 	}

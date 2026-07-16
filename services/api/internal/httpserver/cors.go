@@ -26,11 +26,13 @@ func corsMiddleware(allowedOrigins []string, dev bool) func(http.Handler) http.H
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Toujours signaler que la réponse dépend de l'origine, autorisée
+			// ou non, pour ne pas empoisonner les caches partagés.
+			w.Header().Set("Vary", "Origin")
 			origin := r.Header.Get("Origin")
 			if allowed(origin) {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)
-				h.Set("Vary", "Origin")
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 				h.Set("Access-Control-Max-Age", "86400")

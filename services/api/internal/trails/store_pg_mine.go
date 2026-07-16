@@ -125,7 +125,7 @@ func (s *PgStore) UpdateMine(ctx context.Context, ownerID, id string, patch Mine
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE trails SET
 			visibility = COALESCE($3, visibility),
-			name = COALESCE($4, name),
+			name = COALESCE(NULLIF($4, ''), name),
 			ref = COALESCE(NULLIF($5, ''), ref),
 			description = COALESCE($6, description)
 		WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`,

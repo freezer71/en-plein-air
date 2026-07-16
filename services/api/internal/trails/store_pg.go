@@ -204,6 +204,10 @@ func (s *PgStore) Save(ctx context.Context, userID, trailID string) error {
 		  AND (visibility = 'public' OR owner_id = $1)
 		ON CONFLICT (user_id, trail_id) DO NOTHING`,
 		userID, trailID)
+	if isInvalidUUID(err) {
+		// Un trailID malformé n'est pas une erreur interne : ressource introuvable.
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
@@ -229,6 +233,10 @@ func (s *PgStore) Unsave(ctx context.Context, userID, trailID string) error {
 	_, err := s.pool.Exec(ctx,
 		`DELETE FROM saved_trails WHERE user_id = $1 AND trail_id = $2`,
 		userID, trailID)
+	if isInvalidUUID(err) {
+		// Un trailID malformé n'est pas une erreur interne : ressource introuvable.
+		return ErrNotFound
+	}
 	return err
 }
 
@@ -236,11 +244,15 @@ func (s *PgStore) Unsave(ctx context.Context, userID, trailID string) error {
 // pagination UI, mais jamais une réponse non bornée).
 const savedTrailsMax = 200
 
+// ListSaved renvoie les sauvegardés de userID. La garde de visibilité est
+// rejouée à chaque lecture : une trace repassée en privé par un tiers après
+// avoir été sauvegardée ne doit plus apparaître (seul son propriétaire la voit).
 func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+summaryColumns+`, st.saved_at
 		FROM saved_trails st JOIN trails t ON t.id = st.trail_id
 		WHERE st.user_id = $1 AND t.deleted_at IS NULL
+		  AND (t.visibility = 'public' OR t.owner_id = $1)
 		ORDER BY st.saved_at DESC, t.id
 		LIMIT `+strconv.Itoa(savedTrailsMax),
 		userID)

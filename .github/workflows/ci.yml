@@ -5,14 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+# Moindre privilège : la CI n'a besoin que de lire le contenu du dépôt.
+permissions:
+  contents: read
+
 jobs:
   ts:
     name: TypeScript (apps + packages)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      # Actions épinglées par SHA de commit (supply-chain) ; le tag lisible est
+      # laissé en commentaire pour faciliter les montées de version.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: pnpm
@@ -23,6 +29,7 @@ jobs:
           pnpm --filter @epa/api-client generate
           git diff --exit-code packages/api-client/src/schema.d.ts \
             || (echo "::error::schema.d.ts n'est pas à jour — lancer 'pnpm --filter @epa/api-client generate'" && exit 1)
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
 
@@ -47,8 +54,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      # Actions épinglées par SHA de commit (voir job « ts »).
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum

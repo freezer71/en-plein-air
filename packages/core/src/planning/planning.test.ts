@@ -138,6 +138,17 @@ describe("suggestCuts", () => {
   it("sans spot disponible → coupure à l'abscisse idéale", () => {
     expect(suggestCuts(flat12, 12_000, [], 3)).toEqual([4000, 8000]);
   });
+
+  it("ne rabat pas sur un spot trop éloigné de la cible (plafond d'écart)", () => {
+    // Un seul spot, mal placé tout au début : le rabattre créerait une étape
+    // minuscule. Au-delà du plafond (une demi-étape), on garde l'idéal.
+    expect(suggestCuts(flat12, 12_000, [{ alongM: 200 }], 2)).toEqual([6000]);
+  });
+
+  it("rabat encore quand le spot reste sous le plafond d'écart", () => {
+    // Spot à 5 000 m : mi-durée à 6 000 m, écart ≈ 30 min < plafond 45 min.
+    expect(suggestCuts(flat12, 12_000, [{ alongM: 5000 }], 2)).toEqual([5000]);
+  });
 });
 
 describe("computeStages", () => {

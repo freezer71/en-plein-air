@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -105,6 +105,20 @@ func (h *AdminHandler) Mount(r chi.Router, requireAuth, requireAdmin func(http.H
 
 const hysteresisM = 10
 
+// validateLevels vérifie les bornes des niveaux de technicité et de risque
+// (1 à 5, comme le CHECK en base) avant d'atteindre la DB : sans cela une
+// valeur hors bornes violerait la contrainte et remonterait en 500 au lieu du
+// 400 attendu. Renvoie (code, message, ok=false) sur violation.
+func validateLevels(technicity, risk *int) (string, string, bool) {
+	if technicity != nil && (*technicity < 1 || *technicity > 5) {
+		return "invalid_technicity", "technicityLevel attend un entier entre 1 et 5", false
+	}
+	if risk != nil && (*risk < 1 || *risk > 5) {
+		return "invalid_risk", "riskLevel attend un entier entre 1 et 5", false
+	}
+	return "", "", true
+}
+
 func (h *AdminHandler) create(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name            string `json:"name"`
@@ -114,12 +128,22 @@ func (h *AdminHandler) create(w http.ResponseWriter, r *http.Request) {
 		TechnicityLevel *int   `json:"technicityLevel"`
 		RiskLevel       *int   `json:"riskLevel"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, gpxMax)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "fichier GPX trop volumineux")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
 		return
 	}
 	if strings.TrimSpace(req.Name) == "" {
 		writeError(w, http.StatusBadRequest, "missing_name", "le nom est obligatoire")
+		return
+	}
+	if code, msg, ok := validateLevels(req.TechnicityLevel, req.RiskLevel); !ok {
+		writeError(w, http.StatusBadRequest, code, msg)
 		return
 	}
 	points, elevations, err := ParseGPX([]byte(req.GPX))
@@ -155,11 +179,11 @@ func (h *AdminHandler) create(w http.ResponseWriter, r *http.Request) {
 	// un échec ne doit pas faire échouer la création du sentier.
 	spots := ComputeBivouacSpots(r.Context(), h.waterways, points, enriched.Dists, elevations)
 	if err := h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots); err != nil {
-		log.Printf("spots bivouac de %s non enregistrés : %v", detail.Slug, err)
+		slog.Error("spots bivouac non enregistrés", "slug", detail.Slug, "err", err)
 	}
 	pois := ComputeTrailPois(r.Context(), h.pois, points, enriched.Dists)
 	if err := h.store.ReplacePois(r.Context(), detail.ID, pois); err != nil {
-		log.Printf("POI de %s non enregistrés : %v", detail.Slug, err)
+		slog.Error("POI non enregistrés", "slug", detail.Slug, "err", err)
 	}
 
 	writeJSON(w, http.StatusCreated, detail)
@@ -175,6 +199,10 @@ func (h *AdminHandler) update(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
+		return
+	}
+	if code, msg, ok := validateLevels(req.TechnicityLevel, req.RiskLevel); !ok {
+		writeError(w, http.StatusBadRequest, code, msg)
 		return
 	}
 	err := h.store.UpdateTrail(r.Context(), chi.URLParam(r, "trailID"), TrailPatch{

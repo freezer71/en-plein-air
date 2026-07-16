@@ -28,8 +28,13 @@ export function formatDurationMin(minutes: number): string {
 /** Distance lisible : « 45 m », « 1,2 km », « 231 km ». */
 export function formatDistanceM(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;
-  if (meters < 1000) return `${Math.round(meters)} m`;
+  // Bascule m/km décidée sur la valeur AFFICHÉE (arrondie), pour rester
+  // cohérent aux bornes : 999,5 m s'arrondit à 1 000 m → « 1,0 km » comme
+  // 1 000 m (et non « 1000 m »).
+  if (Math.round(meters) < 1000) return `${Math.round(meters)} m`;
   const km = meters / 1000;
-  if (km < 10) return `${km.toFixed(1).replace(".", ",")} km`;
+  // Bascule décimale/entier décidée sur le km arrondi à une décimale : 9 999 m
+  // devient « 10,0 » puis « 10 km » comme 10 000 m (et non « 10,0 km »).
+  if (Math.round(km * 10) / 10 < 10) return `${km.toFixed(1).replace(".", ",")} km`;
   return `${Math.round(km)} km`;
 }

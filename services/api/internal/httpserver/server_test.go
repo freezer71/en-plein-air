@@ -70,6 +70,37 @@ func TestCORSAllowsLocalhostOrigins(t *testing.T) {
 	}
 }
 
+// Hors dev, seule l'allowlist EPA_CORS_ORIGINS est autorisée : localhost, qui
+// n'est accepté qu'en dev, doit être refusé.
+func TestCORSProdUsesAllowlistAndRejectsLocalhost(t *testing.T) {
+	srv := New(config.Config{Env: "prod", CORSOrigins: []string{"https://enpleinair.fr"}}, nil, nil)
+
+	// Origine de l'allowlist : autorisée.
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.Header.Set("Origin", "https://enpleinair.fr")
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://enpleinair.fr" {
+		t.Fatalf("origine allowlist : Allow-Origin = %q, attendu https://enpleinair.fr", got)
+	}
+	// Vary: Origin toujours présent, même en prod.
+	if got := rec.Header().Get("Vary"); got != "Origin" {
+		t.Fatalf("Vary = %q, attendu Origin", got)
+	}
+
+	// localhost n'est PAS accepté hors dev.
+	req = httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.Header.Set("Origin", "http://localhost:3100")
+	rec = httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("localhost autorisé hors dev : %q", got)
+	}
+	if got := rec.Header().Get("Vary"); got != "Origin" {
+		t.Fatalf("Vary = %q pour origine refusée, attendu Origin", got)
+	}
+}
+
 func TestUnknownRouteIs404(t *testing.T) {
 	srv := New(config.Config{Env: "dev"}, nil, nil)
 

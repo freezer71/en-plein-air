@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -78,12 +79,40 @@ func normalizeStartDate(raw *string) (*string, bool) {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
-	list, err := h.store.List(r.Context(), userID)
+	q := r.URL.Query()
+
+	// limit borné à tripsMax (défaut et plafond) ; non parseable → 400.
+	limit := tripsMax
+	if raw := q.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit attend un entier positif")
+			return
+		}
+		limit = min(v, tripsMax)
+	}
+	offset := 0
+	if raw := q.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_offset", "offset attend un entier positif ou nul")
+			return
+		}
+		offset = v
+	}
+
+	list, err := h.store.List(r.Context(), userID, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"trips": list})
+	// Page pleine → il y a (probablement) une suite ; pas de COUNT global.
+	var next *int
+	if len(list) == limit {
+		v := offset + len(list)
+		next = &v
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trips": list, "nextOffset": next})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

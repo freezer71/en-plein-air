@@ -23,6 +23,7 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/auth/register", h.register)
 	r.Post("/auth/login", h.login)
 	r.Post("/auth/refresh", h.refresh)
+	r.Post("/auth/logout", h.logout)
 	r.Post("/auth/oauth/{provider}", h.oauth)
 
 	r.Group(func(r chi.Router) {
@@ -90,6 +91,20 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toResponse(pair))
 }
 
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RefreshToken string `json:"refreshToken"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.svc.Logout(r.Context(), req.RefreshToken); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) oauth(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IdentityToken string `json:"identityToken"`
@@ -114,7 +129,11 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	userID, _ := UserIDFromContext(r.Context())
 	user, err := h.svc.User(r.Context(), userID)
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "unauthorized", Message: "compte introuvable"})
+		if errors.Is(err, ErrNotFound) {
+			writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "unauthorized", Message: "compte introuvable"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Code: "internal", Message: "erreur interne"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{
@@ -191,8 +210,18 @@ func toResponse(p TokenPair) tokenPairResponse {
 	return tokenPairResponse{AccessToken: p.AccessToken, RefreshToken: p.RefreshToken, ExpiresIn: p.ExpiresIn}
 }
 
+// maxAuthBodyBytes borne la taille des corps JSON d'authentification : aucun
+// endpoint d'auth n'a besoin de plus, et cela protège contre les corps abusifs.
+const maxAuthBodyBytes = 64 << 10 // 64 KiB
+
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{Code: "payload_too_large", Message: "corps de requête trop volumineux"})
+			return false
+		}
 		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "malformed_json", Message: "corps JSON invalide"})
 		return false
 	}
@@ -213,6 +242,10 @@ func writeAuthError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_credentials", Message: "identifiants invalides"})
 	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrTokenReused):
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_token", Message: "token invalide ou révoqué"})
+	case errors.Is(err, ErrOAuthEmailRequired):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "oauth_email_required", Message: "email requis pour la connexion oauth"})
+	case errors.Is(err, ErrOAuthEmailNotVerified):
+		writeJSON(w, http.StatusForbidden, errorResponse{Code: "oauth_email_not_verified", Message: "email oauth non vérifié"})
 	case errors.Is(err, ErrOAuthNotConfigured):
 		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Code: "oauth_not_configured", Message: "connexion oauth indisponible"})
 	default:

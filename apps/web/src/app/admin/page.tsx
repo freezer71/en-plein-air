@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, useSession } from "@/lib/web-session";
+
+/** Taille de page du catalogue admin (offset/limit, pas de COUNT global). */
+const ADMIN_PAGE_SIZE = 50;
 
 interface AdminTrail {
   id: string;
@@ -21,14 +24,29 @@ interface AdminTrail {
 export default function AdminPage() {
   const { status, user } = useSession();
   const [trails, setTrails] = useState<AdminTrail[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     api
-      .GET("/trails", { params: { query: { limit: 100 } } })
-      .then((res) => setTrails(res.data?.trails ?? []))
-      .catch(() => setTrails([]));
-  }, []);
+      .GET("/trails", {
+        params: {
+          query: {
+            limit: ADMIN_PAGE_SIZE,
+            ...(offset > 0 ? { offset } : {}),
+          },
+        },
+      })
+      .then((res) => {
+        setTrails(res.data?.trails ?? []);
+        setNextOffset(res.data?.nextOffset ?? null);
+      })
+      .catch(() => {
+        setTrails([]);
+        setNextOffset(null);
+      });
+  }, [offset]);
 
   useEffect(() => {
     if (user?.role === "admin") reload();
@@ -73,6 +91,10 @@ export default function AdminPage() {
         />
         <TrailTable
           trails={trails}
+          hasPrev={offset > 0}
+          hasNext={nextOffset != null}
+          onPrev={() => setOffset((o) => Math.max(0, o - ADMIN_PAGE_SIZE))}
+          onNext={() => setOffset((o) => o + ADMIN_PAGE_SIZE)}
           onChanged={(msg) => {
             setMessage(msg);
             reload();
@@ -180,13 +202,46 @@ function CreateTrailForm({ onDone }: { onDone: (message: string) => void }) {
 
 function TrailTable({
   trails,
+  hasPrev,
+  hasNext,
+  onPrev,
+  onNext,
   onChanged,
 }: {
   trails: AdminTrail[];
+  hasPrev: boolean;
+  hasNext: boolean;
+  onPrev: () => void;
+  onNext: () => void;
   onChanged: (message: string) => void;
 }) {
   const [editing, setEditing] = useState<AdminTrail | null>(null);
   const [description, setDescription] = useState("");
+  // Édition en cours : ignore les réponses de préchargement obsolètes si l'admin
+  // enchaîne les clics « Décrire » sur plusieurs sentiers.
+  const loadingId = useRef<string | null>(null);
+
+  // La liste (TrailSummary) ne porte pas la description : on la précharge depuis
+  // la fiche détaillée, sinon « Enregistrer » écraserait le texte existant par
+  // une chaîne vide.
+  const startEdit = (trail: AdminTrail) => {
+    loadingId.current = trail.id;
+    setEditing(trail);
+    setDescription("");
+    void api
+      .GET("/trails/{slug}", { params: { path: { slug: trail.slug } } })
+      .then((res) => {
+        if (loadingId.current === trail.id && res.data) {
+          setDescription(res.data.description ?? "");
+        }
+      })
+      .catch(() => {});
+  };
+
+  const cancelEdit = () => {
+    loadingId.current = null;
+    setEditing(null);
+  };
 
   const remove = async (trail: AdminTrail) => {
     if (!window.confirm(`Supprimer « ${trail.name} » ?`)) return;
@@ -205,7 +260,7 @@ function TrailTable({
     onChanged(
       res.error ? "Mise à jour impossible." : `« ${editing.name} » mis à jour.`,
     );
-    setEditing(null);
+    cancelEdit();
   };
 
   return (
@@ -229,10 +284,7 @@ function TrailTable({
               </p>
             </div>
             <button
-              onClick={() => {
-                setEditing(trail);
-                setDescription("");
-              }}
+              onClick={() => startEdit(trail)}
               className="text-xs text-ink-soft underline-offset-4 hover:underline">
               Décrire
             </button>
@@ -244,6 +296,23 @@ function TrailTable({
           </li>
         ))}
       </ul>
+
+      {(hasPrev || hasNext) && (
+        <div className="mt-4 flex items-center justify-between text-sm">
+          <button
+            onClick={onPrev}
+            disabled={!hasPrev}
+            className="rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
+            ← Précédents
+          </button>
+          <button
+            onClick={onNext}
+            disabled={!hasNext}
+            className="rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
+            Suivants →
+          </button>
+        </div>
+      )}
 
       {editing && (
         <div className="mt-4 rounded-2xl border border-contour bg-paper-raised p-4">
@@ -262,7 +331,7 @@ function TrailTable({
               Enregistrer
             </button>
             <button
-              onClick={() => setEditing(null)}
+              onClick={cancelEdit}
               className="text-xs text-ink-faint underline-offset-4 hover:underline">
               Annuler
             </button>

@@ -133,12 +133,16 @@ export function TrailMap({
   // Doublé ref (lectures dans les effets/handlers) + état (rotation du
   // pointeur pendant le rendu).
   const [courseUp, setCourseUp] = useState(true);
-  const [appliedBearing, setAppliedBearing] = useState(0);
   const appliedBearingRef = useRef(0);
   const applyBearing = (value: number) => {
     appliedBearingRef.current = value;
-    setAppliedBearing(value);
   };
+
+  // Cap réel de la caméra, lu à chaque changement de région (rotation
+  // programmée ou manuelle). C'est lui — et non le dernier cap demandé par le
+  // code — qui oriente le pointeur, sinon la flèche pointe mal après une
+  // rotation à la main.
+  const [cameraBearing, setCameraBearing] = useState(0);
 
   useEffect(() => {
     if (userFix && followingRef.current) {
@@ -239,9 +243,9 @@ export function TrailMap({
     : undefined;
 
   // Le pointeur est dessiné dans le repère de la carte : sa rotation est le
-  // cap de l'utilisateur MOINS le cap appliqué à la caméra (≈ 0 en course-up).
+  // cap de l'utilisateur MOINS le cap réel de la caméra (≈ 0 en course-up).
   const puckRotation =
-    userCourse != null ? Math.round(userCourse - appliedBearing) : null;
+    userCourse != null ? Math.round(userCourse - cameraBearing) : null;
 
   return (
     <View style={styles.wrap}>
@@ -250,6 +254,9 @@ export function TrailMap({
         style={styles.map}
         mapStyle={MAP_STYLES[styleId].url}
         onRegionDidChange={(e) => {
+          // Cap réel de la caméra (inclut les rotations manuelles) : sert à
+          // orienter le pointeur de position.
+          setCameraBearing(e.nativeEvent.bearing);
           if (e.nativeEvent.userInteraction && followingRef.current) {
             setFollow(false);
           }

@@ -42,12 +42,12 @@ export function useUserTrail(id: string) {
   );
 }
 
-/** Importe une trace GPX. Renvoie null si succès, sinon un message d'erreur. */
-export async function importUserTrail(name: string, gpx: string): Promise<string | null> {
+/** Importe une trace GPX. Renvoie `true` si l'import a échoué, `false` sinon. */
+export async function importUserTrail(name: string, gpx: string): Promise<boolean> {
   const res = await api.POST('/me/trails', {
     body: { ...(name.trim() ? { name: name.trim() } : {}), gpx },
   });
-  return res.error ? (res.error.message ?? 'Import impossible.') : null;
+  return res.error != null;
 }
 
 export async function deleteUserTrail(id: string): Promise<boolean> {

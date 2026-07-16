@@ -99,11 +99,11 @@ func TestPgFindOrCreateOAuthUser(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
 
-	u1, err := store.FindOrCreateOAuthUser(ctx, "apple", "sub-42", "marie@icloud.example")
+	u1, err := store.FindOrCreateOAuthUser(ctx, "apple", "sub-42", "marie@icloud.example", true)
 	if err != nil {
 		t.Fatalf("FindOrCreateOAuthUser : %v", err)
 	}
-	u2, err := store.FindOrCreateOAuthUser(ctx, "apple", "sub-42", "marie@icloud.example")
+	u2, err := store.FindOrCreateOAuthUser(ctx, "apple", "sub-42", "marie@icloud.example", true)
 	if err != nil {
 		t.Fatalf("FindOrCreateOAuthUser (2e) : %v", err)
 	}
@@ -112,17 +112,98 @@ func TestPgFindOrCreateOAuthUser(t *testing.T) {
 	}
 
 	// Même email déjà inscrit par mot de passe → l'identité est liée au
-	// compte existant (emails Apple/Google vérifiés par le fournisseur).
+	// compte existant, mais uniquement si l'email est vérifié par le fournisseur.
 	pw, err := store.CreateUserWithPassword(ctx, "paul@example.org", "h", "Paul")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
-	linked, err := store.FindOrCreateOAuthUser(ctx, "google", "sub-g-1", "paul@example.org")
+	// Email non vérifié → liaison refusée (protection contre l'usurpation).
+	if _, err := store.FindOrCreateOAuthUser(ctx, "google", "sub-g-1", "paul@example.org", false); !errors.Is(err, ErrOAuthEmailNotVerified) {
+		t.Fatalf("email non vérifié : err = %v, attendu ErrOAuthEmailNotVerified", err)
+	}
+	linked, err := store.FindOrCreateOAuthUser(ctx, "google", "sub-g-1", "paul@example.org", true)
 	if err != nil {
 		t.Fatalf("FindOrCreateOAuthUser (liaison) : %v", err)
 	}
 	if linked.ID != pw.ID {
 		t.Fatalf("l'identité OAuth doit se lier au compte email existant (%s ≠ %s)", linked.ID, pw.ID)
+	}
+
+	// Email vide → refusé avant toute liaison.
+	if _, err := store.FindOrCreateOAuthUser(ctx, "google", "sub-g-vide", "   ", true); !errors.Is(err, ErrOAuthEmailRequired) {
+		t.Fatalf("email vide : err = %v, attendu ErrOAuthEmailRequired", err)
+	}
+}
+
+func TestPgRefreshTokenIgnoresSoftDeletedUser(t *testing.T) {
+	store := newTestPgStore(t)
+	ctx := context.Background()
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	if err != nil {
+		t.Fatalf("création : %v", err)
+	}
+	hash := bytes.Repeat([]byte{0x07}, 32)
+	if _, err := store.InsertRefreshToken(ctx, u.ID, hash, "", time.Now().Add(time.Hour).UTC()); err != nil {
+		t.Fatalf("InsertRefreshToken : %v", err)
+	}
+	if _, err := store.pool.Exec(ctx, `UPDATE users SET deleted_at = now() WHERE id = $1`, u.ID); err != nil {
+		t.Fatalf("soft-delete : %v", err)
+	}
+	// Compte supprimé → le token n'est plus rafraîchissable (traité comme inconnu).
+	if _, err := store.RefreshTokenByHash(ctx, hash); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("token d'un compte supprimé : err = %v, attendu ErrNotFound", err)
+	}
+}
+
+func TestPgRotateRejectsAlreadyRevoked(t *testing.T) {
+	store := newTestPgStore(t)
+	ctx := context.Background()
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	if err != nil {
+		t.Fatalf("création : %v", err)
+	}
+	expires := time.Now().Add(time.Hour).UTC()
+	hash1 := bytes.Repeat([]byte{0x11}, 32)
+	id1, err := store.InsertRefreshToken(ctx, u.ID, hash1, "", expires)
+	if err != nil {
+		t.Fatalf("InsertRefreshToken : %v", err)
+	}
+	if _, err := store.RotateRefreshToken(ctx, id1, u.ID, bytes.Repeat([]byte{0x12}, 32), expires); err != nil {
+		t.Fatalf("première rotation : %v", err)
+	}
+	// Rotation concurrente sur le même ancien token : déjà révoqué → refus, et
+	// aucun nouveau token n'est délivré.
+	if _, err := store.RotateRefreshToken(ctx, id1, u.ID, bytes.Repeat([]byte{0x13}, 32), expires); !errors.Is(err, ErrTokenReused) {
+		t.Fatalf("rotation concurrente : err = %v, attendu ErrTokenReused", err)
+	}
+	if _, err := store.RefreshTokenByHash(ctx, bytes.Repeat([]byte{0x13}, 32)); !errors.Is(err, ErrNotFound) {
+		t.Fatal("le token de la rotation refusée ne doit pas exister")
+	}
+}
+
+func TestPgPurgeExpiredRefreshTokens(t *testing.T) {
+	store := newTestPgStore(t)
+	ctx := context.Background()
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	if err != nil {
+		t.Fatalf("création : %v", err)
+	}
+	expired := bytes.Repeat([]byte{0x21}, 32)
+	fresh := bytes.Repeat([]byte{0x22}, 32)
+	if _, err := store.InsertRefreshToken(ctx, u.ID, expired, "", time.Now().Add(-time.Hour).UTC()); err != nil {
+		t.Fatalf("InsertRefreshToken (expiré) : %v", err)
+	}
+	if _, err := store.InsertRefreshToken(ctx, u.ID, fresh, "", time.Now().Add(time.Hour).UTC()); err != nil {
+		t.Fatalf("InsertRefreshToken (frais) : %v", err)
+	}
+	if err := store.PurgeExpiredRefreshTokens(ctx); err != nil {
+		t.Fatalf("PurgeExpiredRefreshTokens : %v", err)
+	}
+	if _, err := store.RefreshTokenByHash(ctx, expired); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("le token expiré doit être purgé : err = %v", err)
+	}
+	if _, err := store.RefreshTokenByHash(ctx, fresh); err != nil {
+		t.Fatalf("le token valide doit subsister : %v", err)
 	}
 }
 

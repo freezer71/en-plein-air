@@ -47,7 +47,12 @@ func SuggestBivouacSpots(points []Point, dists, elevations []float64, waterways 
 		waterDist := -1.0
 		if waterways != nil {
 			waterDist = distToWaterwaysM(points[i], waterways)
-			if waterDist < suggestMinWaterM {
+			if math.IsInf(waterDist, 1) {
+				// Aucun cours d'eau exploitable dans la zone : critère eau
+				// ignoré (sentinelle -1) plutôt qu'une distance +Inf qui
+				// donnerait un int poubelle à l'insertion.
+				waterDist = -1
+			} else if waterDist < suggestMinWaterM {
 				continue
 			}
 		}
@@ -108,12 +113,18 @@ func localSlopePct(dists, elevations []float64, i int) float64 {
 	if hi == lo {
 		return 0
 	}
+	span := dists[hi] - dists[lo]
+	if span <= 0 {
+		// Points GPX dupliqués (même distance cumulée) : éviter le 0/0 = NaN
+		// qui échapperait au filtre de pente et produirait un Score NaN.
+		return 0
+	}
 	minE, maxE := elevations[lo], elevations[lo]
 	for j := lo + 1; j <= hi; j++ {
 		minE = math.Min(minE, elevations[j])
 		maxE = math.Max(maxE, elevations[j])
 	}
-	return (maxE - minE) / (dists[hi] - dists[lo]) * 100
+	return (maxE - minE) / span * 100
 }
 
 // spotScore combine planéité (70 %) et accès à l'eau (30 %).

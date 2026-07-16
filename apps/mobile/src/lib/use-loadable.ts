@@ -33,9 +33,14 @@ export function useLoadable<T>(
   useEffect(() => {
     let cancelled = false;
     // Réinitialisation synchrone assumée : un nouveau chargement démarre.
+    // On repart d'un état vierge pour ne jamais exposer la donnée (ni le
+    // `stale`/`storedAt`) d'une autre entité si ce chargement échoue sans cache.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setError(false);
+    setData(null);
+    setStale(false);
+    setStoredAt(null);
 
     const fallbackToCache = (): boolean => {
       if (!cacheKey) return false;

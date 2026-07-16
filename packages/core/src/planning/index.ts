@@ -118,10 +118,21 @@ function abscissaAtDuration(
 }
 
 /**
+ * Fraction de la durée d'une étape idéale (totalMin / days) au-delà de
+ * laquelle une coupure n'est PAS rabattue sur un spot : rabattre un bivouac
+ * situé à plus d'une demi-étape de la cible déséquilibrerait le trip (étapes
+ * dégénérées, parfois de quelques mètres, quand les spots sont rares ou mal
+ * placés). Au-delà du plafond, on préfère l'abscisse idéale.
+ */
+const MAX_SNAP_FRACTION = 0.5;
+
+/**
  * Coupures suggérées pour un trip de `days` jours : cibles aux fractions de
  * la durée totale, chacune rabattue sur le spot minimisant l'écart de durée
- * cumulée, en garantissant la croissance stricte. Sans spot disponible sur
- * le tronçon, coupure à l'abscisse idéale. Retourne days−1 valeurs (alongM).
+ * cumulée — à condition que cet écart reste sous le plafond
+ * (MAX_SNAP_FRACTION d'une étape idéale) ; sinon, ou sans spot disponible sur
+ * le tronçon, coupure à l'abscisse idéale. La croissance stricte est
+ * garantie. Retourne days−1 valeurs (alongM).
  */
 export function suggestCuts(
   profile: ElevationProfile,
@@ -131,6 +142,7 @@ export function suggestCuts(
 ): number[] {
   if (days <= 1) return [];
   const totalMin = cumulativeMinutes(profile, lengthM);
+  const maxSnapDiffMin = (totalMin / days) * MAX_SNAP_FRACTION;
   const cuts: number[] = [];
   for (let i = 1; i < days; i++) {
     const targetMin = (totalMin * i) / days;
@@ -145,8 +157,10 @@ export function suggestCuts(
         best = alongM;
       }
     }
+    // Ne rabattre que si le spot reste dans le plafond d'écart de durée.
+    const snap = best !== null && bestDiff <= maxSnapDiffMin ? best : null;
     const ideal = Math.round(abscissaAtDuration(profile, lengthM, targetMin));
-    cuts.push(best ?? Math.max(prev + 1, Math.min(ideal, lengthM - 1)));
+    cuts.push(snap ?? Math.max(prev + 1, Math.min(ideal, lengthM - 1)));
   }
   return cuts;
 }

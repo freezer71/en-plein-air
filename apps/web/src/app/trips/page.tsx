@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Trip } from "@epa/api-client";
+import { formatDurationMin } from "@epa/core";
 
-import { formatDuration } from "@/lib/api";
 import { api, useSession } from "@/lib/web-session";
 import { t } from "@/lib/i18n";
 
@@ -65,7 +65,7 @@ export default function TripsPage() {
                   {" · "}
                   {t("trips.peopleCount", { count: trip.partySize })}
                   {trip.trail.durationEstMin != null &&
-                    ` · ${formatDuration(trip.trail.durationEstMin)}`}
+                    ` · ${formatDurationMin(trip.trail.durationEstMin)}`}
                 </p>
                 {trip.startDate && (
                   <p className="mt-1 text-xs text-ink-faint">

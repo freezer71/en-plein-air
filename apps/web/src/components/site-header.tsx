@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/web-session";
 
 /** En-tête commun : logo montagne + navigation + état de session. */
@@ -20,34 +21,34 @@ export function SiteHeader() {
         <Link href="/" className="flex items-center gap-3">
           <BrandLogo size={32} />
           <span className="font-display text-xl font-semibold tracking-tight">
-            En Plein Air
+            {t("app.name")}
           </span>
         </Link>
 
         <nav className="ml-auto flex items-center gap-5 text-sm">
           <Link href="/sentiers" className="hover:text-blaze">
-            Sentiers
+            {t("nav.trails")}
           </Link>
           {status === "signedIn" && (
             <Link href="/favoris" className="hover:text-blaze">
-              Favoris
+              {t("nav.favorites")}
             </Link>
           )}
           {status === "signedIn" && (
             <Link href="/mes-traces" className="hover:text-blaze">
-              Mes traces
+              {t("nav.myTrails")}
             </Link>
           )}
           {status === "signedIn" && (
             <Link href="/trips" className="hover:text-blaze">
-              Trips
+              {t("nav.trips")}
             </Link>
           )}
           {user?.role === "admin" && (
             <Link
               href="/admin"
               className="rounded-full border border-blaze px-3 py-1 text-blaze hover:bg-blaze hover:text-paper-raised">
-              Admin
+              {t("nav.admin")}
             </Link>
           )}
           {status === "signedIn" && user ? (
@@ -58,14 +59,14 @@ export function SiteHeader() {
               <button
                 onClick={logout}
                 className="text-ink-faint underline-offset-4 hover:underline">
-                Déconnexion
+                {t("auth.logoutShort")}
               </button>
             </span>
           ) : (
             <Link
               href="/connexion"
               className="rounded-full bg-ink px-4 py-1.5 text-paper-raised transition-colors hover:bg-blaze">
-              Connexion
+              {t("auth.loginTitle")}
             </Link>
           )}
         </nav>

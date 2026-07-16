@@ -7,14 +7,35 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
+
+	// tzdata embarqué : garantit la disponibilité du fuseau Europe/Paris
+	// même dans un conteneur minimal (sans base tz système).
+	_ "time/tzdata"
 )
 
 // DefaultBaseURL est l'endpoint Open-Meteo intégrant AROME/ARPEGE.
 const DefaultBaseURL = "https://api.open-meteo.com/v1/meteofrance"
+
+// parisLoc est le fuseau des horodatages renvoyés par Open-Meteo
+// (timezone=Europe/Paris). Repli sur UTC si la base tz est absente.
+var parisLoc = loadParisLocation()
+
+func loadParisLocation() *time.Location {
+	loc, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// maxCacheEntries borne la taille du cache mémoire : la route météo est
+// publique et non authentifiée, le cache ne doit pas croître indéfiniment.
+const maxCacheEntries = 5000
 
 type Current struct {
 	TemperatureC float64 `json:"temperatureC"`
@@ -115,7 +136,13 @@ type upstreamResponse struct {
 // Forecast retourne les prévisions condensées au point demandé, corrigées de
 // l'altitude quand elle est fournie.
 func (s *Service) Forecast(ctx context.Context, lat, lng float64, elevation *int) (Forecast, error) {
-	key := fmt.Sprintf("%.3f,%.3f,%v", lat, lng, elevation)
+	// Formater la valeur pointée (pas l'adresse) : sinon deux appels à même
+	// altitude produisent des clés différentes et le cache ne sert jamais.
+	elevKey := "nil"
+	if elevation != nil {
+		elevKey = strconv.Itoa(*elevation)
+	}
+	key := fmt.Sprintf("%.3f,%.3f,%s", lat, lng, elevKey)
 	now := s.now()
 
 	s.mu.Lock()
@@ -155,9 +182,33 @@ func (s *Service) Forecast(ctx context.Context, lat, lng float64, elevation *int
 	forecast := condense(up, now)
 
 	s.mu.Lock()
-	s.cache[key] = cacheEntry{forecast: forecast, storedAt: now}
+	s.storeCache(key, cacheEntry{forecast: forecast, storedAt: now}, now)
 	s.mu.Unlock()
 	return forecast, nil
+}
+
+// storeCache enregistre une entrée en purgeant au passage les entrées
+// expirées, et borne la taille du cache en évinçant la plus ancienne si
+// nécessaire. Doit être appelée sous s.mu.
+func (s *Service) storeCache(key string, entry cacheEntry, now time.Time) {
+	for k, e := range s.cache {
+		if now.Sub(e.storedAt) >= s.ttl {
+			delete(s.cache, k)
+		}
+	}
+	if _, exists := s.cache[key]; !exists && len(s.cache) >= maxCacheEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, e := range s.cache {
+			if oldestKey == "" || e.storedAt.Before(oldestAt) {
+				oldestKey, oldestAt = k, e.storedAt
+			}
+		}
+		if oldestKey != "" {
+			delete(s.cache, oldestKey)
+		}
+	}
+	s.cache[key] = entry
 }
 
 const maxHourlyPoints = 24
@@ -172,7 +223,10 @@ func condense(up upstreamResponse, now time.Time) Forecast {
 		},
 	}
 	for i, ts := range up.Hourly.Time {
-		t, err := time.Parse("2006-01-02T15:04", ts)
+		// Les horodatages amont sont en heure locale Europe/Paris : les parser
+		// dans ce fuseau (et non en UTC) pour comparer au bon instant à now,
+		// sinon on garderait des heures déjà passées en conteneur UTC.
+		t, err := time.ParseInLocation("2006-01-02T15:04", ts, parisLoc)
 		if err != nil || t.Before(now) {
 			continue
 		}
@@ -236,6 +290,7 @@ func (s *Service) HandleForecast(w http.ResponseWriter, r *http.Request) {
 	}
 	forecast, err := s.Forecast(r.Context(), lat, lng, elevation)
 	if err != nil {
+		slog.Error("météo amont indisponible", "err", err, "lat", lat, "lng", lng)
 		writeJSON(w, http.StatusBadGateway,
 			map[string]string{"code": "weather_unavailable", "message": "météo indisponible"})
 		return

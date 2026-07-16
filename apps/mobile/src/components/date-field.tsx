@@ -1,6 +1,6 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -10,9 +10,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
 /**
- * Champ de date optionnel : ouvre le calendrier natif iOS (inline) dans une
- * sheet. La valeur circule en « AAAA-MM-JJ » (format de l'API) ; vide = pas
- * de date. Un ✕ efface la date choisie.
+ * Champ de date optionnel : sur iOS, calendrier inline dans une sheet ; sur
+ * Android, la boîte de dialogue native du système. La valeur circule en
+ * « AAAA-MM-JJ » (format de l'API) ; vide = pas de date. Un ✕ efface la date.
  */
 export function DateField({
   label,
@@ -56,33 +56,51 @@ export function DateField({
         )}
       </View>
 
-      <Modal
-        visible={open}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <ThemedView style={styles.sheet} testID={testID ? `${testID}-picker` : undefined}>
-          <DateTimePicker
-            value={value ? parseYMD(value) : new Date()}
-            mode="date"
-            display="inline"
-            locale="fr-FR"
-            minimumDate={new Date()}
-            onChange={(_event, date) => {
-              if (date) onChange(toYMD(date));
-              setOpen(false);
-            }}
-          />
-          <Button
-            label={t('outing.close')}
-            variant="ghost"
-            fullWidth
-            onPress={() => setOpen(false)}
-            testID={testID ? `${testID}-close` : undefined}
-          />
-        </ThemedView>
-      </Modal>
+      {/* Android : la boîte de dialogue native du système, montée à la volée
+          et refermée dès la sélection (ou l'annulation). */}
+      {open && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={value ? parseYMD(value) : new Date()}
+          mode="date"
+          minimumDate={new Date()}
+          testID={testID ? `${testID}-picker` : undefined}
+          onChange={(event, date) => {
+            setOpen(false);
+            if (event.type === 'set' && date) onChange(toYMD(date));
+          }}
+        />
+      )}
+
+      {/* iOS : calendrier inline présenté dans une sheet. */}
+      {Platform.OS === 'ios' && (
+        <Modal
+          visible={open}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setOpen(false)}>
+          <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
+          <ThemedView style={styles.sheet} testID={testID ? `${testID}-picker` : undefined}>
+            <DateTimePicker
+              value={value ? parseYMD(value) : new Date()}
+              mode="date"
+              display="inline"
+              locale="fr-FR"
+              minimumDate={new Date()}
+              onChange={(_event, date) => {
+                if (date) onChange(toYMD(date));
+                setOpen(false);
+              }}
+            />
+            <Button
+              label={t('outing.close')}
+              variant="ghost"
+              fullWidth
+              onPress={() => setOpen(false)}
+              testID={testID ? `${testID}-close` : undefined}
+            />
+          </ThemedView>
+        </Modal>
+      )}
     </View>
   );
 }

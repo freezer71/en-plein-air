@@ -10,6 +10,11 @@ services:
       EPA_ENV: ${EPA_ENV:-prod}
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL}
+      # Obligatoires hors dev : sans EPA_JWT_SECRET l'API refuse de démarrer
+      # (validation config), et sans EPA_CORS_ORIGINS les fronts sont bloqués
+      # par la politique CORS.
+      EPA_JWT_SECRET: ${EPA_JWT_SECRET}
+      EPA_CORS_ORIGINS: ${EPA_CORS_ORIGINS}
     expose:
       - "8080"
 

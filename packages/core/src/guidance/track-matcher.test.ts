@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LatLng } from "../geo/index";
-import { TrackMatcher } from "./trackMatcher";
+import { TrackMatcher } from "./track-matcher";
 
 // Construit un point à (dx, dy) mètres d'une origine (est = x, nord = y).
 const EARTH_RADIUS_M = 6_371_008.8;
@@ -28,6 +28,63 @@ function fix(dx: number, dy: number, timestamp = 0) {
   const p = pointAt(START, dx, dy);
   return { lat: p.lat, lng: p.lng, timestamp, accuracy: 5 };
 }
+
+describe("TrackMatcher — construction", () => {
+  it("refuse un tracé vide", () => {
+    expect(() => new TrackMatcher([])).toThrow(
+      "un tracé doit contenir au moins deux points",
+    );
+  });
+
+  it("refuse un tracé à un seul point", () => {
+    expect(() => new TrackMatcher([pointAt(START, 0, 0)])).toThrow(
+      "un tracé doit contenir au moins deux points",
+    );
+  });
+
+  it("accepte le minimum de deux points", () => {
+    const m = new TrackMatcher([pointAt(START, 0, 0), pointAt(START, 100, 0)]);
+    expect(m.totalDistance).toBeGreaterThan(95);
+    expect(m.totalDistance).toBeLessThan(105);
+  });
+});
+
+describe("TrackMatcher — segments de longueur nulle", () => {
+  // Points consécutifs confondus (fréquent dans les traces GPX brutes :
+  // fixes GPS répétés à l'arrêt). Ne doit ni diviser par zéro ni boucler.
+  const withDupes: LatLng[] = [
+    pointAt(START, 0, 0),
+    pointAt(START, 0, 0), // doublon exact → segment de longueur nulle
+    pointAt(START, 500, 0),
+    pointAt(START, 500, 0), // doublon exact au milieu
+    pointAt(START, 1000, 0),
+  ];
+
+  it("ignore les doublons dans la longueur totale", () => {
+    const m = new TrackMatcher(withDupes);
+    expect(m.totalDistance).toBeGreaterThan(995);
+    expect(m.totalDistance).toBeLessThan(1005);
+  });
+
+  it("produit un état de guidage cohérent malgré les segments nuls", () => {
+    const m = new TrackMatcher(withDupes);
+    const s = m.update(fix(250, 3));
+    expect(Number.isFinite(s.crossTrackDistance)).toBe(true);
+    expect(s.crossTrackDistance).toBeGreaterThan(2);
+    expect(s.crossTrackDistance).toBeLessThan(4);
+    expect(s.remainingDistance).toBeGreaterThan(740);
+    expect(s.remainingDistance).toBeLessThan(760);
+    expect(Number.isFinite(s.targetBearing)).toBe(true);
+  });
+
+  it("gère un fix pile sur un point dupliqué", () => {
+    const m = new TrackMatcher(withDupes);
+    const s = m.update(fix(500, 0));
+    expect(Number.isFinite(s.remainingDistance)).toBe(true);
+    expect(s.remainingDistance).toBeGreaterThan(495);
+    expect(s.remainingDistance).toBeLessThan(505);
+  });
+});
 
 describe("TrackMatcher — distances", () => {
   it("calcule la longueur totale du tracé", () => {

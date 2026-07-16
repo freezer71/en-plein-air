@@ -2,19 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { t } from "@/lib/i18n";
 import { ERROR_MESSAGES, useSession } from "@/lib/web-session";
 
 /** Formulaire partagé connexion / inscription. */
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
-  const { login, register, errorCode } = useSession();
+  const { login, register, errorCode, clearError } = useSession();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // errorCode est global au store : on le purge à l'arrivée sur le formulaire
+  // (et au basculement connexion ⇄ inscription) pour ne pas hériter d'une
+  // erreur de l'autre écran.
+  useEffect(() => {
+    clearError();
+  }, [mode, clearError]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +46,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <div className="flex items-center gap-3">
           <span className="gr-blaze" aria-hidden />
           <h1 className="font-display text-2xl font-semibold">
-            {mode === "login" ? "Connexion" : "Créer un compte"}
+            {mode === "login" ? t("auth.loginTitle") : t("auth.register")}
           </h1>
         </div>
 
@@ -46,7 +54,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {mode === "register" && (
             <input
               className={inputClass}
-              placeholder="Prénom ou pseudo"
+              placeholder={t("auth.displayName")}
+              aria-label={t("auth.displayName")}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               autoComplete="name"
@@ -56,7 +65,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             className={inputClass}
             type="email"
             required
-            placeholder="Adresse email"
+            placeholder={t("auth.email")}
+            aria-label={t("auth.email")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
@@ -65,13 +75,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             className={inputClass}
             type="password"
             required
-            placeholder="Mot de passe"
+            placeholder={t("auth.password")}
+            aria-label={t("auth.password")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
           {mode === "register" && (
-            <p className="text-xs text-ink-faint">12 caractères minimum.</p>
+            <p className="text-xs text-ink-faint">{t("auth.passwordHint")}.</p>
           )}
         </div>
 
@@ -88,23 +99,23 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {busy
             ? "…"
             : mode === "login"
-              ? "Se connecter"
-              : "Créer un compte"}
+              ? t("auth.login")
+              : t("auth.register")}
         </button>
 
         <p className="mt-5 text-center text-sm text-ink-soft">
           {mode === "login" ? (
             <>
-              Pas encore de compte ?{" "}
+              {t("auth.noAccount")}{" "}
               <Link href="/inscription" className="text-blaze underline underline-offset-4">
-                Créer un compte
+                {t("auth.register")}
               </Link>
             </>
           ) : (
             <>
-              Déjà un compte ?{" "}
+              {t("auth.haveAccount")}{" "}
               <Link href="/connexion" className="text-blaze underline underline-offset-4">
-                Se connecter
+                {t("auth.login")}
               </Link>
             </>
           )}
