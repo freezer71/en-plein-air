@@ -78,6 +78,11 @@ domaine custom). Railway fournit alors `https://<api>.up.railway.app` avec TLS.
 Depuis le local, via le TCP proxy public (sentiers autour de Chamonix) :
 ```bash
 DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/seed
+```
+Le seed enrichit chaque sentier de ses POI (eau, camp) et spots de bivouac.
+`cmd/backfill-spots` reste disponible pour recalculer cet enrichissement sans
+réimporter le catalogue :
+```bash
 DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/backfill-spots
 ```
 
