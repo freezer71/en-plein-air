@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"enpleinair/api/internal/seed"
+	"enpleinair/api/internal/trails"
 )
 
 const (
@@ -62,6 +63,9 @@ func main() {
 		log.Fatalf("connexion : %v", err)
 	}
 	defer pool.Close()
+	store := trails.NewPgStore(pool)
+	waterways := &trails.OverpassWaterways{}
+	poiFetcher := &trails.OverpassPois{}
 
 	relations, err := fetchOverpass(ctx)
 	if err != nil {
@@ -116,11 +120,31 @@ func main() {
 		effort := seed.EffortLevel(length, ascent)
 		profile := buildProfile(sampleDists, elevations, profileSize)
 
-		if err := upsertTrail(ctx, pool, rel.ID, name, rel.Tags["ref"], line, length, ascent, descent, duration, effort, profile); err != nil {
+		trailID, err := upsertTrail(ctx, pool, rel.ID, name, rel.Tags["ref"], line, length, ascent, descent, duration, effort, profile)
+		if err != nil {
 			log.Fatalf("insertion de %s : %v", name, err)
 		}
-		log.Printf("  ✓ %s — %.1f km, +%.0f m, -%.0f m, %d min, effort %d",
-			name, length/1000, ascent, descent, duration, effort)
+
+		// Enrichissement best-effort (mêmes calculs que cmd/backfill-spots) :
+		// un échec ne doit pas interrompre l'import du catalogue.
+		spots := trails.ComputeBivouacSpots(ctx, waterways, samples, sampleDists, elevations)
+		if err := store.ReplaceBivouacSpots(ctx, trailID, spots); err != nil {
+			log.Printf("  %s : enregistrement bivouacs échoué : %v", name, err)
+		}
+		time.Sleep(1 * time.Second) // politesse envers Overpass
+
+		// ComputeTrailPois renvoie nil sur échec amont : conserver alors les POI
+		// déjà stockés plutôt que de les effacer pour une panne passagère.
+		pois := trails.ComputeTrailPois(ctx, poiFetcher, samples, sampleDists)
+		if pois == nil {
+			log.Printf("  %s : POI amont indisponibles, POI existants conservés", name)
+		} else if err := store.ReplacePois(ctx, trailID, pois); err != nil {
+			log.Printf("  %s : enregistrement POI échoué : %v", name, err)
+		}
+		time.Sleep(1 * time.Second) // politesse envers Overpass
+
+		log.Printf("  ✓ %s — %.1f km, +%.0f m, -%.0f m, %d min, effort %d, %d spots, %d POI",
+			name, length/1000, ascent, descent, duration, effort, len(spots), len(pois))
 		inserted++
 	}
 	log.Printf("%d sentiers importés", inserted)
@@ -234,7 +258,7 @@ func slugify(name string, id int64) string {
 
 func upsertTrail(ctx context.Context, pool *pgxpool.Pool, osmID int64, name, ref string,
 	line []seed.Point, lengthM, ascent, descent float64, durationMin, effort int,
-	profile [][2]float64) error {
+	profile [][2]float64) (string, error) {
 
 	var wkt strings.Builder
 	wkt.WriteString("MULTILINESTRING((")
@@ -248,10 +272,11 @@ func upsertTrail(ctx context.Context, pool *pgxpool.Pool, osmID int64, name, ref
 
 	profileJSON, err := json.Marshal(profile)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	_, err = pool.Exec(ctx, `
+	var id string
+	err = pool.QueryRow(ctx, `
 		INSERT INTO trails (osm_relation_id, slug, name, ref, geom, geom_simplified,
 			length_m, ascent_m, descent_m, duration_est_min, effort_level, elevation_profile)
 		VALUES ($1, $2, $3, NULLIF($4, ''),
@@ -264,8 +289,9 @@ func upsertTrail(ctx context.Context, pool *pgxpool.Pool, osmID int64, name, ref
 			length_m = EXCLUDED.length_m, ascent_m = EXCLUDED.ascent_m,
 			descent_m = EXCLUDED.descent_m, duration_est_min = EXCLUDED.duration_est_min,
 			effort_level = EXCLUDED.effort_level, elevation_profile = EXCLUDED.elevation_profile,
-			imported_at = now()`,
+			imported_at = now()
+		RETURNING id`,
 		osmID, slugify(name, osmID), name, ref, wkt.String(),
-		int(lengthM), int(ascent), int(descent), durationMin, effort, profileJSON)
-	return err
+		int(lengthM), int(ascent), int(descent), durationMin, effort, profileJSON).Scan(&id)
+	return id, err
 }
