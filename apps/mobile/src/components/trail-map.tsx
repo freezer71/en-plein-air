@@ -5,12 +5,18 @@ import { StyleSheet, View } from 'react-native';
 import { angleDelta, type LatLng } from '@epa/core';
 import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
+import { TerrainLayer } from '@/components/terrain-layer';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { UserPuck } from '@/components/user-puck';
 import { Spacing } from '@/constants/theme';
 import { polylineBounds } from '@/features/trails/api';
-import { MAP_STYLES, useMapStyle } from '@/lib/map-styles';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
+import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
+
+/** Pitch de la caméra en suivi course-up : la caméra plonge derrière le puck. */
+const FOLLOW_PITCH = 55;
 
 /**
  * Le module natif MapLibre n'existe pas dans Expo Go : chargement défensif
@@ -46,6 +52,17 @@ interface TrailMapProps {
    * de position devient un pointeur orienté (carte nord en haut).
    */
   userCourse?: number | null;
+  /**
+   * Joue la séquence d'intro cinématique (plan large du tracé puis plongée
+   * vers la position) au premier fix GPS en suivi. Défaut : true dès qu'une
+   * position est fournie.
+   */
+  cinematicIntro?: boolean;
+  /**
+   * Point à mettre en surbrillance au-dessus du tracé (pastille rouge balisage,
+   * halo blanc) — contrat consommé par la piste Fiche (ex. survol d'un POI).
+   */
+  highlightPoint?: { lat: number; lng: number } | null;
   children?: ReactNode;
 }
 
@@ -111,9 +128,14 @@ export function TrailMap({
   onLongPress,
   userFix,
   userCourse,
+  cinematicIntro = true,
+  highlightPoint,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
+  const scheme = useColorScheme();
+  const dark = scheme === 'dark';
+  const theme = useTheme();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
 
@@ -144,23 +166,85 @@ export function TrailMap({
   // rotation à la main.
   const [cameraBearing, setCameraBearing] = useState(0);
 
+  // Séquence d'intro cinématique : jouée une seule fois, au premier fix GPS
+  // reçu en suivi. `introRunningRef` empêche le suivi normal de court-circuiter
+  // la plongée. Les timers vivent en ref pour survivre aux re-rendus (les fixes
+  // GPS arrivent ~1/s) et ne sont annulés qu'au démontage.
+  const introPlayedRef = useRef(false);
+  const introRunningRef = useRef(false);
+  const introTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(
+    () => () => {
+      introTimers.current.forEach(clearTimeout);
+    },
+    [],
+  );
+
   useEffect(() => {
-    if (userFix && followingRef.current) {
-      let bearing = appliedBearingRef.current;
-      if (courseUp && userCourse != null) {
-        if (Math.abs(angleDelta(bearing, userCourse)) > 8) bearing = userCourse;
-      } else {
-        bearing = 0;
-      }
-      applyBearing(bearing);
+    if (!userFix || !followingRef.current) return;
+
+    // Premier fix en suivi avec un tracé cadrable → plan large puis plongée.
+    if (cinematicIntro && !introPlayedRef.current && line.length >= 2) {
+      introPlayedRef.current = true;
+      introRunningRef.current = true;
+      const fix = userFix;
+      // 1) Plan large du tracé, nord en haut, à plat (~1 s).
+      applyBearing(0);
       swallow(
-        cameraRef.current?.easeTo({
-          center: [userFix.lng, userFix.lat],
-          bearing,
-          duration: 600,
+        cameraRef.current?.fitBounds(flatBounds(line), {
+          padding: { top: 60, bottom: 60, left: 60, right: 60 },
+          bearing: 0,
+          pitch: 0,
+          duration: 1000,
         }),
       );
+      // 2) Plongée vers la position (zoom serré + pitch) une fois le plan posé.
+      introTimers.current.push(
+        setTimeout(() => {
+          if (!followingRef.current) {
+            introRunningRef.current = false;
+            return;
+          }
+          const bearing = courseUp && userCourse != null ? userCourse : 0;
+          applyBearing(bearing);
+          swallow(
+            cameraRef.current?.easeTo({
+              center: [fix.lng, fix.lat],
+              zoom: 16,
+              bearing,
+              pitch: courseUp ? FOLLOW_PITCH : 0,
+              duration: 1200,
+            }),
+          );
+          introTimers.current.push(
+            setTimeout(() => {
+              introRunningRef.current = false;
+            }, 1300),
+          );
+        }, 1050),
+      );
+      return;
     }
+
+    // Ne pas interrompre la plongée d'intro en cours.
+    if (introRunningRef.current) return;
+
+    // Suivi normal : recentrage lissé, pitch selon le mode d'orientation.
+    let bearing = appliedBearingRef.current;
+    if (courseUp && userCourse != null) {
+      if (Math.abs(angleDelta(bearing, userCourse)) > 8) bearing = userCourse;
+    } else {
+      bearing = 0;
+    }
+    applyBearing(bearing);
+    swallow(
+      cameraRef.current?.easeTo({
+        center: [userFix.lng, userFix.lat],
+        bearing,
+        pitch: courseUp ? FOLLOW_PITCH : 0,
+        duration: 600,
+      }),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userFix?.lat, userFix?.lng, userCourse, courseUp]);
 
@@ -203,6 +287,8 @@ export function TrailMap({
             cameraRef.current?.fitBounds(flatBounds(line), {
               padding: { top: 40, bottom: 40, left: 40, right: 40 },
               bearing: 0,
+              // Vue d'ensemble à plat : on remet la caméra au ras du sol.
+              pitch: 0,
               duration: 800,
             }),
           );
@@ -218,6 +304,7 @@ export function TrailMap({
           cameraRef.current?.easeTo({
             center: [userFix.lng, userFix.lat],
             bearing,
+            pitch: courseUp ? FOLLOW_PITCH : 0,
             duration: 600,
           }),
         );
@@ -236,6 +323,8 @@ export function TrailMap({
           cameraRef.current?.easeTo({
             center: [userFix.lng, userFix.lat],
             bearing,
+            // Course-up → plongée ; nord en haut → à plat.
+            pitch: next ? FOLLOW_PITCH : 0,
             duration: 600,
           }),
         );
@@ -252,7 +341,7 @@ export function TrailMap({
       <MapLibreMap
         ref={mapRef}
         style={styles.map}
-        mapStyle={MAP_STYLES[styleId].url}
+        mapStyle={mapStyleUrl(styleId, dark)}
         onRegionDidChange={(e) => {
           // Cap réel de la caméra (inclut les rotations manuelles) : sert à
           // orienter le pointeur de position.
@@ -271,6 +360,8 @@ export function TrailMap({
             : undefined
         }>
         <Camera ref={cameraRef} initialViewState={initialViewState} />
+        {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
+        <TerrainLayer />
         {line.length >= 2 && (
           <GeoJSONSource
             id="trail"
@@ -295,6 +386,13 @@ export function TrailMap({
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             />
           </GeoJSONSource>
+        )}
+        {highlightPoint && (
+          <MapMarker lngLat={[highlightPoint.lng, highlightPoint.lat]}>
+            <View style={styles.highlightHalo} pointerEvents="none">
+              <View style={[styles.highlightDot, { backgroundColor: theme.blaze }]} />
+            </View>
+          </MapMarker>
         )}
         {userFix && (
           <MapMarker lngLat={[userFix.lng, userFix.lat]}>
@@ -338,5 +436,25 @@ const styles = StyleSheet.create({
   },
   fallbackText: {
     textAlign: 'center',
+  },
+  // Surbrillance d'un point au-dessus du tracé : pastille rouge balisage
+  // dans un halo blanc (contrat consommé par la piste Fiche).
+  highlightHalo: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+    shadowColor: '#000000',
+    shadowOpacity: 0.3,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  highlightDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
   },
 });

@@ -13,6 +13,12 @@ interface MapStyleEntry {
   labelKey: string;
   shortKey: string;
   url: string;
+  /**
+   * Variante sombre du fond (chargée automatiquement en thème sombre). Absente
+   * pour les fonds sans style sombre publié (Plan IGN) : on les tamise alors
+   * avec un calque sombre côté carte.
+   */
+  darkUrl?: string;
   attribution?: string;
 }
 
@@ -22,6 +28,9 @@ export const MAP_STYLES: Record<MapStyleId, MapStyleEntry> = {
     labelKey: 'map.styleFree',
     shortKey: 'map.styleFreeShort',
     url: 'https://tiles.openfreemap.org/styles/liberty',
+    // OpenFreeMap publie un style sombre complet : en thème sombre, la carte
+    // n'est plus un rectangle éclatant mais un fond encre cohérent avec l'app.
+    darkUrl: 'https://tiles.openfreemap.org/styles/dark',
   },
   planIgn: {
     id: 'planIgn',
@@ -29,7 +38,8 @@ export const MAP_STYLES: Record<MapStyleId, MapStyleEntry> = {
     shortKey: 'map.styleIgnShort',
     url: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',
     // Le style Géoplateforme ne déclare pas d'attribution : on l'affiche
-    // nous-mêmes (obligation de la Licence Ouverte).
+    // nous-mêmes (obligation de la Licence Ouverte). Pas de style sombre
+    // publié → tamisé par un calque sombre en thème sombre.
     attribution: '© IGN — Géoplateforme',
   },
 };
@@ -38,13 +48,29 @@ export function otherMapStyle(id: MapStyleId): MapStyleId {
   return id === 'openfreemap' ? 'planIgn' : 'openfreemap';
 }
 
+/** URL du fond effective selon le thème (variante sombre si disponible). */
+export function mapStyleUrl(id: MapStyleId, dark: boolean): string {
+  const entry = MAP_STYLES[id];
+  return dark && entry.darkUrl ? entry.darkUrl : entry.url;
+}
+
+/** Le fond a-t-il une variante sombre native ? Sinon : calque tamisant. */
+export function hasDarkVariant(id: MapStyleId): boolean {
+  return MAP_STYLES[id].darkUrl != null;
+}
+
 interface MapStyleState {
   styleId: MapStyleId;
+  /** Relief ombré (hillshade) affiché sous le tracé — activé par défaut. */
+  reliefEnabled: boolean;
   toggle: () => void;
+  toggleRelief: () => void;
 }
 
 /** Fond choisi, partagé par toutes les cartes de l'app (session en cours). */
 export const useMapStyle = create<MapStyleState>((set) => ({
   styleId: 'openfreemap',
+  reliefEnabled: true,
   toggle: () => set((s) => ({ styleId: otherMapStyle(s.styleId) })),
+  toggleRelief: () => set((s) => ({ reliefEnabled: !s.reliefEnabled })),
 }));

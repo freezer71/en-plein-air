@@ -6,12 +6,14 @@ import { haversineDistance, type LatLng } from '@epa/core';
 import { EFFORT_LEVELS } from '@/components/effort-badge';
 import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
+import { TerrainLayer } from '@/components/terrain-layer';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import type { TrailSummary } from '@/features/trails/api';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
-import { MAP_STYLES, useMapStyle } from '@/lib/map-styles';
+import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
 
 let maplibre: typeof import('@maplibre/maplibre-react-native') | null = null;
 try {
@@ -81,6 +83,8 @@ export function ExploreMap({
     [trails],
   );
   const styleId = useMapStyle((s) => s.styleId);
+  const scheme = useColorScheme();
+  const dark = scheme === 'dark';
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
   // Rayon du dernier viewport connu : le recentrage sur la position (easeTo,
@@ -144,7 +148,7 @@ export function ExploreMap({
       <MapLibreMap
         ref={mapRef}
         style={styles.map}
-        mapStyle={MAP_STYLES[styleId].url}
+        mapStyle={mapStyleUrl(styleId, dark)}
         onRegionDidChange={(event) => {
           const { userInteraction, center, bounds } = event.nativeEvent;
           // Rayon = demi-diagonale du viewport : plus on dézoome, plus la
@@ -165,6 +169,9 @@ export function ExploreMap({
             zoom: 11,
           }}
         />
+
+        {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
+        <TerrainLayer />
 
         {selectedLine.length >= 2 && (
           <GeoJSONSource
