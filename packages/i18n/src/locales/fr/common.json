@@ -554,6 +554,9 @@
   "toast": {
     "welcome": "Bienvenue {{name}} !",
     "gpxImported": "Trace importée",
-    "gpxError": "Import impossible. Vérifiez le fichier GPX."
+    "gpxError": "Import impossible. Vérifiez le fichier GPX.",
+    "trailSaved": "Ajouté aux favoris",
+    "trailUnsaved": "Retiré des favoris",
+    "checkpointAdded": "Checkpoint ajouté"
   }
 }

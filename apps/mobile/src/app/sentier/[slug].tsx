@@ -30,7 +30,6 @@ import {
   MapIcon,
   PinIcon,
   RestIcon,
-  SatelliteIcon,
   SupplyIcon,
   TentIcon,
   ViewpointIcon,
@@ -66,6 +65,8 @@ import { deleteUserTrail, setUserTrailVisibility } from '@/features/user-trails/
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { showToast } from '@/lib/toast';
+import { OfflineBanner } from '@/components/offline-banner';
 import { MAP_STYLES } from '@/lib/map-styles';
 import { weatherCodeLabel } from '@/lib/weather';
 
@@ -165,13 +166,16 @@ export default function TrailDetailScreen() {
     }
     setSaving(true);
     setSaveError(false);
-    const ok = await setTrailSaved(trail.id, !isSaved);
+    const willSave = !isSaved;
+    const ok = await setTrailSaved(trail.id, willSave);
     setSaving(false);
-    // Sur échec réseau : erreur inline discrète, on ne bascule pas l'état.
+    // Sur échec réseau : toast + erreur inline discrète, on ne bascule pas l'état.
     if (!ok) {
       setSaveError(true);
+      showToast(t('trail.saveError'), 'error');
       return;
     }
+    showToast(t(willSave ? 'toast.trailSaved' : 'toast.trailUnsaved'), 'success');
     reloadSaved();
   };
 
@@ -183,7 +187,10 @@ export default function TrailDetailScreen() {
     if (created) {
       setDraft(null);
       setDraftName('');
+      showToast(t('toast.checkpointAdded'), 'success');
       checkpoints.reload();
+    } else {
+      showToast(t('trail.saveError'), 'error');
     }
   };
 
@@ -360,14 +367,7 @@ export default function TrailDetailScreen() {
 
         {/* Contenu en feuille arrondie qui coulisse par-dessus la carte. */}
         <ThemedView style={styles.sheet}>
-          {stale && (
-            <View style={styles.offlineBanner} testID="offline-banner">
-              <SatelliteIcon size={15} color={theme.textSecondary} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.flexText}>
-                {t('app.offlineData', { age: formatDurationMin(minutesSince(storedAt)) })}
-              </ThemedText>
-            </View>
-          )}
+          <OfflineBanner stale={stale} storedAt={storedAt} />
 
           <Animated.View entering={enter(0)} style={styles.section}>
             <ThemedText type="title">{trail.name}</ThemedText>
@@ -756,11 +756,6 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Âge en minutes d'un horodatage de cache (0 si absent). */
-function minutesSince(storedAt: number | null): number {
-  return storedAt != null ? (Date.now() - storedAt) / 60000 : 0;
-}
-
 /** Taille d'un pack en Mo entiers (min 1 dès qu'un octet est stocké). */
 function formatMo(bytes: number): number {
   if (bytes <= 0) return 0;
@@ -797,11 +792,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: Spacing.three,
-  },
-  offlineBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
   },
   flexText: {
     flexShrink: 1,
