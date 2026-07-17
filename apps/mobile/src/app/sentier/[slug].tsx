@@ -310,6 +310,9 @@ export default function TrailDetailScreen() {
           <TrailMap
             line={line}
             highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
+            // 110 : sous le titre transparent ET hors de la zone tactile étendue
+            // de la bulle dev d'expo-dev-client (~170 pt), qui avale les taps.
+            overlayTopInset={insets.top + 110}
             onLongPress={signedIn ? (lngLat) => setDraft(lngLat) : undefined}>
             {(spots.data ?? []).map((spot, i) => (
               <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>

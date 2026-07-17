@@ -35,6 +35,14 @@ appId: app.koumalabs.enpleinair
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
+# Écarter la bulle du menu dev (expo-dev-client) du coin haut-droit : sa zone
+# tactile élargie avale les taps des éléments qui s'y trouvent (bandeau retour).
+- swipe:
+    start: 90%, 12%
+    end: 90%, 72%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 1500
 # L'Explorer ouvre en mode carte : basculer en liste pour viser le sentier.
 - tapOn:
     id: "explore-toggle-mode"

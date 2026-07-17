@@ -504,7 +504,7 @@ function SearchHeader(props: {
           <View style={styles.headerChips}>
             {props.placeLabel != null && (
               <Chip
-                label={`📍 ${props.placeLabel}  ✕`}
+                label={`${props.placeLabel}  ✕`}
                 active
                 onPress={props.onClearPlace}
                 accessibilityLabel={t('search.clearPlace')}

@@ -12,6 +12,13 @@ appId: app.koumalabs.enpleinair
       - tapOn:
           id: "welcome-skip"
 - openLink: enpleinair://sentier/col-de-tricot-5332686
+- repeat:
+    while:
+      visible: "Ouvrir dans .*"
+    commands:
+      - tapOn: "Ouvrir"
+      - waitForAnimationToEnd:
+          timeout: 2500
 - extendedWaitUntil:
     visible: "Col de Tricot"
     timeout: 15000
@@ -19,7 +26,7 @@ appId: app.koumalabs.enpleinair
     visible: "Checkpoints & bivouac"
     timeout: 10000
 # Les spots bivouac suggérés sont annoncés dans la fiche.
-- assertVisible: ".*emplacement.s. de bivouac suggéré.*"
+- assertVisible: ".*emplacements? de bivouac suggérés?.*"
 
 # Appui long sur la carte → formulaire de checkpoint.
 - longPressOn:

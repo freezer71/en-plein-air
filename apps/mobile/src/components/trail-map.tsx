@@ -64,6 +64,12 @@ interface TrailMapProps {
    * halo blanc) — ex. scrub du profil altimétrique de la fiche.
    */
   highlightPoint?: { lat: number; lng: number } | null;
+  /**
+   * Décale les surcouches (pilule de fond, contrôles) sous un header de
+   * navigation transparent qui recouvrirait sinon le haut de la carte
+   * (fiche sentier en parallaxe). Défaut : 0.
+   */
+  overlayTopInset?: number;
   children?: ReactNode;
 }
 
@@ -131,6 +137,7 @@ export function TrailMap({
   userCourse,
   cinematicIntro = true,
   highlightPoint,
+  overlayTopInset = 0,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
@@ -401,16 +408,19 @@ export function TrailMap({
         )}
         {children}
       </MapLibreMap>
-      <MapStyleToggle />
-      <MapControls
-        onZoomIn={() => zoomBy(1)}
-        onZoomOut={() => zoomBy(-1)}
-        onFitTrail={fitTrail}
-        onRecenter={recenter}
-        following={userFix ? following : false}
-        onToggleOrientation={toggleOrientation}
-        courseUp={courseUp}
-      />
+      {/* Surcouches décalées sous un éventuel header transparent. */}
+      <View style={[StyleSheet.absoluteFill, { top: overlayTopInset }]} pointerEvents="box-none">
+        <MapStyleToggle />
+        <MapControls
+          onZoomIn={() => zoomBy(1)}
+          onZoomOut={() => zoomBy(-1)}
+          onFitTrail={fitTrail}
+          onRecenter={recenter}
+          following={userFix ? following : false}
+          onToggleOrientation={toggleOrientation}
+          courseUp={courseUp}
+        />
+      </View>
     </View>
   );
 }

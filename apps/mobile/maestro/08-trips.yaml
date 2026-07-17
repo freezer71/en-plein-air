@@ -24,6 +24,13 @@ appId: app.koumalabs.enpleinair
       - tapOn:
           id: "outing-finish"
 - openLink: enpleinair://sentier/col-de-tricot-5332686
+- repeat:
+    while:
+      visible: "Ouvrir dans .*"
+    commands:
+      - tapOn: "Ouvrir"
+      - waitForAnimationToEnd:
+          timeout: 2500
 - extendedWaitUntil:
     visible: "Col de Tricot"
     timeout: 15000
@@ -79,6 +86,13 @@ appId: app.koumalabs.enpleinair
 
 # Onglet Trips : le trip créé apparaît dans la liste (le temps du fetch).
 - openLink: enpleinair://trips
+- repeat:
+    while:
+      visible: "Ouvrir dans .*"
+    commands:
+      - tapOn: "Ouvrir"
+      - waitForAnimationToEnd:
+          timeout: 2500
 - extendedWaitUntil:
     visible: "Mes trips"
     timeout: 10000
@@ -99,6 +113,13 @@ appId: app.koumalabs.enpleinair
 # Nettoyage : supprimer TOUS les trips de test (y compris les restes de
 # runs échoués) jusqu'à retrouver l'état vide.
 - openLink: enpleinair://trips
+- repeat:
+    while:
+      visible: "Ouvrir dans .*"
+    commands:
+      - tapOn: "Ouvrir"
+      - waitForAnimationToEnd:
+          timeout: 2500
 - extendedWaitUntil:
     visible: "Mes trips"
     timeout: 10000

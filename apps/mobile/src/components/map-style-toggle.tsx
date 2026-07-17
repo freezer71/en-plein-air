@@ -69,8 +69,10 @@ const styles = StyleSheet.create({
   attribution: {
     // Bas-DROITE : le wordmark MapLibre occupe le bas-gauche, on ne le recouvre
     // plus (les contrôles carte sont en haut-droite, ce coin est libre).
+    // Relevée à 44 : sur la fiche, la feuille de contenu chevauche le bas du
+    // header carte (~16 pt + arrondi) et masquait l'attribution à 24.
     position: 'absolute',
-    bottom: 24,
+    bottom: 44,
     right: 8,
     fontSize: 10,
     paddingHorizontal: 4,

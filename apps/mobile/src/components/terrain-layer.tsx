@@ -45,10 +45,11 @@ export function TerrainLayer() {
   // Plan IGN a déjà du modelé (estompage intégré) → exagération plus discrète
   // pour ne pas surcharger. Fond libre : relief plus marqué.
   const exaggeration = styleId === 'planIgn' ? 0.25 : 0.4;
-  // Ombres teintées vert sapin (l'encre de l'app) ; noir-verdâtre plus profond
-  // en sombre. Lumières crème chaud (papier) : le relief lit « topo », pas gris.
-  const shadowColor = dark ? '#0a120d' : '#1e3a2b';
-  const highlightColor = '#fffdf6';
+  // Couleurs d'ombre/lumière NATIVES par défaut : toute couleur posée sur les
+  // props hillshade-*-color fait crasher le pont iOS du wrapper 11.3.6
+  // (« -[UIDeviceRGBColor count]: unrecognized selector » — constante comme
+  // expression rgba). Le teintage identité (sapin/crème) attendra un correctif
+  // amont ; l'exagération et l'ancrage suffisent à faire lire le relief.
 
   // Fond clair sans variante sombre native (Plan IGN) : on le tamise pour
   // qu'il ne reste pas un rectangle éclatant au milieu d'une app sombre.
@@ -77,10 +78,9 @@ export function TerrainLayer() {
           layout={{ visibility: reliefEnabled ? 'visible' : 'none' }}
           paint={{
             'hillshade-exaggeration': exaggeration,
-            'hillshade-shadow-color': shadowColor,
-            'hillshade-highlight-color': highlightColor,
             'hillshade-illumination-anchor': 'map',
-            'hillshade-method': 'multidirectional',
+            // Pas de `hillshade-method` : le framework MapLibre iOS embarqué ne
+            // connaît pas encore ce selector (crash doesNotRecognizeSelector).
           }}
         />
       </RasterDEMSource>
