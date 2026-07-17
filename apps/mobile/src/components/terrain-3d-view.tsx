@@ -1,5 +1,6 @@
 import type { LatLng } from '@epa/core';
 import { Asset } from 'expo-asset';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,17 +29,22 @@ type Props = {
  */
 export function Terrain3DView({ line, fix, course, onClose }: Props) {
   const webRef = useRef<WebView>(null);
-  const [uri, setUri] = useState<string | null>(null);
+  const [html, setHtml] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Charge la page en HTML inline (et non par URI file://) : l'origine reste
+  // une origine web ordinaire, ce qui évite d'ouvrir l'accès aux fichiers
+  // locaux (allowFileAccess / allowUniversalAccessFromFileURLs) — les tuiles
+  // distantes sont servies avec CORS `*`.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
         const asset = Asset.fromModule(HTML);
         await asset.downloadAsync();
-        if (!cancelled) setUri(asset.localUri ?? asset.uri);
+        const content = await readAsStringAsync(asset.localUri ?? asset.uri);
+        if (!cancelled) setHtml(content);
       } catch {
         if (!cancelled) setFailed(true);
       }
@@ -77,18 +83,18 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
 
   return (
     <View style={styles.fill} testID="terrain-3d">
-      {uri && !failed ? (
+      {html && !failed ? (
         <WebView
           ref={webRef}
-          source={{ uri }}
-          originWhitelist={['*']}
+          // Origine https factice : donne à la page une origine web normale
+          // pour que les fetch de tuiles (CORS `*`) se comportent comme sur le
+          // web, sans accès au système de fichiers.
+          source={{ html, baseUrl: 'https://terrain-3d.local/' }}
+          originWhitelist={['https://*']}
           style={styles.fill}
           onMessage={onMessage}
           onError={() => setFailed(true)}
           javaScriptEnabled
-          domStorageEnabled
-          allowFileAccess
-          allowUniversalAccessFromFileURLs
           startInLoadingState={false}
         />
       ) : null}
