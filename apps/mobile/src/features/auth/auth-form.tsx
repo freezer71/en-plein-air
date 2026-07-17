@@ -42,11 +42,12 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const passwordRef = useRef<TextInput>(null);
 
   // `errorCode` est global à la session : on l'efface à l'entrée sur le
-  // formulaire (et au passage connexion ↔ inscription) pour ne pas afficher
-  // l'erreur héritée de l'écran précédent. On repart aussi sans erreur locale.
+  // formulaire pour ne pas afficher l'erreur héritée de l'écran précédent.
+  // Le passage connexion ↔ inscription remonte une instance fraîche
+  // (`router.replace` entre /login et /register), donc les erreurs locales
+  // repartent déjà de zéro sans reset explicite.
   useEffect(() => {
     useSession.setState({ errorCode: null });
-    setFieldErrors({});
   }, [mode]);
 
   const submit = async () => {
