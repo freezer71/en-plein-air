@@ -74,8 +74,10 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
     try {
       const msg = JSON.parse(e.nativeEvent.data) as { type?: string };
       if (msg.type === 'ready') setReady(true);
-      // Les erreurs de tuiles isolées ne doivent pas faire échouer la vue :
-      // seule une panne de chargement de la WebView (onError) bascule en repli.
+      else if (msg.type === 'fatal') setFailed(true);
+      // Les erreurs de tuiles isolées (type 'error') ne font pas échouer la
+      // vue ; seules une panne de chargement WebView (onError) ou une erreur
+      // fatale d'initialisation basculent en repli.
     } catch {
       // message non-JSON ignoré
     }
@@ -84,6 +86,9 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
   return (
     <View style={styles.fill} testID="terrain-3d">
       {html && !failed ? (
+        // flex:1 dans le flux normal (et non position absolue) : sinon le
+        // viewport de la WebView iOS se fige à une hauteur partielle → moitié
+        // noire.
         <WebView
           ref={webRef}
           // Origine https factice : donne à la page une origine web normale
@@ -91,10 +96,12 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
           // web, sans accès au système de fichiers.
           source={{ html, baseUrl: 'https://terrain-3d.local/' }}
           originWhitelist={['https://*']}
-          style={styles.fill}
+          style={styles.webview}
           onMessage={onMessage}
           onError={() => setFailed(true)}
           javaScriptEnabled
+          automaticallyAdjustContentInsets={false}
+          contentInsetAdjustmentBehavior="never"
           startInLoadingState={false}
         />
       ) : null}
@@ -130,6 +137,7 @@ const ABSOLUTE_FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom:
 
 const styles = StyleSheet.create({
   fill: { ...ABSOLUTE_FILL, backgroundColor: '#0a100c' },
+  webview: { flex: 1, backgroundColor: '#0a100c' },
   loader: {
     ...ABSOLUTE_FILL,
     alignItems: 'center',
@@ -137,7 +145,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   loaderText: { color: '#ffffff', textAlign: 'center' },
-  overlay: { flex: 1, alignItems: 'flex-end' },
+  // Absolu (et non flex) : sinon l'overlay partagerait la hauteur en flex avec
+  // la WebView (moitié/moitié).
+  overlay: { ...ABSOLUTE_FILL, alignItems: 'flex-end' },
   closeBtn: {
     marginTop: 8,
     marginRight: 12,

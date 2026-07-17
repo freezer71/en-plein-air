@@ -79,32 +79,38 @@
                   attribution: 'Terrain : Mapzen/AWS',
                 },
               },
-              layers: [
-                {
-                  id: 'sky',
-                  type: 'sky',
-                  paint: {
-                    'sky-type': 'atmosphere',
-                    'sky-atmosphere-sun-intensity': 6,
-                    'sky-atmosphere-color': 'rgba(150, 190, 230, 1)',
-                  },
-                },
-                { id: 'ortho', type: 'raster', source: 'ortho' },
-              ],
-              terrain: { source: 'dem', exaggeration: 1.4 },
+              layers: [{ id: 'ortho', type: 'raster', source: 'ortho' }],
+              terrain: { source: 'dem', exaggeration: 1.5 },
+              // `sky` est une propriété top-level du style dans maplibre-gl
+              // (pas une couche de type "sky", qui n'existe pas ici).
+              sky: {
+                'sky-color': '#74b3e6',
+                'sky-horizon-blend': 0.5,
+                'horizon-color': '#dfeefb',
+                'horizon-fog-blend': 0.6,
+                'fog-color': '#e8f0f7',
+                'fog-ground-blend': 0.2,
+              },
             },
           });
 
+          // WKWebView : le canvas est parfois dimensionné avant la taille
+          // finale de la vue. On force le recalage.
+          window.addEventListener('resize', function () { map.resize(); });
+          setTimeout(function () { map.resize(); }, 300);
+          setTimeout(function () { map.resize(); }, 1500);
           map.on('load', function () {
-            map.setTerrain({ source: 'dem', exaggeration: 1.4 });
+            map.resize();
+            map.setTerrain({ source: 'dem', exaggeration: 1.5 });
             post({ type: 'ready' });
           });
           map.on('error', function (e) {
+            // Erreurs de tuiles isolées : non fatales (on n'échoue pas la vue).
             var msg = e && e.error ? String(e.error.message || e.error) : 'map error';
             post({ type: 'error', message: msg });
           });
         } catch (err) {
-          post({ type: 'error', message: String(err) });
+          post({ type: 'fatal', message: String(err) });
         }
 
         function drawRoute(coords) {
@@ -131,25 +137,12 @@
               paint: { 'line-color': '#c0331b', 'line-width': 4 },
             });
           }
+          // Cadrage initial pitché sur le milieu du tracé (sans position GPS
+          // encore) — fitBounds remettrait la caméra à plat. Dès le premier
+          // fix, __updatePosition recentre sur l'utilisateur.
           try {
-            var b = coords.reduce(
-              function (a, c) {
-                return [
-                  Math.min(a[0], c[0]),
-                  Math.min(a[1], c[1]),
-                  Math.max(a[2], c[0]),
-                  Math.max(a[3], c[1]),
-                ];
-              },
-              [180, 90, -180, -90],
-            );
-            map.fitBounds(
-              [
-                [b[0], b[1]],
-                [b[2], b[3]],
-              ],
-              { padding: 70, pitch: PITCH, duration: 0 },
-            );
+            var mid = coords[Math.floor(coords.length / 2)];
+            map.jumpTo({ center: mid, zoom: 14.5, pitch: PITCH, bearing: 0 });
           } catch (e) {}
         }
 
