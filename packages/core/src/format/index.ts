@@ -27,7 +27,8 @@ export function formatDurationMin(minutes: number): string {
 
 /**
  * Valeur en kilomètres sans unité : « 4,9 » — pour les interpolations i18n
- * dont la chaîne porte déjà l'unité (« à {{km}} km », « coupure au km {{km}} »).
+ * dont la chaîne porte déjà l'unité (« à {{km}} km ») et les étiquettes
+ * composées (ex. bulle du profil altimétrique).
  */
 export function formatKmValue(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;

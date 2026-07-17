@@ -61,7 +61,7 @@ interface TrailMapProps {
   cinematicIntro?: boolean;
   /**
    * Point à mettre en surbrillance au-dessus du tracé (pastille rouge balisage,
-   * halo blanc) — contrat consommé par la piste Fiche (ex. survol d'un POI).
+   * halo blanc) — ex. scrub du profil altimétrique de la fiche.
    */
   highlightPoint?: { lat: number; lng: number } | null;
   children?: ReactNode;

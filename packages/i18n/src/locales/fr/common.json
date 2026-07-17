@@ -3,7 +3,7 @@
     "name": "En Plein Air",
     "tagline": "Randonnées et bivouacs, guidés en toute sécurité",
     "eyebrow": "Suivez le balisage",
-    "offlineData": "📡 Hors ligne — données enregistrées il y a {{age}}"
+    "offlineData": "Hors ligne — données enregistrées il y a {{age}}"
   },
   "landing": {
     "meta": {
@@ -279,6 +279,8 @@
     "poiCamp_one": "🏕 {{count}} aire de bivouac",
     "poiCamp_other": "🏕 {{count}} aires de bivouac",
     "poiOnTrail": "{{items}} sur le tracé",
+    "saveError": "Impossible de mettre à jour — vérifiez votre connexion.",
+    "elevationProfileLabel": "Profil altimétrique du sentier, altitude de {{min}} à {{max}} mètres.",
     "waterDisclaimer": "Potabilité issue d'OpenStreetMap, jamais garantie — traitez l'eau en montagne.",
     "nextHours": "Prochaines heures",
     "weatherChange": {
@@ -338,6 +340,24 @@
     "styleIgnShort": "IGN",
     "toggleTo": "Fond de carte : passer à {{label}}",
     "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build."
+  },
+  "offline": {
+    "download": "Télécharger la carte hors-ligne",
+    "downloadWithStyle": "Télécharger la carte hors-ligne · fond {{style}}",
+    "downloading": "Téléchargement {{percent}} %",
+    "downloadingHint": "Appuyez pour annuler",
+    "downloaded": "Carte téléchargée · {{size}} Mo",
+    "downloadedHint": "Appuyez pour supprimer",
+    "error": "Téléchargement impossible — vérifiez votre connexion.",
+    "retry": "Réessayer",
+    "sectionTitle": "Cartes hors-ligne",
+    "sectionEmpty": "Aucune carte téléchargée. Depuis une fiche sentier, téléchargez le fond pour l'avoir en montagne.",
+    "packSize": "{{size}} Mo · fond {{style}}",
+    "packDownloading": "Téléchargement {{percent}} % · fond {{style}}",
+    "deletePackTitle": "Supprimer la carte hors-ligne ?",
+    "deletePackMessage": "Les tuiles de « {{name}} » seront effacées de cet appareil.",
+    "deletePackConfirm": "Supprimer",
+    "cancel": "Annuler"
   },
   "trips": {
     "tab": "Trips",
