@@ -101,6 +101,16 @@ return maplibregl$1;
           '&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
         var PITCH = 68;
 
+        // MapLibre 5.x n'accepte pas d'expression zoom pour terrain.exaggeration
+        // (spec : number simple) — on recalcule à la main sur l'événement zoom.
+        // Montagnes dressées de loin ; retour à 1.5 dès le cadrage rapproché :
+        // au-delà, les pentes alpines deviennent des murs aux textures étirées.
+        function exaggerationForZoom(z) {
+          if (z <= 11.5) return 2.5;
+          if (z >= 14.5) return 1.5;
+          return 2.5 - ((z - 11.5) / 3) * 1.0;
+        }
+
         function post(m) {
           if (window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(JSON.stringify(m));
@@ -137,9 +147,40 @@ return maplibregl$1;
                   encoding: 'terrarium',
                   attribution: 'Terrain : Mapzen/AWS',
                 },
+                // Mêmes tuiles que `dem` : partager une source raster-dem entre
+                // terrain et hillshade provoque des glitches connus dans MapLibre.
+                demHillshade: {
+                  type: 'raster-dem',
+                  tiles: [TERRARIUM],
+                  tileSize: 256,
+                  maxzoom: 15,
+                  encoding: 'terrarium',
+                },
               },
-              layers: [{ id: 'ortho', type: 'raster', source: 'ortho' }],
-              terrain: { source: 'dem', exaggeration: 1.5 },
+              layers: [
+                { id: 'ortho', type: 'raster', source: 'ortho' },
+                {
+                  id: 'hillshade',
+                  type: 'hillshade',
+                  source: 'demHillshade',
+                  paint: {
+                    // Fort de loin (modelé du massif), subtil de près : une
+                    // grande face ombrée vue de proche deviendrait un aplat.
+                    'hillshade-exaggeration': [
+                      'interpolate', ['linear'], ['zoom'],
+                      11.5, 0.55,
+                      14.5, 0.22,
+                    ],
+                    'hillshade-illumination-direction': 315,
+                    // Soleil fixe au NO même quand le cap fait tourner la carte.
+                    'hillshade-illumination-anchor': 'map',
+                    // Ombre chaude, pas noir pur : on drape une ortho photo.
+                    'hillshade-shadow-color': 'rgba(35, 28, 20, 1)',
+                    'hillshade-highlight-color': 'rgba(255, 252, 240, 0.4)',
+                  },
+                },
+              ],
+              terrain: { source: 'dem', exaggeration: exaggerationForZoom(13) },
               // `sky` est une propriété top-level du style dans maplibre-gl
               // (pas une couche de type "sky", qui n'existe pas ici).
               sky: {
@@ -160,7 +201,15 @@ return maplibregl$1;
           setTimeout(function () { map.resize(); }, 1500);
           map.on('load', function () {
             map.resize();
-            map.setTerrain({ source: 'dem', exaggeration: 1.5 });
+            var exag = exaggerationForZoom(map.getZoom());
+            map.setTerrain({ source: 'dem', exaggeration: exag });
+            map.on('zoom', function () {
+              var next = exaggerationForZoom(map.getZoom());
+              if (Math.abs(next - exag) > 0.05) {
+                exag = next;
+                map.setTerrain({ source: 'dem', exaggeration: exag });
+              }
+            });
             post({ type: 'ready' });
           });
           map.on('error', function (e) {
@@ -198,10 +247,21 @@ return maplibregl$1;
           }
           // Cadrage initial pitché sur le milieu du tracé (sans position GPS
           // encore) — fitBounds remettrait la caméra à plat. Dès le premier
-          // fix, __updatePosition recentre sur l'utilisateur.
+          // fix, __updatePosition recentre sur l'utilisateur. Caméra orientée
+          // le long du tracé : plein nord (bearing 0), on fixerait souvent un
+          // versant de face, qui boucherait toute la vue.
           try {
-            var mid = coords[Math.floor(coords.length / 2)];
-            map.jumpTo({ center: mid, zoom: 14.5, pitch: PITCH, bearing: 0 });
+            var iMid = Math.floor(coords.length / 2);
+            var mid = coords[iMid];
+            var a = coords[Math.max(0, iMid - Math.ceil(coords.length / 10))];
+            var b = coords[Math.min(coords.length - 1, iMid + Math.ceil(coords.length / 10))];
+            var dLng = (b[0] - a[0]) * Math.cos((mid[1] * Math.PI) / 180);
+            var dLat = b[1] - a[1];
+            var bearing = 0;
+            if (dLng !== 0 || dLat !== 0) {
+              bearing = (Math.atan2(dLng, dLat) * 180) / Math.PI;
+            }
+            map.jumpTo({ center: mid, zoom: 14.5, pitch: PITCH, bearing: bearing });
           } catch (e) {}
         }
 
