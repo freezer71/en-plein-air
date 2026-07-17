@@ -10,6 +10,7 @@ import { ThemedView } from '@/components/themed-view';
 import { UserPuck } from '@/components/user-puck';
 import { Spacing } from '@/constants/theme';
 import { polylineBounds } from '@/features/trails/api';
+import { t } from '@/lib/i18n';
 import { MAP_STYLES, useMapStyle } from '@/lib/map-styles';
 
 /**
@@ -168,8 +169,7 @@ export function TrailMap({
     return (
       <ThemedView style={styles.fallback}>
         <ThemedText type="small" style={styles.fallbackText}>
-          Carte indisponible dans Expo Go — utilisez un dev build
-          (expo run:ios).
+          {t('map.unavailable')}
         </ThemedText>
       </ThemedView>
     );

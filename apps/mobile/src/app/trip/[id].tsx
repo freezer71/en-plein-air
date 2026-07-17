@@ -7,6 +7,7 @@ import {
   computeProvisions,
   computeStages,
   formatDurationMin,
+  formatKgValue,
   weatherForChecklist,
   type PackZone,
 } from '@epa/core';
@@ -118,7 +119,15 @@ export default function TripDetailScreen() {
     return (
       <ThemedView style={styles.loader}>
         {trip.error ? (
-          <ThemedText>{t('trips.loadError')}</ThemedText>
+          <View style={styles.errorBox} testID="trip-error">
+            <ThemedText>{t('trips.loadError')}</ThemedText>
+            <Button
+              label={t('trails.retry')}
+              variant="secondary"
+              onPress={trip.reload}
+              testID="trip-retry"
+            />
+          </View>
         ) : (
           <ActivityIndicator />
         )}
@@ -204,7 +213,7 @@ export default function TripDetailScreen() {
           ))}
           <ThemedText type="smallBold" testID="provisions-total">
             {t('provisions.total', {
-              kg: (provisions.totalGrams / 1000).toFixed(1),
+              kg: formatKgValue(provisions.totalGrams),
               people,
               days,
             })}
@@ -239,6 +248,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  errorBox: {
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
   },
   content: {
     padding: Spacing.four,

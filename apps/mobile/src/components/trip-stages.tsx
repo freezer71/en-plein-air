@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { formatDistanceM, formatDurationMin, type PlanStage } from '@epa/core';
+import { formatDistanceM, formatDurationMin, formatKmValue, type PlanStage } from '@epa/core';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Radii, Spacing } from '@/constants/theme';
@@ -33,8 +33,8 @@ export function TripStages({ stages }: { stages: PlanStage[] }) {
               {last
                 ? t('trips.endAtFinish')
                 : stage.endSpot
-                  ? t('trips.endAtSpot', { km: (stage.endM / 1000).toFixed(1) })
-                  : t('trips.endNoSpot', { km: (stage.endM / 1000).toFixed(1) })}
+                  ? t('trips.endAtSpot', { km: formatKmValue(stage.endM) })
+                  : t('trips.endNoSpot', { km: formatKmValue(stage.endM) })}
             </ThemedText>
           </ThemedView>
         );

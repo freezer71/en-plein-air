@@ -1,6 +1,7 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { formatDistanceM, formatDurationMin, formatKmValue } from '@epa/core';
 import { EffortBadge } from '@/components/effort-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -20,16 +21,16 @@ export function TrailRow({ trail }: { trail: TrailSummary }) {
           style={[styles.card, { borderColor: theme.contour }]}>
           <ThemedText type="subtitle">{trail.name}</ThemedText>
           <ThemedText type="small">
-            {(trail.lengthM / 1000).toFixed(1)} {t('trails.km')}
+            {formatDistanceM(trail.lengthM)}
             {trail.ascentM != null && `  ·  +${trail.ascentM} m`}
             {trail.durationEstMin != null &&
-              `  ·  ${formatHours(trail.durationEstMin)}`}
+              `  ·  ${formatDurationMin(trail.durationEstMin)}`}
           </ThemedText>
           <View style={styles.footer}>
             {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
             {trail.distanceM != null && (
               <ThemedText type="small" themeColor="textSecondary">
-                {t('trails.at', { km: (trail.distanceM / 1000).toFixed(1) })}
+                {t('trails.at', { km: formatKmValue(trail.distanceM) })}
               </ThemedText>
             )}
           </View>
@@ -37,11 +38,6 @@ export function TrailRow({ trail }: { trail: TrailSummary }) {
       </Pressable>
     </Link>
   );
-}
-
-function formatHours(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  return `${h} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({

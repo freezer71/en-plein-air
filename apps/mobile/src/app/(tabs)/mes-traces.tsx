@@ -105,11 +105,25 @@ export default function MesTracesScreen() {
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
                 ListEmptyComponent={
-                  <View style={styles.messageBox}>
-                    <ThemedText style={styles.centered} themeColor="textSecondary">
-                      {t('userTrails.empty')}
-                    </ThemedText>
-                  </View>
+                  traces.error ? (
+                    <View style={styles.messageBox}>
+                      <ThemedText style={styles.centered} themeColor="textSecondary">
+                        {t('trails.loadError')}
+                      </ThemedText>
+                      <Button
+                        label={t('trails.retry')}
+                        variant="secondary"
+                        onPress={traces.reload}
+                        testID="user-trails-retry"
+                      />
+                    </View>
+                  ) : (
+                    <View style={styles.messageBox}>
+                      <ThemedText style={styles.centered} themeColor="textSecondary">
+                        {t('userTrails.empty')}
+                      </ThemedText>
+                    </View>
+                  )
                 }
                 renderItem={({ item }) => <UserTrailRow trail={item} />}
               />

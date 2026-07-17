@@ -1,3 +1,5 @@
+export { DEPARTEMENTS, formatPlaceContext } from "./departements";
+
 /** Coordonnée géographique WGS84 (degrés décimaux). */
 export interface LatLng {
   lat: number;

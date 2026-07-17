@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 
-import { defaultEntitlements, formatDurationMin, hasFeature } from '@epa/core';
+import { defaultEntitlements, formatDistanceM, formatDurationMin, hasFeature } from '@epa/core';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
 import { ThemedText } from '@/components/themed-text';
@@ -74,7 +74,8 @@ export default function TrailDetailScreen() {
   );
 
   const { data: savedIds, reload: reloadSaved } = useSavedTrailIds(signedIn);
-  const isSaved = trail != null && savedIds != null && savedIds.has(trail.id);
+  const savedSet = useMemo(() => new Set(savedIds ?? []), [savedIds]);
+  const isSaved = trail != null && savedIds != null && savedSet.has(trail.id);
   const [saving, setSaving] = useState(false);
 
   // Checkpoints personnels + spots bivouac suggérés + POI OSM (eau, camp).
@@ -324,21 +325,22 @@ export default function TrailDetailScreen() {
         <ThemedText type="title">{trail.name}</ThemedText>
         <View style={styles.badgeRow}>
           {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
-          {trail.ref && <ThemedText type="small">{trail.ref}</ThemedText>}
+          {trail.ref && (
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('trail.refLabel', { ref: trail.ref })}
+            </ThemedText>
+          )}
         </View>
         {trail.description ? (
           <ThemedText style={styles.description}>{trail.description}</ThemedText>
         ) : null}
 
         <View style={styles.statsRow}>
-          <Stat label={t('trail.distance')} value={`${(trail.lengthM / 1000).toFixed(1)} km`} />
+          <Stat label={t('trail.distance')} value={formatDistanceM(trail.lengthM)} />
           {trail.ascentM != null && <Stat label={t('trail.ascent')} value={`${trail.ascentM} m`} />}
           {trail.descentM != null && <Stat label={t('trail.descent')} value={`${trail.descentM} m`} />}
           {trail.durationEstMin != null && (
-            <Stat label={t('trail.duration')} value={formatDuration(trail.durationEstMin)} />
-          )}
-          {trail.effortLevel != null && (
-            <Stat label={t('trail.effort')} value={`${trail.effortLevel}/5`} />
+            <Stat label={t('trail.duration')} value={formatDurationMin(trail.durationEstMin)} />
           )}
         </View>
 
@@ -355,7 +357,14 @@ export default function TrailDetailScreen() {
           {waterCount + campCount > 0 && (
             <>
               <ThemedText type="small" themeColor="textSecondary" testID="poi-count">
-                {t('trail.poiCount', { water: waterCount, camp: campCount })}
+                {t('trail.poiOnTrail', {
+                  items: [
+                    waterCount > 0 ? t('trail.poiWater', { count: waterCount }) : null,
+                    campCount > 0 ? t('trail.poiCamp', { count: campCount }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                })}
               </ThemedText>
               {waterCount > 0 && (
                 <ThemedText type="small" themeColor="textSecondary">
@@ -514,12 +523,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 /** Âge en minutes d'un horodatage de cache (0 si absent). */
 function minutesSince(storedAt: number | null): number {
   return storedAt != null ? (Date.now() - storedAt) / 60000 : 0;
-}
-
-function formatDuration(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h} h ${String(m).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({

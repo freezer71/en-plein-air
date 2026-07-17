@@ -3,6 +3,7 @@ import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { buildHourlyChartModel, type HourlyPoint } from '@epa/core';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/lib/i18n';
 
 interface Props {
   hourly: HourlyPoint[];
@@ -46,7 +47,7 @@ export function WeatherChart({ hourly }: Props) {
         width="100%"
         height="100%"
         viewBox={`0 0 ${model.width} ${model.height}`}
-        accessibilityLabel="Évolution des températures et des précipitations sur les prochaines heures">
+        accessibilityLabel={t('weather.chartA11y')}>
         {/* Repères min/max de température */}
         <SvgText x={2} y={model.yTMax + 4} fontSize={11} fill={ink} opacity={0.55}>
           {`${model.tMax}°`}

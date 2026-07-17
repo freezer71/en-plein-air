@@ -3,6 +3,7 @@ import {
   angleDelta,
   bearing,
   elevationAtM,
+  formatPlaceContext,
   headingRelativeBearing,
   haversineDistance,
   projectOnSegment,
@@ -131,5 +132,23 @@ describe("headingRelativeBearing", () => {
     // Cible au nord, téléphone vers l'est → la flèche pointe à gauche (270°).
     expect(headingRelativeBearing(0, 90)).toBe(270);
     expect(headingRelativeBearing(350, 10)).toBe(340);
+  });
+});
+
+describe("formatPlaceContext", () => {
+  it("remplace un code de département nu par son nom", () => {
+    expect(formatPlaceContext("74")).toBe("Haute-Savoie");
+    expect(formatPlaceContext("2A")).toBe("Corse-du-Sud");
+  });
+
+  it("remplace le code en fin de contexte composé", () => {
+    expect(formatPlaceContext("Dieulefit, 26")).toBe("Dieulefit, Drôme");
+    expect(formatPlaceContext("Le Morne-Rouge, 972")).toBe("Le Morne-Rouge, Martinique");
+  });
+
+  it("laisse intacts les segments inconnus et gère l'absence", () => {
+    expect(formatPlaceContext("Vallée de l'Arve")).toBe("Vallée de l'Arve");
+    expect(formatPlaceContext(null)).toBeNull();
+    expect(formatPlaceContext(undefined)).toBeNull();
   });
 });

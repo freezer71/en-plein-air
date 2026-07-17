@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { formatDistanceM, formatPlaceContext } from '@epa/core';
 import type { Place } from '@/features/geocode/api';
 import { useSearchSuggestions } from '@/features/search/use-search-suggestions';
 import type { TrailSummary } from '@/features/trails/api';
@@ -58,7 +59,7 @@ export function SearchSuggestions({ query, onSelectPlace, onSelectTrail }: Searc
                 <ThemedText numberOfLines={1}>📍 {place.label}</ThemedText>
                 {place.context != null && (
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {place.context}
+                    {formatPlaceContext(place.context)}
                   </ThemedText>
                 )}
               </Pressable>
@@ -75,7 +76,7 @@ export function SearchSuggestions({ query, onSelectPlace, onSelectTrail }: Searc
                 testID={`suggestion-trail-${trail.slug}`}>
                 <ThemedText numberOfLines={1}>🥾 {trail.name}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {(trail.lengthM / 1000).toFixed(1).replace('.', ',')} km
+                  {formatDistanceM(trail.lengthM)}
                 </ThemedText>
               </Pressable>
             ))}

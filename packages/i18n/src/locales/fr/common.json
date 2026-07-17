@@ -175,6 +175,19 @@
     "noAccount": "Pas encore de compte ?",
     "haveAccount": "Déjà un compte ?",
     "signedInAs": "Connecté en tant que",
+    "labels": {
+      "displayName": "Prénom ou pseudo",
+      "email": "Adresse email",
+      "password": "Mot de passe"
+    },
+    "show": "Afficher",
+    "hide": "Masquer",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "validation": {
+      "email": "Adresse email invalide.",
+      "password": "Le mot de passe doit contenir au moins 12 caractères."
+    },
     "errors": {
       "invalid_credentials": "Email ou mot de passe incorrect.",
       "email_taken": "Un compte existe déjà avec cet email.",
@@ -191,6 +204,9 @@
     "empty": "Aucun sentier ne correspond à ces filtres.",
     "loadError": "Impossible de charger les sentiers.",
     "retry": "Réessayer",
+    "cancel": "Annuler",
+    "locationDeniedTitle": "Localisation indisponible",
+    "locationDeniedBody": "Autorisez l'accès à votre position dans les réglages pour trouver les sentiers autour de vous.",
     "km": "km",
     "effort": "Effort {{level}}/5",
     "at": "à {{km}} km",
@@ -250,6 +266,7 @@
     "save": "Sauvegarder",
     "saved": "Sauvegardé ✓",
     "start": "Démarrer le guidage",
+    "refLabel": "Réf. {{ref}}",
     "weatherNow": "Météo sur place",
     "sunset": "Coucher du soleil",
     "estimatedNote": "Cotation et durée estimées automatiquement — restez prudent.",
@@ -257,7 +274,11 @@
     "waterPotable": "Eau potable",
     "waterUntreated": "Source — eau à traiter",
     "campSite": "Aire de bivouac",
-    "poiCount": "💧 {{water}} point(s) d'eau · 🏕 {{camp}} aire(s) de bivouac sur le tracé",
+    "poiWater_one": "💧 {{count}} point d'eau",
+    "poiWater_other": "💧 {{count}} points d'eau",
+    "poiCamp_one": "🏕 {{count}} aire de bivouac",
+    "poiCamp_other": "🏕 {{count}} aires de bivouac",
+    "poiOnTrail": "{{items}} sur le tracé",
     "waterDisclaimer": "Potabilité issue d'OpenStreetMap, jamais garantie — traitez l'eau en montagne.",
     "nextHours": "Prochaines heures",
     "weatherChange": {
@@ -282,7 +303,8 @@
   },
   "checkpoints": {
     "title": "Checkpoints & bivouac",
-    "suggested": "⛺ {{count}} emplacement(s) de bivouac suggéré(s) sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
+    "suggested_one": "⛺ {{count}} emplacement de bivouac suggéré sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
+    "suggested_other": "⛺ {{count}} emplacements de bivouac suggérés sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
     "signedOut": "Connectez-vous pour poser vos checkpoints sur ce sentier.",
     "hint": "Appuyez longuement sur la carte pour poser un checkpoint : bivouac, ravitaillement, pause…",
     "namePlaceholder": "Nom (optionnel)",
@@ -340,8 +362,10 @@
     "guideLink": "Guide du sac à dos",
     "loadError": "Impossible de charger les trips.",
     "createError": "Création impossible. Réessayez.",
-    "dayCount": "{{count}} jour(s)",
-    "peopleCount": "{{count}} personne(s)",
+    "dayCount_one": "{{count}} jour",
+    "dayCount_other": "{{count}} jours",
+    "peopleCount_one": "{{count}} personne",
+    "peopleCount_other": "{{count}} personnes",
     "departOn": "Départ le {{date}}"
   },
   "checklist": {
@@ -418,7 +442,8 @@
     "perPersonDay": "≈ {{grams}} g / pers / jour",
     "total": "{{kg}} kg pour {{people}} pers. × {{days}} j",
     "water": "Comptez 2 à 3 L d'eau par personne et par jour — remplissez à chaque point d'eau du tracé et traitez systématiquement l'eau en montagne.",
-    "waterPoints": "💧 {{count}} point(s) d'eau sur le tracé"
+    "waterPoints_one": "💧 {{count}} point d'eau sur le tracé",
+    "waterPoints_other": "💧 {{count}} points d'eau sur le tracé"
   },
   "outing": {
     "weatherButton": "🌤 Météo",
@@ -438,6 +463,7 @@
     "offTrack": "Vous vous écartez du sentier !",
     "gpsWaiting": "En attente du signal GPS…",
     "permissionDenied": "La position est nécessaire pour le guidage. Autorisez-la dans Réglages.",
+    "openSettings": "Ouvrir les réglages",
     "finish": "Terminer",
     "mark": "📍 Marquer",
     "markTitle": "Marquer ma position",
@@ -465,6 +491,9 @@
     "emergencyNumber": "En cas d'urgence en montagne, composez le 112",
     "weatherAge": "Météo datant de {{hours}} h",
     "disclaimer": "Les informations fournies ne remplacent ni votre jugement ni une préparation adaptée. Vous restez seul responsable de votre sécurité."
+  },
+  "weather": {
+    "chartA11y": "Évolution des températures et des précipitations sur les prochaines heures"
   },
   "pagination": {
     "label": "Pagination",

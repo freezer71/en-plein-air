@@ -1,18 +1,22 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useColorScheme } from 'react-native';
 
-import { Colors } from '@/constants/theme';
+import { Colors, INK_SOLID } from '@/constants/theme';
 import { t } from '@/lib/i18n';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  // Onglet sélectionné teinté à l'identité (au lieu du bleu système iOS) :
+  // icône ET libellé, lisibles en clair (vert sapin) comme en sombre (crème).
+  const selected = scheme === 'dark' ? Colors.dark.text : INK_SOLID;
 
   return (
     <NativeTabs
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      iconColor={{ selected }}
+      labelStyle={{ selected: { color: selected } }}>
       {/* Icônes distinctes par onglet : SF Symbols sur iOS, symboles Material
           (`md`) sur Android — l'ancien fallback `src` resservait la même image
           sur quatre onglets faute de SF Symbols. */}

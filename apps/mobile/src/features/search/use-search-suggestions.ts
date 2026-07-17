@@ -53,7 +53,7 @@ export function useSearchSuggestions(q: string): SearchSuggestionsResult {
           placesResult.status === 'fulfilled' ? placesResult.value : null;
         const nextTrails =
           trailsResult.status === 'fulfilled' ? trailsResult.value : null;
-        setPlaces(nextPlaces ?? []);
+        setPlaces(dedupePlaces(nextPlaces ?? []));
         setTrails(nextTrails ?? []);
         setError(nextPlaces === null && nextTrails === null);
         setLoading(false);
@@ -63,4 +63,19 @@ export function useSearchSuggestions(q: string): SearchSuggestionsResult {
   }, [trimmed]);
 
   return { places, trails, loading, error };
+}
+
+/**
+ * Le géocodage IGN renvoie souvent la même commune sous plusieurs types
+ * (commune, toponyme…) : on ne garde que la première occurrence de chaque
+ * couple libellé + contexte.
+ */
+function dedupePlaces(places: Place[]): Place[] {
+  const seen = new Set<string>();
+  return places.filter((place) => {
+    const key = `${place.label}|${place.context ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

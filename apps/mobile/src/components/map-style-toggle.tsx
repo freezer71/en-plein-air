@@ -53,9 +53,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   attribution: {
+    // Bas-DROITE : le wordmark MapLibre occupe le bas-gauche, on ne le recouvre
+    // plus (les contrôles carte sont en haut-droite, ce coin est libre).
     position: 'absolute',
     bottom: 4,
-    left: 8,
+    right: 8,
     fontSize: 10,
     color: '#1e3a2b',
     backgroundColor: 'rgba(246, 243, 234, 0.8)',

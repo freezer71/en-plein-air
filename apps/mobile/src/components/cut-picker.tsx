@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { cutCandidates } from '@epa/core';
+import { cutCandidates, formatKmValue } from '@epa/core';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -73,8 +73,8 @@ export function CutPicker({
       </Pressable>
       <ThemedText style={styles.value} testID={`cut-value-${index}`}>
         {onSpot
-          ? t('trips.endAtSpot', { km: (current / 1000).toFixed(1) })
-          : t('trips.endNoSpot', { km: (current / 1000).toFixed(1) })}
+          ? t('trips.endAtSpot', { km: formatKmValue(current) })
+          : t('trips.endNoSpot', { km: formatKmValue(current) })}
       </ThemedText>
       <Pressable
         onPress={() => move(1)}

@@ -68,6 +68,9 @@ export default function RootLayout() {
         screenOptions={{
           headerTitleStyle: { fontFamily: Fonts.display, fontSize: 18 },
           headerTintColor: Colors[scheme].blaze,
+          // Chevron seul, sans libellé : évite que « (tabs) » fuite dans l'UI
+          // et le doublon « Lac Cornu / Lac Cornu » en guidage (iOS 26).
+          headerBackButtonDisplayMode: 'minimal',
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen

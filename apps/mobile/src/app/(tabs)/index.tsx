@@ -3,8 +3,10 @@ import { Link, router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Keyboard,
+  Linking,
   Pressable,
   StyleSheet,
   TextInput,
@@ -13,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { formatDistanceM } from '@epa/core';
 import type { Place } from '@epa/api-client';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
@@ -150,7 +153,15 @@ export default function ExplorerScreen() {
       return;
     }
     const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return;
+    if (status !== 'granted') {
+      // Permission refusée : proposer d'ouvrir les réglages plutôt qu'un échec
+      // silencieux. Pas de prompt au montage — uniquement sur ce geste explicite.
+      Alert.alert(t('trails.locationDeniedTitle'), t('trails.locationDeniedBody'), [
+        { text: t('trails.cancel'), style: 'cancel' },
+        { text: t('outing.openSettings'), onPress: () => void Linking.openSettings() },
+      ]);
+      return;
+    }
     const pos = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
@@ -245,7 +256,21 @@ export default function ExplorerScreen() {
               onEndReached={favoritesOnly ? undefined : list.loadMore}
               onEndReachedThreshold={0.4}
               ListEmptyComponent={
-                <ThemedText style={styles.empty}>{t('trails.empty')}</ThemedText>
+                list.error && !list.loading ? (
+                  <View style={styles.emptyError}>
+                    <ThemedText style={styles.empty}>
+                      {t('trails.loadError')}
+                    </ThemedText>
+                    <Button
+                      label={t('trails.retry')}
+                      variant="secondary"
+                      onPress={list.reload}
+                      testID="trails-retry"
+                    />
+                  </View>
+                ) : (
+                  <ThemedText style={styles.empty}>{t('trails.empty')}</ThemedText>
+                )
               }
               ListFooterComponent={
                 favoritesOnly ? null : list.loadingMore ? (
@@ -293,7 +318,7 @@ export default function ExplorerScreen() {
                 </Pressable>
               </View>
               <ThemedText type="small">
-                {(selected.lengthM / 1000).toFixed(1)} km
+                {formatDistanceM(selected.lengthM)}
                 {selected.ascentM != null && `  ·  +${selected.ascentM} m`}
                 {selected.durationEstMin != null &&
                   `  ·  ${formatHours(selected.durationEstMin)}`}
@@ -537,6 +562,10 @@ const styles = StyleSheet.create({
   empty: {
     textAlign: 'center',
     marginTop: Spacing.six,
+  },
+  emptyError: {
+    alignItems: 'center',
+    gap: Spacing.three,
   },
   listContent: {
     paddingHorizontal: Spacing.three,

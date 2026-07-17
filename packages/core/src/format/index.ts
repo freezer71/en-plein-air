@@ -25,6 +25,21 @@ export function formatDurationMin(minutes: number): string {
   return `${h} h ${String(m).padStart(2, "0")}`;
 }
 
+/**
+ * Valeur en kilomètres sans unité : « 4,9 » — pour les interpolations i18n
+ * dont la chaîne porte déjà l'unité (« à {{km}} km », « coupure au km {{km}} »).
+ */
+export function formatKmValue(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) meters = 0;
+  return (meters / 1000).toFixed(1).replace(".", ",");
+}
+
+/** Poids en kilogrammes sans unité : « 1,2 » (depuis des grammes). */
+export function formatKgValue(grams: number): string {
+  if (!Number.isFinite(grams) || grams < 0) grams = 0;
+  return (grams / 1000).toFixed(1).replace(".", ",");
+}
+
 /** Distance lisible : « 45 m », « 1,2 km », « 231 km ». */
 export function formatDistanceM(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;
