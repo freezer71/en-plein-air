@@ -4,6 +4,8 @@ import Link from "next/link";
 import "./globals.css";
 
 import { SiteHeader } from "@/components/site-header";
+import { t } from "@/lib/i18n";
+import { SITE_URL } from "@/lib/site";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -17,9 +19,19 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "En Plein Air — randonnées et bivouacs",
-  description:
-    "Sentiers de randonnée en France, guidage GPS hors ligne, spots et réglementation de bivouac, météo de montagne.",
+  metadataBase: new URL(SITE_URL),
+  title: t("landing.meta.title"),
+  description: t("landing.meta.description"),
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: t("app.name"),
+    title: t("landing.meta.title"),
+    description: t("landing.meta.description"),
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function RootLayout({

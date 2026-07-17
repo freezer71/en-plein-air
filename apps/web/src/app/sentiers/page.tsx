@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: "Sentiers de randonnée — En Plein Air",
   description:
     "Catalogue de sentiers de randonnée : recherche par position et difficulté, distance, dénivelé, durée estimée.",
+  alternates: { canonical: "/sentiers" },
 };
 
 interface Props {

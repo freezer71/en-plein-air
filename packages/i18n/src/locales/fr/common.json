@@ -5,6 +5,152 @@
     "eyebrow": "Suivez le balisage",
     "offlineData": "📡 Hors ligne — données enregistrées il y a {{age}}"
   },
+  "landing": {
+    "meta": {
+      "title": "En Plein Air — l'app de rando & bivouac qui suit le tracé",
+      "description": "Guidage GPS sur le tracé avec alerte hors-sentier, spots de bivouac suggérés, météo Météo-France corrigée de l'altitude, consultable sans réseau. L'application arrive sur iOS et Android — le catalogue est déjà sur le web."
+    },
+    "hero": {
+      "title": "La montagne, balisée dans votre poche.",
+      "subtitle": "En Plein Air vous guide sur le tracé mètre par mètre, vous alerte si vous vous en écartez, et garde sentiers, météo et bivouacs lisibles même sans réseau.",
+      "appBadge": "Application mobile — bientôt sur iOS et Android",
+      "ctaExplore": "Explorer les sentiers",
+      "phone": {
+        "alt": "Écran de guidage de l'application : carte avec tracé, flèche de position et statistiques de sortie",
+        "trailName": "Grand Balcon Sud",
+        "guidanceLive": "Guidage en cours",
+        "markerWater": "Point d'eau",
+        "remainingLabel": "Restant",
+        "headingLabel": "Cap",
+        "headingValue": "NE",
+        "elapsedLabel": "Temps",
+        "elapsedValue": "1 h 42"
+      }
+    },
+    "store": {
+      "soon": "Bientôt disponible",
+      "ios": "iOS",
+      "android": "Android"
+    },
+    "proof": {
+      "label": "Des données qui font foi",
+      "items": [
+        "Prévisions Météo-France AROME & ARPEGE",
+        "Sentiers issus d'OpenStreetMap",
+        "Fond de carte Plan IGN Géoplateforme",
+        "Durées calculées selon la norme DIN 33466"
+      ]
+    },
+    "guidance": {
+      "kicker": "Guidage GPS",
+      "title": "Une flèche qui suit le sentier, jamais le vol d'oiseau.",
+      "body": "Sur le terrain, l'application compare votre position au tracé en continu : distance restante, cap à suivre, et une alerte franche dès que vous vous écartez. Tout est calculé sur votre téléphone, sans réseau.",
+      "points": [
+        "Alerte hors-tracé dès 50 m d'écart, apaisée quand vous revenez sur le sentier",
+        "Marqueurs hors ligne : « ma tente est ici », « mes amis sont là »",
+        "Mode retour au point — retrouvez votre tente ou votre voiture",
+        "Chrono de sortie fiable, même si l'application se ferme en route"
+      ],
+      "alert": "Vous vous écartez du tracé — 52 m",
+      "counterSuffix": " m",
+      "counterLabel": "d'écart, et l'alerte se déclenche"
+    },
+    "offline": {
+      "kicker": "Hors ligne",
+      "title": "Le réseau s'arrête. Pas votre randonnée.",
+      "body": "Tout ce que vous consultez — tracés, profils, points d'eau, météo — reste lisible en montagne, marqué de l'heure de sa dernière mise à jour.",
+      "points": [
+        "Tracés, profils altimétriques et points d'eau consultables sans réseau",
+        "Données horodatées : vous savez de quand date votre météo",
+        "Marqueurs et chrono de sortie 100 % hors ligne"
+      ],
+      "visual": {
+        "ref": "RW16",
+        "banner": "Hors ligne — données enregistrées il y a 2 h",
+        "stats": "12,4 km · +860 m · 4 h 50",
+        "pois": "💧 3 points d'eau · ⛺ 2 aires de bivouac"
+      }
+    },
+    "weather": {
+      "kicker": "Météo d'altitude",
+      "title": "La météo du sentier, pas celle de la vallée.",
+      "body": "Prévisions des modèles AROME et ARPEGE de Météo-France, corrigées de l'altitude au point exact du sentier. L'application vous dit quand partir — et à quelle heure au plus tard pour finir de jour.",
+      "points": [
+        "Chaque journée notée : idéale, correcte ou défavorable — l'orage est rédhibitoire",
+        "Prochain changement annoncé : pluie, orage, vent fort ou accalmie",
+        "Heure limite de départ calculée sur le coucher du soleil"
+      ],
+      "windowGood": "Samedi — Idéal",
+      "windowMid": "Vendredi — Correct",
+      "windowBad": "Dimanche — Orage",
+      "deadline": "Départ avant 11 h 20 pour finir de jour",
+      "counterSuffix": " jours",
+      "counterLabel": "de prévisions au point exact du sentier"
+    },
+    "bivouac": {
+      "kicker": "Bivouac",
+      "title": "Des emplacements suggérés, pas devinés.",
+      "body": "Le long de chaque tracé, l'algorithme repère les terrains où l'on dort à plat, ni trop près ni trop loin de l'eau, et espace ses suggestions pour couvrir l'itinéraire. Vérifiez toujours la réglementation locale.",
+      "points": [
+        "Pente locale inférieure à 8 % — un sol où l'on dort vraiment",
+        "À plus de 60 m de l'eau (crues, zones humides), idéalement à moins de 400 m",
+        "Points d'eau potable et aires de camping OSM signalés sur le tracé"
+      ],
+      "visual": {
+        "slope": "Pente 4 %",
+        "water": "Eau à 180 m"
+      }
+    },
+    "plan": {
+      "kicker": "Multi-jours",
+      "title": "Trois jours de marche, découpés en étapes qui tiennent debout.",
+      "body": "Choisissez la durée et la taille du groupe : l'itinéraire est découpé en journées équilibrées, chaque nuit calée sur un spot de bivouac, et la checklist du sac se génère toute seule.",
+      "points": [
+        "Étapes équilibrées par durée réelle de marche, pas au kilomètre",
+        "Checklist adaptée à la météo : doudoune sous 5 °C, housse de pluie si averses probables",
+        "Provisions calculées : environ 750 g par personne et par jour"
+      ],
+      "visual": {
+        "stages": [
+          "12,1 km · 5 h 05 · bivouac",
+          "11,8 km · 4 h 50 · bivouac",
+          "12,6 km · 5 h 15 · arrivée"
+        ]
+      }
+    },
+    "gpx": {
+      "kicker": "Vos traces",
+      "title": "Votre GPX devient un vrai sentier.",
+      "body": "Importez une trace : dénivelé, durée, effort, profil altimétrique, spots de bivouac et points d'eau sont calculés pour vous. Privée par défaut, publiable dans le catalogue quand vous le décidez.",
+      "points": [
+        "Dénivelé filtré du bruit GPS — fini les D+ gonflés",
+        "Spots de bivouac et points d'eau détectés sur votre propre trace",
+        "Export GPX à tout moment, altitudes comprises"
+      ],
+      "visual": {
+        "file": "ma-trace.gpx",
+        "name": "Ma trace du week-end",
+        "stats": "18,3 km · +1 240 m · 6 h 40",
+        "detected": "⛺ 3 spots suggérés · 💧 2 points d'eau"
+      }
+    },
+    "badges": {
+      "mobileOnly": "App mobile",
+      "webAndMobile": "Web + mobile"
+    },
+    "featured": {
+      "kicker": "Zone pilote",
+      "title": "Déjà sur le terrain, autour de Chamonix.",
+      "subtitle": "La vallée de Chamonix essuie les plâtres — la France entière arrive. Chaque fiche se consulte ici, et dans l'app une fois sur le sentier.",
+      "cta": "Tous les sentiers"
+    },
+    "cta": {
+      "title": "L'application arrive. Le terrain n'attend pas.",
+      "body": "En Plein Air sort bientôt sur iOS et Android. En attendant, explorez le catalogue, planifiez vos trips et préparez votre sac depuis le web — votre compte vous suivra dans l'application.",
+      "secondary": "Explorer les sentiers",
+      "createAccount": "Créer un compte"
+    }
+  },
   "nav": {
     "trails": "Sentiers",
     "outing": "Sortie",
