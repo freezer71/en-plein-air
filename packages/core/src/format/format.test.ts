@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDistanceM, formatDurationMin } from "./index";
+import {
+  formatClock,
+  formatDistanceM,
+  formatDurationMin,
+  formatKmValue,
+} from "./index";
 
 describe("formatClock", () => {
   it("affiche m:ss sous l'heure", () => {
@@ -34,6 +39,19 @@ describe("formatDurationMin", () => {
   it("borne les valeurs invalides à 0", () => {
     expect(formatDurationMin(-5)).toBe("0 min");
     expect(formatDurationMin(Number.NaN)).toBe("0 min");
+  });
+});
+
+describe("formatKmValue", () => {
+  it("formate en km à une décimale avec virgule française", () => {
+    expect(formatKmValue(12_345)).toBe("12,3");
+    expect(formatKmValue(1000)).toBe("1,0");
+    expect(formatKmValue(0)).toBe("0,0");
+  });
+
+  it("borne les valeurs négatives ou invalides à 0,0", () => {
+    expect(formatKmValue(-5)).toBe("0,0");
+    expect(formatKmValue(Number.NaN)).toBe("0,0");
   });
 });
 

@@ -5,6 +5,8 @@ import {
   elevationAtM,
   headingRelativeBearing,
   haversineDistance,
+  pointAtDistanceM,
+  polylineCumulativeM,
   projectOnSegment,
   toLocalXY,
 } from "./index";
@@ -121,6 +123,50 @@ describe("elevationAtM", () => {
 
   it("retourne null sur profil vide", () => {
     expect(elevationAtM([], 100)).toBeNull();
+  });
+});
+
+describe("polylineCumulativeM", () => {
+  it("retourne [] pour une polyligne vide et [0] pour un point unique", () => {
+    expect(polylineCumulativeM([])).toEqual([]);
+    expect(polylineCumulativeM([{ lat: 45, lng: 6 }])).toEqual([0]);
+  });
+
+  it("cumule les distances haversine, dernier élément = longueur totale", () => {
+    const line = [
+      { lat: 45, lng: 6 },
+      { lat: 45, lng: 6.01 },
+      { lat: 45, lng: 6.02 },
+    ];
+    const cum = polylineCumulativeM(line);
+    expect(cum.length).toBe(3);
+    expect(cum[0]).toBe(0);
+    // Deux segments égaux le long d'un parallèle.
+    expect(cum[2]).toBeCloseTo(2 * cum[1]!, 3);
+    expect(cum[2]).toBeCloseTo(haversineDistance(line[0]!, line[2]!), 3);
+  });
+});
+
+describe("pointAtDistanceM", () => {
+  const line = [
+    { lat: 45, lng: 6 },
+    { lat: 45, lng: 6.02 },
+  ];
+  const total = haversineDistance(line[0]!, line[1]!);
+
+  it("retourne null sur polyligne vide", () => {
+    expect(pointAtDistanceM([], 100)).toBeNull();
+  });
+
+  it("borne aux extrémités", () => {
+    expect(pointAtDistanceM(line, -5)).toEqual({ lat: 45, lng: 6 });
+    expect(pointAtDistanceM(line, total + 100)).toEqual({ lat: 45, lng: 6.02 });
+  });
+
+  it("interpole linéairement au milieu du segment", () => {
+    const mid = pointAtDistanceM(line, total / 2)!;
+    expect(mid.lng).toBeCloseTo(6.01, 4);
+    expect(mid.lat).toBeCloseTo(45, 6);
   });
 });
 

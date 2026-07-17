@@ -46,6 +46,12 @@ interface TrailMapProps {
    * de position devient un pointeur orienté (carte nord en haut).
    */
   userCourse?: number | null;
+  /**
+   * Point à surligner au-dessus du tracé (ex. scrub du profil altimétrique) :
+   * petit disque rouge du balisage cerclé de blanc. La piste Carte livrera la
+   * vraie implémentation ; contrat minimal ici.
+   */
+  highlightPoint?: { lat: number; lng: number } | null;
   children?: ReactNode;
 }
 
@@ -111,6 +117,7 @@ export function TrailMap({
   onLongPress,
   userFix,
   userCourse,
+  highlightPoint,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
@@ -296,6 +303,13 @@ export function TrailMap({
             />
           </GeoJSONSource>
         )}
+        {highlightPoint && (
+          <MapMarker lngLat={[highlightPoint.lng, highlightPoint.lat]}>
+            <View style={styles.highlightHalo}>
+              <View style={styles.highlightDot} />
+            </View>
+          </MapMarker>
+        )}
         {userFix && (
           <MapMarker lngLat={[userFix.lng, userFix.lat]}>
             <UserPuck rotationDeg={puckRotation} />
@@ -338,5 +352,24 @@ const styles = StyleSheet.create({
   },
   fallbackText: {
     textAlign: 'center',
+  },
+  highlightHalo: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  highlightDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: '#c0331b',
   },
 });

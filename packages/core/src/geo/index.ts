@@ -127,6 +127,50 @@ export function pointAtM(line: readonly LatLng[], atM: number): LatLng | null {
 }
 
 /**
+ * Distances cumulées (haversine) le long d'une polyligne : `cum[0] = 0` puis
+ * `cum[i] = cum[i-1] + distance(line[i-1], line[i])`. Longueur du tableau =
+ * `line.length` ; tableau vide sur polyligne vide. Le dernier élément est la
+ * longueur totale du tracé.
+ */
+export function polylineCumulativeM(line: readonly LatLng[]): number[] {
+  if (line.length === 0) return [];
+  const cum: number[] = [0];
+  for (let i = 1; i < line.length; i++) {
+    cum.push(cum[i - 1]! + haversineDistance(line[i - 1]!, line[i]!));
+  }
+  return cum;
+}
+
+/**
+ * Point interpolé linéairement à `m` mètres le long d'une polyligne (distances
+ * haversine cumulées), borné aux extrémités. Null sur polyligne vide — sert à
+ * remonter la position carto correspondant à un point du profil altimétrique.
+ */
+export function pointAtDistanceM(line: readonly LatLng[], m: number): LatLng | null {
+  if (line.length === 0) return null;
+  const first = line[0]!;
+  if (m <= 0 || line.length === 1) return { lat: first.lat, lng: first.lng };
+  const cum = polylineCumulativeM(line);
+  const total = cum[cum.length - 1]!;
+  if (m >= total) {
+    const last = line[line.length - 1]!;
+    return { lat: last.lat, lng: last.lng };
+  }
+  for (let i = 1; i < line.length; i++) {
+    if (cum[i]! >= m) {
+      const a = line[i - 1]!;
+      const b = line[i]!;
+      const segStart = cum[i - 1]!;
+      const seg = cum[i]! - segStart;
+      const t = seg === 0 ? 0 : (m - segStart) / seg;
+      return { lat: a.lat + t * (b.lat - a.lat), lng: a.lng + t * (b.lng - a.lng) };
+    }
+  }
+  const last = line[line.length - 1]!;
+  return { lat: last.lat, lng: last.lng };
+}
+
+/**
  * Cap cible exprimé relativement à l'orientation du téléphone (boussole),
  * normalisé [0, 360) — la rotation à appliquer à la flèche de guidage.
  */

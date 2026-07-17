@@ -25,6 +25,15 @@ export function formatDurationMin(minutes: number): string {
   return `${h} h ${String(m).padStart(2, "0")}`;
 }
 
+/**
+ * Valeur numérique seule en km, une décimale, virgule française : « 12,3 »
+ * (sans unité — pour composer une étiquette, ex. bulle du profil altimétrique).
+ */
+export function formatKmValue(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) meters = 0;
+  return (meters / 1000).toFixed(1).replace(".", ",");
+}
+
 /** Distance lisible : « 45 m », « 1,2 km », « 231 km ». */
 export function formatDistanceM(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;

@@ -3,7 +3,7 @@
     "name": "En Plein Air",
     "tagline": "Randonnées et bivouacs, guidés en toute sécurité",
     "eyebrow": "Suivez le balisage",
-    "offlineData": "📡 Hors ligne — données enregistrées il y a {{age}}"
+    "offlineData": "Hors ligne — données enregistrées il y a {{age}}"
   },
   "landing": {
     "meta": {
@@ -258,6 +258,14 @@
     "waterUntreated": "Source — eau à traiter",
     "campSite": "Aire de bivouac",
     "poiCount": "💧 {{water}} point(s) d'eau · 🏕 {{camp}} aire(s) de bivouac sur le tracé",
+    "poiWater_one": "💧 {{count}} point d'eau",
+    "poiWater_other": "💧 {{count}} points d'eau",
+    "poiCamp_one": "🏕 {{count}} aire de bivouac",
+    "poiCamp_other": "🏕 {{count}} aires de bivouac",
+    "poiOnTrail": "{{items}} sur le tracé",
+    "refLabel": "Réf. {{ref}}",
+    "saveError": "Impossible de mettre à jour — vérifiez votre connexion.",
+    "elevationProfileLabel": "Profil altimétrique du sentier, altitude de {{min}} à {{max}} mètres.",
     "waterDisclaimer": "Potabilité issue d'OpenStreetMap, jamais garantie — traitez l'eau en montagne.",
     "nextHours": "Prochaines heures",
     "weatherChange": {
@@ -282,7 +290,8 @@
   },
   "checkpoints": {
     "title": "Checkpoints & bivouac",
-    "suggested": "⛺ {{count}} emplacement(s) de bivouac suggéré(s) sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
+    "suggested_one": "⛺ {{count}} emplacement de bivouac suggéré sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
+    "suggested_other": "⛺ {{count}} emplacements de bivouac suggérés sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. Vérifiez la réglementation locale avant de camper.",
     "signedOut": "Connectez-vous pour poser vos checkpoints sur ce sentier.",
     "hint": "Appuyez longuement sur la carte pour poser un checkpoint : bivouac, ravitaillement, pause…",
     "namePlaceholder": "Nom (optionnel)",
@@ -314,6 +323,24 @@
     "styleIgnShort": "IGN",
     "toggleTo": "Fond de carte : passer à {{label}}",
     "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build."
+  },
+  "offline": {
+    "download": "Télécharger la carte hors-ligne",
+    "downloadWithStyle": "Télécharger la carte hors-ligne · fond {{style}}",
+    "downloading": "Téléchargement {{percent}} %",
+    "downloadingHint": "Appuyez pour annuler",
+    "downloaded": "Carte téléchargée · {{size}} Mo",
+    "downloadedHint": "Appuyez pour supprimer",
+    "error": "Téléchargement impossible — vérifiez votre connexion.",
+    "retry": "Réessayer",
+    "sectionTitle": "Cartes hors-ligne",
+    "sectionEmpty": "Aucune carte téléchargée. Depuis une fiche sentier, téléchargez le fond pour l'avoir en montagne.",
+    "packSize": "{{size}} Mo · fond {{style}}",
+    "packDownloading": "Téléchargement {{percent}} % · fond {{style}}",
+    "deletePackTitle": "Supprimer la carte hors-ligne ?",
+    "deletePackMessage": "Les tuiles de « {{name}} » seront effacées de cet appareil.",
+    "deletePackConfirm": "Supprimer",
+    "cancel": "Annuler"
   },
   "trips": {
     "tab": "Trips",
