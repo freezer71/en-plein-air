@@ -330,6 +330,8 @@
     "recenter": "Recentrer sur ma position",
     "northUp": "Nord en haut",
     "courseUp": "Orienter selon ma direction",
+    "reliefOn": "Afficher le relief",
+    "reliefOff": "Masquer le relief",
     "styleFree": "Carte libre",
     "styleFreeShort": "Libre",
     "styleIgn": "Plan IGN",
