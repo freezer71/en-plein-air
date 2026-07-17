@@ -1,21 +1,37 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { TrashIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
-import { BottomTabInset, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { BottomTabInset, Fonts, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
+import { useOfflinePacks, type PackInfo } from '@/features/offline/offline-packs';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
+import { MAP_STYLES } from '@/lib/map-styles';
 
 /** Profil — reprend la composition du héros du site : balise GR, titre Fraunces. */
 export default function ProfilScreen() {
   const theme = useTheme();
   const { status, user, logout } = useSession();
+  const { packs, remove } = useOfflinePacks();
+
+  const confirmRemovePack = (pack: PackInfo) => {
+    Alert.alert(t('offline.deletePackTitle'), t('offline.deletePackMessage', { name: pack.name }), [
+      { text: t('offline.cancel'), style: 'cancel' },
+      {
+        text: t('offline.deletePackConfirm'),
+        style: 'destructive',
+        onPress: () => remove(pack.slug),
+      },
+    ]);
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -75,12 +91,60 @@ export default function ProfilScreen() {
           </View>
         )}
 
+        {/* Cartes de tuiles téléchargées pour la consultation hors-ligne. */}
+        <ThemedView
+          type="backgroundElement"
+          style={[styles.offlineCard, { borderColor: theme.contour }]}
+          testID="offline-packs">
+          <ThemedText type="subtitle">{t('offline.sectionTitle')}</ThemedText>
+          {packs.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('offline.sectionEmpty')}
+            </ThemedText>
+          ) : (
+            packs.map((pack) => (
+              <View key={pack.slug} style={[styles.packRow, { borderColor: theme.contour }]}>
+                <View style={styles.packInfo}>
+                  <ThemedText type="small" style={styles.packName}>
+                    {pack.name}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {pack.status === 'downloading'
+                      ? t('offline.packDownloading', {
+                          percent: pack.percent,
+                          style: t(MAP_STYLES[pack.styleId].labelKey),
+                        })
+                      : t('offline.packSize', {
+                          size: formatMo(pack.sizeBytes),
+                          style: t(MAP_STYLES[pack.styleId].labelKey),
+                        })}
+                  </ThemedText>
+                </View>
+                <PressableScale
+                  haptic="warning"
+                  onPress={() => confirmRemovePack(pack)}
+                  hitSlop={8}
+                  accessibilityLabel={`${t('offline.deletePackConfirm')} ${pack.name}`}
+                  testID={`pack-delete-${pack.slug}`}>
+                  <TrashIcon size={18} color={theme.blaze} />
+                </PressableScale>
+              </View>
+            ))
+          )}
+        </ThemedView>
+
         <ThemedText type="small" themeColor="textSecondary" style={styles.safetyNote}>
           {t('safety.emergencyNumber')}
         </ThemedText>
       </SafeAreaView>
     </ThemedView>
   );
+}
+
+/** Taille d'un pack en Mo entiers (min 1 dès qu'un octet est stocké). */
+function formatMo(bytes: number): number {
+  if (bytes <= 0) return 0;
+  return Math.max(1, Math.round(bytes / (1024 * 1024)));
 }
 
 const styles = StyleSheet.create({
@@ -125,8 +189,30 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.four,
     gap: Spacing.two,
-    marginBottom: Spacing.five,
+    marginBottom: Spacing.three,
     alignItems: 'flex-start',
+  },
+  offlineCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.four,
+    gap: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  packRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.three,
+    borderTopWidth: 1,
+    paddingTop: Spacing.two,
+  },
+  packInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  packName: {
+    fontFamily: Fonts.sansSemiBold,
   },
   safetyNote: {
     textAlign: 'center',

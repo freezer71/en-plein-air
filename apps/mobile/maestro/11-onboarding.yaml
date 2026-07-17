@@ -1,0 +1,57 @@
+# Onboarding du tout premier lancement : après un clearState (marqueur
+# « bienvenue vue » effacé), l'écran de bienvenue s'affiche. « Explorer la
+# vallée de Chamonix » le ferme et ramène sur l'Explorer.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    clearState: true
+# Le clearState oublie l'URL du serveur Metro : le dev client rouvre sur son
+# écran de saisie — on retape sur l'adresse mémorisée pour recharger le bundle.
+- runFlow:
+    when:
+      visible: "Enter URL manually"
+    commands:
+      - tapOn: "http://.*:8081"
+# Après un clearState, le dev client affiche aussi son tutoriel « developer
+# menu » par-dessus l'app : le fermer s'il apparaît.
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn: "Continue"
+      - waitForAnimationToEnd:
+          timeout: 2000
+# … puis le menu dev lui-même : fermeture par balayage vers le bas.
+- runFlow:
+    when:
+      visible: "Open DevTools"
+    commands:
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 95%
+          duration: 400
+      - waitForAnimationToEnd:
+          timeout: 2000
+# L'écran de bienvenue intercepte le premier lancement.
+- extendedWaitUntil:
+    visible:
+      id: "welcome-screen"
+    timeout: 30000
+- assertVisible:
+    id: "welcome-screen"
+- assertVisible:
+    id: "welcome-explore"
+- assertVisible:
+    id: "welcome-locate"
+- assertVisible:
+    id: "welcome-skip"
+- takeScreenshot: shots/onboarding-bienvenue
+# « Explorer la vallée de Chamonix » ferme l'onboarding et ramène sur l'Explorer.
+- tapOn:
+    id: "welcome-explore"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+- takeScreenshot: shots/onboarding-explorer

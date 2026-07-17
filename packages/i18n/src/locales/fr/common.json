@@ -3,7 +3,11 @@
     "name": "En Plein Air",
     "tagline": "Randonnées et bivouacs, guidés en toute sécurité",
     "eyebrow": "Suivez le balisage",
-    "offlineData": "📡 Hors ligne — données enregistrées il y a {{age}}"
+    "offlineLabel": "Hors ligne",
+    "offlineData": "Hors ligne — données enregistrées il y a {{age}}",
+    "pilotZoneTitle": "Zone pilote : la vallée de Chamonix",
+    "pilotZoneCta": "Voir la vallée",
+    "pilotZoneChip": "Vallée de Chamonix"
   },
   "landing": {
     "meta": {
@@ -211,13 +215,13 @@
     "effort": "Effort {{level}}/5",
     "at": "à {{km}} km",
     "searchPlaceholder": "Rechercher un sentier ou un lieu…",
-    "aroundMe": "📍 Autour de moi",
+    "aroundMe": "Autour de moi",
     "favoritesOnly": "★ Favoris",
     "effortLabels": ["Facile", "Modéré", "Soutenu", "Difficile", "Très difficile"],
     "effortLabelsShort": ["Facile", "Modéré", "Soutenu", "Difficile", "Très diff."],
     "filterEffort": "Effort",
     "showList": "☰ Liste",
-    "showMap": "🗺 Carte",
+    "showMap": "Carte",
     "viewTrail": "Voir la fiche",
     "close": "Fermer",
     "loadingMore": "Chargement…",
@@ -279,6 +283,8 @@
     "poiCamp_one": "🏕 {{count}} aire de bivouac",
     "poiCamp_other": "🏕 {{count}} aires de bivouac",
     "poiOnTrail": "{{items}} sur le tracé",
+    "saveError": "Impossible de mettre à jour — vérifiez votre connexion.",
+    "elevationProfileLabel": "Profil altimétrique du sentier, altitude de {{min}} à {{max}} mètres.",
     "waterDisclaimer": "Potabilité issue d'OpenStreetMap, jamais garantie — traitez l'eau en montagne.",
     "nextHours": "Prochaines heures",
     "weatherChange": {
@@ -330,12 +336,32 @@
     "recenter": "Recentrer sur ma position",
     "northUp": "Nord en haut",
     "courseUp": "Orienter selon ma direction",
+    "reliefOn": "Afficher le relief",
+    "reliefOff": "Masquer le relief",
     "styleFree": "Carte libre",
     "styleFreeShort": "Libre",
     "styleIgn": "Plan IGN",
     "styleIgnShort": "IGN",
     "toggleTo": "Fond de carte : passer à {{label}}",
     "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build."
+  },
+  "offline": {
+    "download": "Télécharger la carte hors-ligne",
+    "downloadWithStyle": "Télécharger la carte hors-ligne · fond {{style}}",
+    "downloading": "Téléchargement {{percent}} %",
+    "downloadingHint": "Appuyez pour annuler",
+    "downloaded": "Carte téléchargée · {{size}} Mo",
+    "downloadedHint": "Appuyez pour supprimer",
+    "error": "Téléchargement impossible — vérifiez votre connexion.",
+    "retry": "Réessayer",
+    "sectionTitle": "Cartes hors-ligne",
+    "sectionEmpty": "Aucune carte téléchargée. Depuis une fiche sentier, téléchargez le fond pour l'avoir en montagne.",
+    "packSize": "{{size}} Mo · fond {{style}}",
+    "packDownloading": "Téléchargement {{percent}} % · fond {{style}}",
+    "deletePackTitle": "Supprimer la carte hors-ligne ?",
+    "deletePackMessage": "Les tuiles de « {{name}} » seront effacées de cet appareil.",
+    "deletePackConfirm": "Supprimer",
+    "cancel": "Annuler"
   },
   "trips": {
     "tab": "Trips",
@@ -349,10 +375,12 @@
     "clearDate": "Effacer la date",
     "stage": "Jour {{n}}",
     "stageSummary": "{{distance}} · {{dplus}} m D+ · {{duration}}",
-    "endAtSpot": "⛺ Bivouac au km {{km}}",
-    "endAtFinish": "🏁 Arrivée",
+    "endAtSpot": "Bivouac au km {{km}}",
+    "endAtFinish": "Arrivée",
     "endNoSpot": "Coupure au km {{km}} — aucun spot suggéré ici",
     "moveCut": "Changer de bivouac",
+    "decrease": "Diminuer",
+    "increase": "Augmenter",
     "create": "Créer le trip",
     "delete": "Supprimer le trip",
     "confirmDelete": "Supprimer ce trip ?",
@@ -446,14 +474,15 @@
     "waterPoints_other": "💧 {{count}} points d'eau sur le tracé"
   },
   "outing": {
-    "weatherButton": "🌤 Météo",
+    "weatherButton": "Météo",
     "panelTitle": "Météo & bivouac",
     "daylight": "il reste {{left}} de jour",
     "nightFallen": "La nuit est tombée — pensez au bivouac",
-    "nextSpot": "⛺ Prochain spot bivouac suggéré : dans {{distance}}",
+    "nightBanner": "Nuit dans {{left}} — pensez au bivouac",
+    "nextSpot": "Prochain spot bivouac suggéré : dans {{distance}}",
     "nextSpotWater": "eau à {{distance}}",
     "noNextSpot": "Plus de spot bivouac suggéré avant l'arrivée.",
-    "nextWater": "💧 Prochain point d'eau : dans {{distance}}",
+    "nextWater": "Prochain point d'eau : dans {{distance}}",
     "close": "Fermer",
     "elapsed": "Temps",
     "pause": "Pause",
@@ -465,13 +494,17 @@
     "permissionDenied": "La position est nécessaire pour le guidage. Autorisez-la dans Réglages.",
     "openSettings": "Ouvrir les réglages",
     "finish": "Terminer",
-    "mark": "📍 Marquer",
+    "finishTitle": "Terminer la sortie ?",
+    "finishMessage": "Votre chrono et vos marqueurs seront clôturés. Vous verrez le récap de votre sortie.",
+    "finishConfirm": "Terminer la sortie",
+    "finishCancel": "Continuer",
+    "mark": "Marquer",
     "markTitle": "Marquer ma position",
     "markerKinds": {
-      "tente": "⛺ Ma tente",
-      "amis": "👥 Mes amis",
-      "vue": "📷 Point de vue",
-      "autre": "✏️ Autre"
+      "tente": "Ma tente",
+      "amis": "Mes amis",
+      "vue": "Point de vue",
+      "autre": "Autre"
     },
     "markerPresets": {
       "tente": "Ma tente",
@@ -500,5 +533,32 @@
     "previous": "Précédent",
     "next": "Suivant",
     "page": "Page {{page}}"
+  },
+  "recap": {
+    "title": "Sortie terminée",
+    "duration": "Durée",
+    "distance": "Distance parcourue",
+    "markersTitle": "Marqueurs posés ({{count}})",
+    "share": "Partager",
+    "close": "Fermer",
+    "shareMessage": "J'ai terminé « {{name}} » avec En Plein Air : {{distance}} parcourus en {{duration}}."
+  },
+  "welcome": {
+    "title": "Bienvenue en plein air",
+    "subtitle": "La montagne balisée dans votre poche — on commence par la vallée de Chamonix.",
+    "promiseTrails": "Des sentiers balisés, au départ de chaque randonnée.",
+    "promiseOffline": "Le guidage GPS reste lisible même sans réseau.",
+    "promiseWeather": "La météo d'altitude, au point exact du sentier.",
+    "explore": "Explorer la vallée de Chamonix",
+    "locate": "Utiliser ma position",
+    "skip": "Passer"
+  },
+  "toast": {
+    "welcome": "Bienvenue {{name}} !",
+    "gpxImported": "Trace importée",
+    "gpxError": "Import impossible. Vérifiez le fichier GPX.",
+    "trailSaved": "Ajouté aux favoris",
+    "trailUnsaved": "Retiré des favoris",
+    "checkpointAdded": "Checkpoint ajouté"
   }
 }

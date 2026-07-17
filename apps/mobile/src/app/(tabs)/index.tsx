@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { Link, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -8,6 +8,7 @@ import {
   Keyboard,
   Linking,
   Pressable,
+  RefreshControl,
   StyleSheet,
   TextInput,
   View,
@@ -20,16 +21,20 @@ import type { Place } from '@epa/api-client';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
 import { ExploreMap, type ExploreMapHandle } from '@/components/explore-map';
+import { OfflineBanner } from '@/components/offline-banner';
 import { SearchSuggestions } from '@/components/search-suggestions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailRow } from '@/components/trail-row';
+import { TrailRowSkeleton } from '@/components/trail-row-skeleton';
 import { BottomTabInset, Colors, INK_SOLID, Radii, Spacing } from '@/constants/theme';
 import { api, useSession } from '@/features/auth/session';
+import { hasSeenWelcome } from '@/features/onboarding/first-launch';
 import { loadActiveOuting } from '@/features/outing/active-outing';
 import { useTheme } from '@/hooks/use-theme';
-import { useUserLocation } from '@/hooks/use-user-location';
+import { requestLocationPermission, useUserLocation } from '@/hooks/use-user-location';
 import {
+  DEFAULT_NEAR,
   toPolyline,
   useSavedTrails,
   type TrailSummary,
@@ -37,6 +42,9 @@ import {
 import { usePaginatedTrails } from '@/features/trails/use-paginated-trails';
 import { t } from '@/lib/i18n';
 import { useLoadable } from '@/lib/use-loadable';
+
+/** Nombre de fantômes affichés pendant le chargement initial des listes. */
+const SKELETON_ROWS = [0, 1, 2, 3, 4];
 
 const EFFORT_FILTERS = [1, 2, 3, 4, 5];
 
@@ -75,6 +83,13 @@ export default function ExplorerScreen() {
   // guidage directement sur le bon sentier.
   useEffect(() => {
     if (resumeChecked) return;
+    // Onboarding prioritaire au tout premier lancement : on n'a pas encore
+    // consommé la vérification de reprise (elle reste valable au prochain
+    // démarrage, une fois l'écran de bienvenue passé).
+    if (!hasSeenWelcome()) {
+      router.push('/bienvenue');
+      return;
+    }
     resumeChecked = true;
     const active = loadActiveOuting();
     if (active) router.push(`/sortie/${active.slug}`);
@@ -152,10 +167,9 @@ export default function ExplorerScreen() {
       setNear(undefined);
       return;
     }
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      // Permission refusée : proposer d'ouvrir les réglages plutôt qu'un échec
-      // silencieux. Pas de prompt au montage — uniquement sur ce geste explicite.
+    // Le prompt de permission part d'ici (geste explicite), plus au montage.
+    // En cas de refus : proposer d'ouvrir les réglages plutôt qu'un échec muet.
+    if (!(await requestLocationPermission())) {
       Alert.alert(t('trails.locationDeniedTitle'), t('trails.locationDeniedBody'), [
         { text: t('trails.cancel'), style: 'cancel' },
         { text: t('outing.openSettings'), onPress: () => void Linking.openSettings() },
@@ -210,6 +224,43 @@ export default function ExplorerScreen() {
     setNear((prev) => (prev ? { ...prev, source: 'pan', label: undefined } : prev));
   };
 
+  // Bandeau hors-ligne : reflète la donnée réellement affichée (favoris ou
+  // catalogue paginé). Le hook paginé n'expose pas d'horodatage → pas d'âge.
+  const bannerStale = favoritesOnly ? saved.stale : list.stale;
+  const bannerStoredAt = favoritesOnly ? saved.storedAt : null;
+
+  // Hors zone pilote : aucun résultat alors qu'aucun filtre n'est actif (à
+  // Lyon, la carte est vide). On ramène sur la vallée de Chamonix plutôt que
+  // d'afficher un « aucun sentier ne correspond à ces filtres » trompeur.
+  const noFilters = !query.q && efforts.size === 0 && !favoritesOnly;
+  const showPilotZone = noFilters && !loading && trails.length === 0;
+  const goToPilotZone = () => {
+    setNear({
+      lat: DEFAULT_NEAR.lat,
+      lng: DEFAULT_NEAR.lng,
+      source: 'place',
+      label: t('app.pilotZoneChip'),
+    });
+    mapHandle.current?.easeTo({ lat: DEFAULT_NEAR.lat, lng: DEFAULT_NEAR.lng }, 11);
+  };
+
+  // Pull-to-refresh : rejoue le reload existant sans retomber sur le spinner
+  // plein écran (les fantômes ne s'affichent qu'au tout premier chargement).
+  // On n'éteint l'indicateur qu'après avoir vu `loading` repasser à false.
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSawLoading = useRef(false);
+  const reloadList = favoritesOnly ? saved.reload : list.reload;
+  const onRefresh = useCallback(() => {
+    refreshSawLoading.current = false;
+    setRefreshing(true);
+    reloadList();
+  }, [reloadList]);
+  useEffect(() => {
+    if (!refreshing) return;
+    if (loading) refreshSawLoading.current = true;
+    else if (refreshSawLoading.current) setRefreshing(false);
+  }, [refreshing, loading]);
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -232,6 +283,8 @@ export default function ExplorerScreen() {
           }
         />
 
+        <OfflineBanner stale={bannerStale} storedAt={bannerStoredAt} />
+
         <View style={styles.content}>
           {mode === 'carte' ? (
             <ExploreMap
@@ -245,8 +298,12 @@ export default function ExplorerScreen() {
               userOrientation={userLocation.orientation}
               initialCenter={near ? { lat: near.lat, lng: near.lng } : undefined}
             />
-          ) : loading ? (
-            <ActivityIndicator style={styles.loader} />
+          ) : loading && trails.length === 0 && !refreshing ? (
+            <View style={styles.listContent}>
+              {SKELETON_ROWS.map((k) => (
+                <TrailRowSkeleton key={k} />
+              ))}
+            </View>
           ) : (
             <FlatList
               data={trails}
@@ -255,8 +312,18 @@ export default function ExplorerScreen() {
               keyboardShouldPersistTaps="handled"
               onEndReached={favoritesOnly ? undefined : list.loadMore}
               onEndReachedThreshold={0.4}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor={theme.blaze}
+                  colors={[theme.blaze]}
+                />
+              }
               ListEmptyComponent={
-                list.error && !list.loading ? (
+                // Pendant un pull-to-refresh, la donnée cachée peut se vider une
+                // fraction de seconde : ne pas faire clignoter de message vide.
+                refreshing ? null : list.error && !list.loading ? (
                   <View style={styles.emptyError}>
                     <ThemedText style={styles.empty}>
                       {t('trails.loadError')}
@@ -268,6 +335,8 @@ export default function ExplorerScreen() {
                       testID="trails-retry"
                     />
                   </View>
+                ) : showPilotZone ? (
+                  <PilotZoneEmpty onPress={goToPilotZone} />
                 ) : (
                   <ThemedText style={styles.empty}>{t('trails.empty')}</ThemedText>
                 )
@@ -337,6 +406,24 @@ export default function ExplorerScreen() {
                   />
                 </Link>
               </View>
+            </ThemedView>
+          )}
+
+          {/* Hors zone pilote (mode carte) : la carte est vide et muette — on
+              propose de revenir sur la vallée de Chamonix. Même carte flottante
+              que la fiche d'un sentier sélectionné. */}
+          {mode === 'carte' && showPilotZone && !selected && (
+            <ThemedView
+              type="backgroundElement"
+              style={[styles.selectedCard, { borderColor: theme.contour }]}>
+              <ThemedText type="subtitle">{t('app.pilotZoneTitle')}</ThemedText>
+              <Button
+                label={t('app.pilotZoneCta')}
+                size="sm"
+                style={styles.pilotButton}
+                onPress={goToPilotZone}
+                testID="pilot-zone-cta"
+              />
             </ThemedView>
           )}
 
@@ -417,7 +504,7 @@ function SearchHeader(props: {
           <View style={styles.headerChips}>
             {props.placeLabel != null && (
               <Chip
-                label={`📍 ${props.placeLabel}  ✕`}
+                label={`${props.placeLabel}  ✕`}
                 active
                 onPress={props.onClearPlace}
                 accessibilityLabel={t('search.clearPlace')}
@@ -495,6 +582,23 @@ function formatHours(minutes: number): string {
   return `${h} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
+/** Message d'aide (mode liste) quand on explore hors de la zone pilote. */
+function PilotZoneEmpty({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={styles.pilotEmpty}>
+      <ThemedText type="subtitle" style={styles.pilotCentered}>
+        {t('app.pilotZoneTitle')}
+      </ThemedText>
+      <Button
+        label={t('app.pilotZoneCta')}
+        variant="secondary"
+        onPress={onPress}
+        testID="pilot-zone-cta"
+      />
+    </View>
+  );
+}
+
 const CHIP_HEIGHT = 34;
 
 const styles = StyleSheet.create({
@@ -556,9 +660,6 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
   },
-  loader: {
-    marginTop: Spacing.six,
-  },
   empty: {
     textAlign: 'center',
     marginTop: Spacing.six,
@@ -566,6 +667,18 @@ const styles = StyleSheet.create({
   emptyError: {
     alignItems: 'center',
     gap: Spacing.three,
+  },
+  pilotEmpty: {
+    marginTop: Spacing.six,
+    gap: Spacing.three,
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+  },
+  pilotCentered: {
+    textAlign: 'center',
+  },
+  pilotButton: {
+    marginTop: Spacing.two,
   },
   listContent: {
     paddingHorizontal: Spacing.three,

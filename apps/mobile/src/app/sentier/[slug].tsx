@@ -1,28 +1,53 @@
 import * as FileSystem from 'expo-file-system';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  Extrapolation,
+  FadeInDown,
+  interpolate,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { defaultEntitlements, formatDistanceM, formatDurationMin, hasFeature } from '@epa/core';
 import { EffortBadge } from '@/components/effort-badge';
-import { Button } from '@/components/ui/button';
+import { ElevationProfile, type ScrubPoint } from '@/components/elevation-profile';
+import {
+  CampIcon,
+  MapIcon,
+  PinIcon,
+  RestIcon,
+  SupplyIcon,
+  TentIcon,
+  ViewpointIcon,
+  WarningIcon,
+  WaterIcon,
+  type IconProps,
+} from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MapMarker, TrailMap } from '@/components/trail-map';
+import { Button } from '@/components/ui/button';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { WeatherChart } from '@/components/weather-chart';
 import { WeatherTimeline } from '@/components/weather-timeline';
 import { WeatherWindows } from '@/components/weather-windows';
 import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
 import { BASE_URL, getAccessToken, useSession } from '@/features/auth/session';
+import { useTrailPack } from '@/features/offline/offline-packs';
 import {
   addCheckpoint,
   removeCheckpoint,
@@ -38,21 +63,34 @@ import {
 } from '@/features/trails/api';
 import { deleteUserTrail, setUserTrailVisibility } from '@/features/user-trails/api';
 import { useTheme } from '@/hooks/use-theme';
+import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { showToast } from '@/lib/toast';
+import { OfflineBanner } from '@/components/offline-banner';
+import { MAP_STYLES } from '@/lib/map-styles';
 import { weatherCodeLabel } from '@/lib/weather';
 
+/** Header carte plein cadre qui coulisse en parallaxe sous le contenu. */
+const HEADER_HEIGHT = 340;
+
 const KINDS: CheckpointKind[] = ['bivouac', 'eau', 'ravitaillement', 'repos', 'vue', 'autre'];
-const KIND_EMOJI: Record<CheckpointKind, string> = {
-  bivouac: '⛺',
-  eau: '💧',
-  ravitaillement: '🥖',
-  repos: '💤',
-  vue: '🌄',
-  autre: '📍',
+
+type IconComponent = (props: IconProps) => ReactElement;
+
+/** Icône (composant vectoriel) associée à chaque type de checkpoint. */
+const KIND_ICON: Record<CheckpointKind, IconComponent> = {
+  bivouac: TentIcon,
+  eau: WaterIcon,
+  ravitaillement: SupplyIcon,
+  repos: RestIcon,
+  vue: ViewpointIcon,
+  autre: PinIcon,
 };
 
 export default function TrailDetailScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { data: trail, loading, stale, storedAt, reload: reloadTrail } = useTrail(slug);
   const sessionStatus = useSession((s) => s.status);
@@ -61,10 +99,7 @@ export default function TrailDetailScreen() {
   const isOwner = trail?.ownerId != null && trail.ownerId === user?.id;
   const [ownerBusy, setOwnerBusy] = useState(false);
 
-  const line = useMemo(
-    () => (trail ? toPolyline(trail.geometry) : []),
-    [trail],
-  );
+  const line = useMemo(() => (trail ? toPolyline(trail.geometry) : []), [trail]);
   const mid = line[Math.floor(line.length / 2)];
   const elevation = trail?.elevationProfile?.[0]?.[1];
   const { data: weather } = useWeather(
@@ -75,8 +110,9 @@ export default function TrailDetailScreen() {
 
   const { data: savedIds, reload: reloadSaved } = useSavedTrailIds(signedIn);
   const savedSet = useMemo(() => new Set(savedIds ?? []), [savedIds]);
-  const isSaved = trail != null && savedIds != null && savedSet.has(trail.id);
+  const isSaved = trail != null && savedSet.has(trail.id);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   // Checkpoints personnels + spots bivouac suggérés + POI OSM (eau, camp).
   const spots = useBivouacSpots(slug);
@@ -89,6 +125,39 @@ export default function TrailDetailScreen() {
   const [draftName, setDraftName] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Scrub du profil altimétrique → point surligné sur la carte + haptique.
+  const [scrub, setScrub] = useState<ScrubPoint | null>(null);
+  const lastHapticBucket = useRef<number | null>(null);
+  const handleScrub = useCallback((point: ScrubPoint | null) => {
+    setScrub(point);
+    if (!point) {
+      lastHapticBucket.current = null;
+      return;
+    }
+    // Un léger tic tous les ~500 m franchis (throttle par ref, hors worklet).
+    const bucket = Math.floor(point.distanceM / 500);
+    if (lastHapticBucket.current !== bucket) {
+      lastHapticBucket.current = bucket;
+      haptic.selection();
+    }
+  }, []);
+
+  // Parallaxe : le header suit le scroll à mi-vitesse, léger zoom au overscroll.
+  const scrollY = useSharedValue(0);
+  const scrollHandler = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
+  const headerStyle = useAnimatedStyle(() => {
+    if (reducedMotion) return {};
+    const y = scrollY.value;
+    return {
+      transform: [
+        { translateY: y < 0 ? 0 : y * 0.5 },
+        { scale: y < 0 ? 1 + -y / HEADER_HEIGHT : 1 },
+      ],
+    };
+  });
+
   const toggleSave = async () => {
     if (!trail) return;
     if (!signedIn) {
@@ -96,9 +165,18 @@ export default function TrailDetailScreen() {
       return;
     }
     setSaving(true);
-    await setTrailSaved(trail.id, !isSaved);
-    reloadSaved();
+    setSaveError(false);
+    const willSave = !isSaved;
+    const ok = await setTrailSaved(trail.id, willSave);
     setSaving(false);
+    // Sur échec réseau : toast + erreur inline discrète, on ne bascule pas l'état.
+    if (!ok) {
+      setSaveError(true);
+      showToast(t('trail.saveError'), 'error');
+      return;
+    }
+    showToast(t(willSave ? 'toast.trailSaved' : 'toast.trailUnsaved'), 'success');
+    reloadSaved();
   };
 
   const saveDraft = async () => {
@@ -109,7 +187,10 @@ export default function TrailDetailScreen() {
     if (created) {
       setDraft(null);
       setDraftName('');
+      showToast(t('toast.checkpointAdded'), 'success');
       checkpoints.reload();
+    } else {
+      showToast(t('trail.saveError'), 'error');
     }
   };
 
@@ -158,25 +239,21 @@ export default function TrailDetailScreen() {
 
   const confirmDelete = () => {
     if (!trail) return;
-    Alert.alert(
-      t('userTrails.deleteConfirmTitle'),
-      t('userTrails.deleteConfirmMessage'),
-      [
-        { text: t('userTrails.cancel'), style: 'cancel' },
-        {
-          text: t('userTrails.delete'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setOwnerBusy(true);
-              const ok = await deleteUserTrail(trail.id);
-              setOwnerBusy(false);
-              if (ok) router.replace('/mes-traces');
-            })();
-          },
+    Alert.alert(t('userTrails.deleteConfirmTitle'), t('userTrails.deleteConfirmMessage'), [
+      { text: t('userTrails.cancel'), style: 'cancel' },
+      {
+        text: t('userTrails.delete'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            setOwnerBusy(true);
+            const ok = await deleteUserTrail(trail.id);
+            setOwnerBusy(false);
+            if (ok) router.replace('/mes-traces');
+          })();
         },
-      ],
-    );
+      },
+    ]);
   };
 
   if (!trail) {
@@ -203,88 +280,353 @@ export default function TrailDetailScreen() {
 
   const w = weather?.current;
   const wLabel = w ? weatherCodeLabel(w.weatherCode) : null;
+  const poiItems = [
+    waterCount > 0 ? t('trail.poiWater', { count: waterCount }) : null,
+    campCount > 0 ? t('trail.poiCamp', { count: campCount }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const hasElevation = (trail.elevationProfile?.length ?? 0) > 1;
+  const enter = (index: number) =>
+    reducedMotion ? undefined : FadeInDown.duration(380).delay(index * 55);
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: trail.name }} />
-      <View style={styles.mapContainer}>
-        <TrailMap
-          line={line}
-          onLongPress={signedIn ? (lngLat) => setDraft(lngLat) : undefined}>
-          {(spots.data ?? []).map((spot, i) => (
-            <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
-              <View style={styles.spotMarker}>
-                <ThemedText style={styles.markerEmoji}>⛺</ThemedText>
-              </View>
-            </MapMarker>
-          ))}
-          {(pois.data ?? []).map((poi, i) => (
-            <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
-              <View
-                style={
-                  poi.kind === 'camp'
-                    ? styles.campMarker
-                    : poi.potable
-                      ? styles.waterMarker
-                      : styles.waterMarkerUntreated
-                }>
-                <ThemedText style={styles.markerEmoji}>
-                  {poi.kind === 'camp' ? '🏕' : '💧'}
-                </ThemedText>
-              </View>
-            </MapMarker>
-          ))}
-          {(checkpoints.data ?? []).map((cp) => (
-            <MapMarker key={cp.id} lngLat={[cp.lng, cp.lat]}>
-              <View style={[styles.checkpointMarker, { backgroundColor: theme.backgroundElement }]}>
-                <ThemedText style={styles.markerEmoji}>
-                  {KIND_EMOJI[cp.kind] ?? '📍'}
-                </ThemedText>
-              </View>
-            </MapMarker>
-          ))}
-          {draft && (
-            <MapMarker lngLat={[draft.lng, draft.lat]}>
-              <View
-                style={[
-                  styles.draftMarker,
-                  { borderColor: theme.blaze, backgroundColor: theme.backgroundElement },
-                ]}>
-                <ThemedText style={styles.markerEmoji}>{KIND_EMOJI[draftKind]}</ThemedText>
-              </View>
-            </MapMarker>
-          )}
-        </TrailMap>
-      </View>
+      <Stack.Screen
+        options={{
+          title: trail.name,
+          headerTransparent: true,
+          headerBackground: () => <HeaderScrim scrollY={scrollY} color={theme.background} />,
+        }}
+      />
 
-      {/* Formulaire de checkpoint, juste sous la carte après un appui long. */}
+      <Animated.ScrollView
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}>
+        {/* Header carte plein cadre en parallaxe. */}
+        <Animated.View style={[styles.header, headerStyle]}>
+          <TrailMap
+            line={line}
+            highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
+            // 110 : sous le titre transparent ET hors de la zone tactile étendue
+            // de la bulle dev d'expo-dev-client (~170 pt), qui avale les taps.
+            overlayTopInset={insets.top + 110}
+            onLongPress={signedIn ? (lngLat) => setDraft(lngLat) : undefined}>
+            {(spots.data ?? []).map((spot, i) => (
+              <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
+                <View style={styles.spotMarker}>
+                  <TentIcon size={15} color="#ffffff" />
+                </View>
+              </MapMarker>
+            ))}
+            {(pois.data ?? []).map((poi, i) => (
+              <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
+                <View
+                  style={
+                    poi.kind === 'camp'
+                      ? styles.campMarker
+                      : poi.potable
+                        ? styles.waterMarker
+                        : styles.waterMarkerUntreated
+                  }>
+                  {poi.kind === 'camp' ? (
+                    <CampIcon size={15} color="#ffffff" />
+                  ) : (
+                    <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+                  )}
+                </View>
+              </MapMarker>
+            ))}
+            {(checkpoints.data ?? []).map((cp) => {
+              const CpIcon = KIND_ICON[cp.kind] ?? PinIcon;
+              return (
+                <MapMarker key={cp.id} lngLat={[cp.lng, cp.lat]}>
+                  <View
+                    style={[styles.checkpointMarker, { backgroundColor: theme.backgroundElement }]}>
+                    <CpIcon size={15} color={theme.text} />
+                  </View>
+                </MapMarker>
+              );
+            })}
+            {draft &&
+              (() => {
+                const DraftIcon = KIND_ICON[draftKind];
+                return (
+                  <MapMarker lngLat={[draft.lng, draft.lat]}>
+                    <View
+                      style={[
+                        styles.draftMarker,
+                        { borderColor: theme.blaze, backgroundColor: theme.backgroundElement },
+                      ]}>
+                      <DraftIcon size={16} color={theme.text} />
+                    </View>
+                  </MapMarker>
+                );
+              })()}
+          </TrailMap>
+        </Animated.View>
+
+        {/* Contenu en feuille arrondie qui coulisse par-dessus la carte. */}
+        <ThemedView style={styles.sheet}>
+          <OfflineBanner stale={stale} storedAt={storedAt} />
+
+          <Animated.View entering={enter(0)} style={styles.section}>
+            <ThemedText type="title">{trail.name}</ThemedText>
+            <View style={styles.badgeRow}>
+              {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
+              {trail.ref && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('trail.refLabel', { ref: trail.ref })}
+                </ThemedText>
+              )}
+            </View>
+            {trail.description ? (
+              <ThemedText style={styles.description}>{trail.description}</ThemedText>
+            ) : null}
+          </Animated.View>
+
+          <Animated.View entering={enter(1)} style={styles.section}>
+            <View style={styles.statsRow}>
+              <Stat label={t('trail.distance')} value={formatDistanceM(trail.lengthM)} />
+              {trail.ascentM != null && (
+                <Stat label={t('trail.ascent')} value={`${trail.ascentM} m`} />
+              )}
+              {trail.descentM != null && (
+                <Stat label={t('trail.descent')} value={`${trail.descentM} m`} />
+              )}
+              {trail.durationEstMin != null && (
+                <Stat label={t('trail.duration')} value={formatDurationMin(trail.durationEstMin)} />
+              )}
+            </View>
+
+            {hasElevation && (
+              <ThemedView
+                type="backgroundElement"
+                style={[styles.profileCard, { borderColor: theme.contour }]}>
+                <ElevationProfile
+                  profile={trail.elevationProfile as [number, number][]}
+                  line={line}
+                  onScrub={handleScrub}
+                />
+              </ThemedView>
+            )}
+          </Animated.View>
+
+          {/* Checkpoints personnels et spots bivouac suggérés. */}
+          <Animated.View entering={enter(2)}>
+            <ThemedView
+              type="backgroundElement"
+              style={[styles.poiCard, { borderColor: theme.contour }]}>
+              <ThemedText type="subtitle">{t('checkpoints.title')}</ThemedText>
+              {(spots.data?.length ?? 0) > 0 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('checkpoints.suggested', { count: spots.data!.length })}
+                </ThemedText>
+              )}
+              {waterCount + campCount > 0 && (
+                <>
+                  <ThemedText type="small" themeColor="textSecondary" testID="poi-count">
+                    {t('trail.poiOnTrail', { items: poiItems })}
+                  </ThemedText>
+                  {waterCount > 0 && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t('trail.waterDisclaimer')}
+                    </ThemedText>
+                  )}
+                </>
+              )}
+              {!signedIn ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('checkpoints.signedOut')}
+                </ThemedText>
+              ) : (
+                <>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('checkpoints.hint')}
+                  </ThemedText>
+                  {(checkpoints.data ?? []).map((cp) => {
+                    const CpIcon = KIND_ICON[cp.kind] ?? PinIcon;
+                    return (
+                      <View key={cp.id} style={[styles.poiRow, { borderColor: theme.contour }]}>
+                        <View style={styles.poiRowLabel}>
+                          <CpIcon size={16} color={theme.textSecondary} />
+                          <ThemedText type="small" style={styles.flexText}>
+                            {t(`checkpoints.kinds.${cp.kind}`)}
+                            {cp.name ? ` — ${cp.name}` : ''}
+                          </ThemedText>
+                        </View>
+                        <PressableScale
+                          haptic="warning"
+                          onPress={() => void deleteCheckpoint(cp.id)}
+                          disabled={busy}
+                          hitSlop={8}
+                          accessibilityLabel={t('checkpoints.deleteLabel', {
+                            name: cp.name || t(`checkpoints.kinds.${cp.kind}`),
+                          })}
+                          testID={`checkpoint-delete-${cp.id}`}>
+                          <ThemedText type="small" style={{ color: theme.blaze }}>
+                            {t('checkpoints.delete')}
+                          </ThemedText>
+                        </PressableScale>
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+            </ThemedView>
+          </Animated.View>
+
+          {((w && wLabel) || weather?.daily) && (
+            <Animated.View entering={enter(3)} style={styles.section}>
+              {w && wLabel && (
+                <ThemedView
+                  type="backgroundElement"
+                  style={[styles.weatherCard, { borderColor: theme.contour }]}>
+                  <ThemedText type="subtitle">{t('trail.weatherNow')}</ThemedText>
+                  <ThemedText>
+                    {wLabel.emoji} {Math.round(w.temperatureC)}°C · {wLabel.label} ·{' '}
+                    {Math.round(w.windSpeedKmh)} km/h
+                  </ThemedText>
+                  {weather?.sunset && (
+                    <ThemedText type="small">
+                      {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
+                    </ThemedText>
+                  )}
+                  {(weather?.hourly?.length ?? 0) > 0 && (
+                    <>
+                      <WeatherChart hourly={weather!.hourly} />
+                      <WeatherTimeline hourly={weather!.hourly} />
+                    </>
+                  )}
+                </ThemedView>
+              )}
+              {weather?.daily && (
+                <WeatherWindows daily={weather.daily} durationEstMin={trail.durationEstMin} />
+              )}
+            </Animated.View>
+          )}
+
+          <Animated.View entering={enter(4)} style={styles.section}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('trail.estimatedNote')}
+            </ThemedText>
+
+            <Button
+              label={t('trail.start')}
+              fullWidth
+              onPress={() => router.push(`/sortie/${trail.slug}`)}
+              testID="trail-start"
+            />
+
+            <OfflinePackButton slug={trail.slug} line={line} name={trail.name} />
+
+            {hasFeature(defaultEntitlements(), 'multi_day_planning') && (
+              <Button
+                label={t('trips.plan')}
+                variant="ink"
+                fullWidth
+                onPress={() => router.push(`/trip/nouveau?slug=${trail.slug}`)}
+                testID="trail-plan-trip"
+              />
+            )}
+
+            <Button
+              label={isSaved ? t('trail.saved') : t('trail.save')}
+              variant="secondary"
+              fullWidth
+              loading={saving}
+              onPress={() => void toggleSave()}
+              testID="trail-save"
+            />
+            {saveError && (
+              <View style={styles.inlineError}>
+                <WarningIcon size={14} color={theme.blaze} />
+                <ThemedText type="small" style={[styles.flexText, { color: theme.blaze }]}>
+                  {t('trail.saveError')}
+                </ThemedText>
+              </View>
+            )}
+
+            <Button
+              label={t('trail.exportGpx')}
+              variant="ghost"
+              fullWidth
+              loading={exporting}
+              onPress={() => void exportGpx()}
+              testID="trail-export-gpx"
+            />
+          </Animated.View>
+
+          {isOwner && (
+            <ThemedView
+              type="backgroundElement"
+              style={[styles.poiCard, { borderColor: theme.contour }]}
+              testID="trail-owner-controls">
+              <ThemedText type="small" themeColor="textSecondary">
+                {trail.visibility === 'public'
+                  ? t('userTrails.publicHint')
+                  : t('userTrails.privateHint')}
+              </ThemedText>
+              <Button
+                label={
+                  trail.visibility === 'public'
+                    ? t('userTrails.makePrivate')
+                    : t('userTrails.publish')
+                }
+                variant="ink"
+                fullWidth
+                loading={ownerBusy}
+                onPress={() => void toggleVisibility()}
+                testID="trail-toggle-visibility"
+              />
+              <Button
+                label={t('userTrails.delete')}
+                variant="ghost"
+                fullWidth
+                onPress={confirmDelete}
+                testID="trail-delete"
+              />
+            </ThemedView>
+          )}
+        </ThemedView>
+      </Animated.ScrollView>
+
+      {/* Formulaire de checkpoint : overlay flottant sous le header (appui long). */}
       {draft && (
         <ThemedView
           type="backgroundElement"
-          style={[styles.draftForm, { borderColor: theme.contour }]}
+          style={[styles.draftForm, { borderColor: theme.contour, top: insets.top + 52 }]}
           testID="checkpoint-draft">
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.kindChips}>
-              {KINDS.map((kind) => (
-                <Pressable
-                  key={kind}
-                  onPress={() => setDraftKind(kind)}
-                  accessibilityState={{ selected: draftKind === kind }}
-                  testID={`kind-${kind}`}
-                  style={[
-                    styles.kindChip,
-                    draftKind === kind
-                      ? { backgroundColor: INK_SOLID, borderColor: INK_SOLID }
-                      : { backgroundColor: theme.background, borderColor: theme.contour },
-                  ]}>
-                  <ThemedText
-                    type="small"
-                    style={draftKind === kind ? styles.kindChipActive : undefined}
-                    themeColor={draftKind === kind ? undefined : 'textSecondary'}>
-                    {KIND_EMOJI[kind]} {t(`checkpoints.kinds.${kind}`)}
-                  </ThemedText>
-                </Pressable>
-              ))}
+              {KINDS.map((kind) => {
+                const ChipIcon = KIND_ICON[kind];
+                const active = draftKind === kind;
+                return (
+                  <PressableScale
+                    key={kind}
+                    haptic="selection"
+                    onPress={() => setDraftKind(kind)}
+                    accessibilityState={{ selected: active }}
+                    testID={`kind-${kind}`}
+                    style={[
+                      styles.kindChip,
+                      active
+                        ? { backgroundColor: INK_SOLID, borderColor: INK_SOLID }
+                        : { backgroundColor: theme.background, borderColor: theme.contour },
+                    ]}>
+                    <ChipIcon size={14} color={active ? '#ffffff' : theme.textSecondary} />
+                    <ThemedText
+                      type="small"
+                      style={active ? styles.kindChipActive : undefined}
+                      themeColor={active ? undefined : 'textSecondary'}>
+                      {t(`checkpoints.kinds.${kind}`)}
+                    </ThemedText>
+                  </PressableScale>
+                );
+              })}
             </View>
           </ScrollView>
           <View style={styles.draftRow}>
@@ -315,197 +657,94 @@ export default function TrailDetailScreen() {
           </View>
         </ThemedView>
       )}
-
-      <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent}>
-        {stale && (
-          <ThemedText type="small" themeColor="textSecondary" testID="offline-banner">
-            {t('app.offlineData', { age: formatDurationMin(minutesSince(storedAt)) })}
-          </ThemedText>
-        )}
-        <ThemedText type="title">{trail.name}</ThemedText>
-        <View style={styles.badgeRow}>
-          {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
-          {trail.ref && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('trail.refLabel', { ref: trail.ref })}
-            </ThemedText>
-          )}
-        </View>
-        {trail.description ? (
-          <ThemedText style={styles.description}>{trail.description}</ThemedText>
-        ) : null}
-
-        <View style={styles.statsRow}>
-          <Stat label={t('trail.distance')} value={formatDistanceM(trail.lengthM)} />
-          {trail.ascentM != null && <Stat label={t('trail.ascent')} value={`${trail.ascentM} m`} />}
-          {trail.descentM != null && <Stat label={t('trail.descent')} value={`${trail.descentM} m`} />}
-          {trail.durationEstMin != null && (
-            <Stat label={t('trail.duration')} value={formatDurationMin(trail.durationEstMin)} />
-          )}
-        </View>
-
-        {/* Checkpoints personnels et spots bivouac suggérés. */}
-        <ThemedView
-          type="backgroundElement"
-          style={[styles.poiCard, { borderColor: theme.contour }]}>
-          <ThemedText type="subtitle">{t('checkpoints.title')}</ThemedText>
-          {(spots.data?.length ?? 0) > 0 && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('checkpoints.suggested', { count: spots.data!.length })}
-            </ThemedText>
-          )}
-          {waterCount + campCount > 0 && (
-            <>
-              <ThemedText type="small" themeColor="textSecondary" testID="poi-count">
-                {t('trail.poiOnTrail', {
-                  items: [
-                    waterCount > 0 ? t('trail.poiWater', { count: waterCount }) : null,
-                    campCount > 0 ? t('trail.poiCamp', { count: campCount }) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                })}
-              </ThemedText>
-              {waterCount > 0 && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('trail.waterDisclaimer')}
-                </ThemedText>
-              )}
-            </>
-          )}
-          {!signedIn ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('checkpoints.signedOut')}
-            </ThemedText>
-          ) : (
-            <>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('checkpoints.hint')}
-              </ThemedText>
-              {(checkpoints.data ?? []).map((cp) => (
-                <View key={cp.id} style={[styles.poiRow, { borderColor: theme.contour }]}>
-                  <ThemedText type="small" style={styles.poiRowLabel}>
-                    {KIND_EMOJI[cp.kind] ?? '📍'}{' '}
-                    {t(`checkpoints.kinds.${cp.kind}`)}
-                    {cp.name ? ` — ${cp.name}` : ''}
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => void deleteCheckpoint(cp.id)}
-                    disabled={busy}
-                    hitSlop={8}
-                    accessibilityLabel={t('checkpoints.deleteLabel', {
-                      name: cp.name || t(`checkpoints.kinds.${cp.kind}`),
-                    })}
-                    testID={`checkpoint-delete-${cp.id}`}>
-                    <ThemedText type="small" style={{ color: theme.blaze }}>
-                      {t('checkpoints.delete')}
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              ))}
-            </>
-          )}
-        </ThemedView>
-
-        {w && wLabel && (
-          <ThemedView
-            type="backgroundElement"
-            style={[styles.weatherCard, { borderColor: theme.contour }]}>
-            <ThemedText type="subtitle">{t('trail.weatherNow')}</ThemedText>
-            <ThemedText>
-              {wLabel.emoji} {Math.round(w.temperatureC)}°C · {wLabel.label} ·{' '}
-              {Math.round(w.windSpeedKmh)} km/h
-            </ThemedText>
-            {weather?.sunset && (
-              <ThemedText type="small">
-                {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
-              </ThemedText>
-            )}
-            {(weather?.hourly?.length ?? 0) > 0 && (
-              <>
-                <WeatherChart hourly={weather!.hourly} />
-                <WeatherTimeline hourly={weather!.hourly} />
-              </>
-            )}
-          </ThemedView>
-        )}
-
-        {weather?.daily && (
-          <WeatherWindows daily={weather.daily} durationEstMin={trail.durationEstMin} />
-        )}
-
-        <ThemedText type="small" themeColor="textSecondary">
-          {t('trail.estimatedNote')}
-        </ThemedText>
-
-        <Button
-          label={t('trail.start')}
-          fullWidth
-          onPress={() => router.push(`/sortie/${trail.slug}`)}
-          testID="trail-start"
-        />
-
-        {hasFeature(defaultEntitlements(), 'multi_day_planning') && (
-          <Button
-            label={t('trips.plan')}
-            variant="ink"
-            fullWidth
-            onPress={() => router.push(`/trip/nouveau?slug=${trail.slug}`)}
-            testID="trail-plan-trip"
-          />
-        )}
-
-        <Button
-          label={isSaved ? t('trail.saved') : t('trail.save')}
-          variant="secondary"
-          fullWidth
-          loading={saving}
-          onPress={() => void toggleSave()}
-          testID="trail-save"
-        />
-
-        <Button
-          label={t('trail.exportGpx')}
-          variant="ghost"
-          fullWidth
-          loading={exporting}
-          onPress={() => void exportGpx()}
-          testID="trail-export-gpx"
-        />
-
-        {isOwner && (
-          <ThemedView
-            type="backgroundElement"
-            style={[styles.poiCard, { borderColor: theme.contour }]}
-            testID="trail-owner-controls">
-            <ThemedText type="small" themeColor="textSecondary">
-              {trail.visibility === 'public'
-                ? t('userTrails.publicHint')
-                : t('userTrails.privateHint')}
-            </ThemedText>
-            <Button
-              label={
-                trail.visibility === 'public'
-                  ? t('userTrails.makePrivate')
-                  : t('userTrails.publish')
-              }
-              variant="ink"
-              fullWidth
-              loading={ownerBusy}
-              onPress={() => void toggleVisibility()}
-              testID="trail-toggle-visibility"
-            />
-            <Button
-              label={t('userTrails.delete')}
-              variant="ghost"
-              fullWidth
-              onPress={confirmDelete}
-              testID="trail-delete"
-            />
-          </ThemedView>
-        )}
-      </ScrollView>
     </ThemedView>
+  );
+}
+
+/** Voile de header qui s'opacifie au scroll pour garder le titre lisible. */
+function HeaderScrim({ scrollY, color }: { scrollY: SharedValue<number>; color: string }) {
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      scrollY.value,
+      [0, HEADER_HEIGHT * 0.55],
+      [0.12, 0.96],
+      Extrapolation.CLAMP,
+    ),
+  }));
+  return <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color }, style]} />;
+}
+
+/** Bouton 3 états du pack de tuiles hors-ligne (télécharger / en cours / prêt). */
+function OfflinePackButton({
+  slug,
+  line,
+  name,
+}: {
+  slug: string;
+  line: { lat: number; lng: number }[];
+  name: string;
+}) {
+  const theme = useTheme();
+  const pack = useTrailPack(slug, line, name);
+  const styleLabel = t(MAP_STYLES[pack.styleId].labelKey);
+
+  if (line.length < 2) return null;
+
+  const confirmRemove = () =>
+    Alert.alert(t('offline.deletePackTitle'), t('offline.deletePackMessage', { name }), [
+      { text: t('offline.cancel'), style: 'cancel' },
+      { text: t('offline.deletePackConfirm'), style: 'destructive', onPress: pack.remove },
+    ]);
+
+  let label: string;
+  let hint: string | null = null;
+  let onPress: () => void;
+  if (pack.status === 'downloading') {
+    label = t('offline.downloading', { percent: pack.percent });
+    hint = t('offline.downloadingHint');
+    onPress = pack.remove;
+  } else if (pack.status === 'complete') {
+    label = t('offline.downloaded', { size: formatMo(pack.sizeBytes) });
+    hint = t('offline.downloadedHint');
+    onPress = confirmRemove;
+  } else {
+    label = t('offline.downloadWithStyle', { style: styleLabel });
+    onPress = pack.download;
+  }
+
+  return (
+    <View style={styles.packWrap}>
+      <PressableScale
+        haptic="impact"
+        onPress={onPress}
+        testID="trail-offline-pack"
+        style={[styles.packButton, { borderColor: theme.contour }]}>
+        <MapIcon size={18} color={theme.text} />
+        <View style={styles.flexText}>
+          <ThemedText type="small" style={styles.packLabel}>
+            {label}
+          </ThemedText>
+          {hint && (
+            <ThemedText type="small" themeColor="textSecondary">
+              {hint}
+            </ThemedText>
+          )}
+        </View>
+      </PressableScale>
+      {pack.status === 'error' && (
+        <View style={styles.inlineError}>
+          <WarningIcon size={14} color={theme.blaze} />
+          <ThemedText type="small" style={[styles.flexText, { color: theme.blaze }]}>
+            {t('offline.error')}
+          </ThemedText>
+          <PressableScale haptic="impact" onPress={pack.download} hitSlop={8}>
+            <ThemedText type="small" style={{ color: theme.blaze }}>
+              {t('offline.retry')}
+            </ThemedText>
+          </PressableScale>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -520,9 +759,10 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Âge en minutes d'un horodatage de cache (0 si absent). */
-function minutesSince(storedAt: number | null): number {
-  return storedAt != null ? (Date.now() - storedAt) / 60000 : 0;
+/** Taille d'un pack en Mo entiers (min 1 dès qu'un octet est stocké). */
+function formatMo(bytes: number): number {
+  if (bytes <= 0) return 0;
+  return Math.max(1, Math.round(bytes / (1024 * 1024)));
 }
 
 const styles = StyleSheet.create({
@@ -539,8 +779,25 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     padding: Spacing.four,
   },
-  mapContainer: {
-    height: 260,
+  scrollContent: {
+    paddingBottom: Spacing.six,
+  },
+  header: {
+    height: HEADER_HEIGHT,
+  },
+  sheet: {
+    marginTop: -Radii.card,
+    borderTopLeftRadius: Radii.card,
+    borderTopRightRadius: Radii.card,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.four,
+    gap: Spacing.three,
+  },
+  section: {
+    gap: Spacing.three,
+  },
+  flexText: {
+    flexShrink: 1,
   },
   spotMarker: {
     width: 28,
@@ -601,21 +858,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  markerEmoji: {
-    fontSize: 13,
-    lineHeight: 17,
-  },
   draftForm: {
-    borderBottomWidth: 1,
+    position: 'absolute',
+    left: Spacing.three,
+    right: Spacing.three,
+    borderWidth: 1,
+    borderRadius: Radii.card,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.three,
     gap: Spacing.two,
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
   kindChips: {
     flexDirection: 'row',
     gap: Spacing.two,
   },
   kindChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
     borderRadius: Radii.pill,
     borderWidth: 1,
     paddingHorizontal: Spacing.three,
@@ -638,13 +903,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sans,
     fontSize: 14,
   },
-  sheet: {
-    flex: 1,
-  },
-  sheetContent: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -660,6 +918,11 @@ const styles = StyleSheet.create({
   },
   stat: {
     gap: 2,
+  },
+  profileCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.three,
   },
   poiCard: {
     borderRadius: Radii.card,
@@ -677,11 +940,35 @@ const styles = StyleSheet.create({
   },
   poiRowLabel: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   weatherCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three,
     gap: Spacing.one,
+  },
+  packWrap: {
+    gap: Spacing.two,
+  },
+  packButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1.5,
+    borderRadius: Radii.pill,
+    minHeight: 48,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+  },
+  packLabel: {
+    fontFamily: Fonts.sansSemiBold,
+  },
+  inlineError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
 });

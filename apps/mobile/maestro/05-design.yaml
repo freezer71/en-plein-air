@@ -2,6 +2,13 @@ appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
@@ -10,8 +17,10 @@ appId: app.koumalabs.enpleinair
 - extendedWaitUntil:
     visible: "Voir la fiche"
     timeout: 10000
+# Tap décalé à gauche du centre : la bulle du menu dev (dev build) campe sur
+# le centre-droit du bouton et avale les taps synthétiques.
 - tapOn:
-    id: "explore-view-trail"
+    point: 72%,76%
 - extendedWaitUntil:
     visible: "Checkpoints & bivouac"
     timeout: 15000

@@ -13,6 +13,7 @@ import {
 } from '@epa/core';
 import { ChecklistView } from '@/components/checklist-view';
 import { CutPicker } from '@/components/cut-picker';
+import { OfflineBanner } from '@/components/offline-banner';
 import { PackDiagram } from '@/components/pack-diagram';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -141,6 +142,7 @@ export default function TripDetailScreen() {
         options={{ title: trip.data.trail.name, headerBackTitle: '' }}
       />
       <ScrollView contentContainerStyle={styles.content} testID="trip-detail">
+        <OfflineBanner stale={trip.stale} storedAt={trip.storedAt} />
         <ThemedText type="title">{trip.data.trail.name}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {t('trips.dayCount', { count: days })}

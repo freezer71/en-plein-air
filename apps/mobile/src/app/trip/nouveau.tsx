@@ -1,21 +1,17 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { computeStages, pointAtM, suggestCuts } from '@epa/core';
 import { DateField } from '@/components/date-field';
 import { CutPicker } from '@/components/cut-picker';
+import { TentIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailMap, MapMarker } from '@/components/trail-map';
 import { TripStages } from '@/components/trip-stages';
 import { Button } from '@/components/ui/button';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { toPolyline, useBivouacSpots, useTrail } from '@/features/trails/api';
@@ -94,7 +90,9 @@ export default function NewTripScreen() {
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ title: t('trips.newTitle'), headerBackTitle: '' }} />
       <ScrollView contentContainerStyle={styles.content}>
-        <ThemedText type="title">{trail.name}</ThemedText>
+        <ThemedText type="title" maxFontSizeMultiplier={1.4}>
+          {trail.name}
+        </ThemedText>
 
         {sessionStatus !== 'signedIn' ? (
           <View style={styles.messageBox}>
@@ -159,9 +157,9 @@ export default function NewTripScreen() {
                     if (!p) return null;
                     return (
                       <MapMarker key={`cut-${i}`} lngLat={[p.lng, p.lat]}>
-                        <Pressable>
-                          <ThemedText style={styles.cutMarker}>⛺</ThemedText>
-                        </Pressable>
+                        <View style={styles.spotMarker}>
+                          <TentIcon size={16} color="#ffffff" />
+                        </View>
                       </MapMarker>
                     );
                   })}
@@ -217,25 +215,33 @@ function Stepper({
         {label}
       </ThemedText>
       <View style={styles.stepperRow}>
-        <Pressable
+        <PressableScale
           onPress={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
+          haptic="selection"
           testID={`${testID}-minus`}
           accessibilityRole="button"
-          style={button(value > min)}>
-          <ThemedText>−</ThemedText>
-        </Pressable>
+          accessibilityLabel={`${t('trips.decrease')} ${label.toLowerCase()}`}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
+          <View style={button(value > min)}>
+            <ThemedText>−</ThemedText>
+          </View>
+        </PressableScale>
         <ThemedText type="subtitle" testID={`${testID}-value`} style={styles.stepValue}>
           {value}
         </ThemedText>
-        <Pressable
+        <PressableScale
           onPress={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
+          haptic="selection"
           testID={`${testID}-plus`}
           accessibilityRole="button"
-          style={button(value < max)}>
-          <ThemedText>＋</ThemedText>
-        </Pressable>
+          accessibilityLabel={`${t('trips.increase')} ${label.toLowerCase()}`}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
+          <View style={button(value < max)}>
+            <ThemedText>＋</ThemedText>
+          </View>
+        </PressableScale>
       </View>
     </View>
   );
@@ -301,7 +307,15 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     overflow: 'hidden',
   },
-  cutMarker: {
-    fontSize: 22,
+  // Pastille bivouac, alignée sur le marqueur de la fiche sentier.
+  spotMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#2e7d46',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

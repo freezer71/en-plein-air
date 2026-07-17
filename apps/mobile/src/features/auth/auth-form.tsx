@@ -155,9 +155,19 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
                   placeholder={t('auth.password')}
                   placeholderTextColor={theme.textSecondary}
                   secureTextEntry={!showPassword}
-                  textContentType={mode === 'login' ? 'password' : 'newPassword'}
-                  autoComplete={mode === 'login' ? 'password' : 'new-password'}
-                  passwordRules="minlength: 12;"
+                  // Pas de textContentType côté iOS : `newPassword` impose
+                  // l'overlay « mot de passe fort » et `password` détourne le
+                  // premier tap vers l'AutoFill (focus avalé, constaté sur
+                  // simulateur iOS 26). iOS détecte de toute façon le champ
+                  // sécurisé et propose l'enregistrement au trousseau à la
+                  // soumission. L'autofill Android garde ses hints.
+                  autoComplete={
+                    Platform.OS === 'android'
+                      ? mode === 'login'
+                        ? 'password'
+                        : 'new-password'
+                      : 'off'
+                  }
                   returnKeyType="go"
                   onSubmitEditing={() => void submit()}
                   value={password}

@@ -1,25 +1,35 @@
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { forwardRef, useImperativeHandle, useState } from 'react';
+import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
-  daylightLeftMin,
   formatDistanceM,
   formatDurationMin,
   nextBivouacSpot,
   weatherCodeInfo,
 } from '@epa/core';
-import { Button } from '@/components/ui/button';
+import { CloseIcon, SunsetIcon, TentIcon, WaterIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { WeatherChart } from '@/components/weather-chart';
 import { WeatherTimeline } from '@/components/weather-timeline';
 import { Radii, Spacing } from '@/constants/theme';
 import type { BivouacSpot, Forecast, TrailPoi } from '@/features/trails/api';
+import { daylightLeft, localNowIso } from '@/features/outing/daylight';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
 interface Props {
-  visible: boolean;
-  onClose: () => void;
   weather: Forecast | null;
   spots: BivouacSpot[] | null;
   /** POI OSM du sentier (points d'eau, aires de bivouac). */
@@ -30,154 +40,305 @@ interface Props {
   now?: string;
 }
 
+/** Poignée impérative : la pilule de guidage appelle `open()`. */
+export interface GuidanceWeatherSheetHandle {
+  open: () => void;
+}
+
 /** Heures entières écoulées depuis un horodatage ISO (fraîcheur météo). */
 function hoursSince(fetchedAt: string): number {
   return Math.floor((Date.now() - new Date(fetchedAt).getTime()) / 3_600_000);
 }
 
-function localNow(): string {
-  const d = new Date();
-  const pad = (v: number) => String(v).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+const SCREEN_H = Dimensions.get('window').height;
+const H_HIGH = Math.round(SCREEN_H * 0.8);
+const H_LOW = Math.round(SCREEN_H * 0.3);
+const EXPANDED = 0;
+const COLLAPSED = H_HIGH - H_LOW;
+const CLOSED = H_HIGH;
+const FLING = 700;
+const OPEN_SPRING = { damping: 22, stiffness: 220, mass: 0.7 } as const;
+const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
+
+type Snap = 'collapsed' | 'expanded';
 
 /**
- * Panneau « Météo & bivouac » du guidage : météo actuelle, jour restant
- * avant le coucher du soleil, prochain spot de bivouac suggéré devant soi,
- * et les prochaines heures (graphe + frise).
+ * Panneau « Météo & bivouac » du guidage sous forme de bottom sheet MAISON
+ * (gesture-handler + Reanimated, sans dépendance de sheet) : deux snap points
+ * — ~30 % (l'essentiel : jour restant, prochain spot, prochain point d'eau)
+ * et ~80 % (graphe + frise horaire). La carte reste visible et utilisable
+ * derrière au snap bas (pas de backdrop) ; un backdrop léger, dismissable,
+ * apparaît au snap haut. Fermable au geste (swipe/fling bas) comme au bouton
+ * (croix, testID guidance-weather-close) — indispensable pour VoiceOver.
+ *
+ * Piloté en impératif (`ref.open()`) plutôt que par une prop `visible` +
+ * effet : muter une shared value dans un effet est proscrit sous React
+ * Compiler. L'ouverture/fermeture se fait donc dans des gestionnaires.
  */
-export function GuidanceWeatherSheet({
-  visible,
-  onClose,
-  weather,
-  spots,
-  pois,
-  traveledM,
-  now = localNow(),
-}: Props) {
-  const theme = useTheme();
+export const GuidanceWeatherSheet = forwardRef<GuidanceWeatherSheetHandle, Props>(
+  function GuidanceWeatherSheet({ weather, spots, pois, traveledM, now = localNowIso() }, ref) {
+    const theme = useTheme();
+    const insets = useSafeAreaInsets();
 
-  const current = weather?.current;
-  const info = current ? weatherCodeInfo(current.weatherCode) : null;
-  const daylight = weather?.sunset
-    ? daylightLeftMin(now, weather.sunset, weather.sunrise)
-    : null;
-  const nightSoon = daylight != null && daylight > 0 && daylight < 60;
-  const nextSpot =
-    traveledM != null && spots?.length ? nextBivouacSpot(traveledM, spots) : null;
-  const waterPois = pois?.filter((p) => p.kind === 'water') ?? [];
-  const nextWater =
-    traveledM != null && waterPois.length
-      ? nextBivouacSpot(traveledM, waterPois)
-      : null;
-  const weatherAgeH = weather ? hoursSince(weather.fetchedAt) : 0;
+    const [mounted, setMounted] = useState(false);
+    const [snap, setSnap] = useState<Snap>('collapsed');
+    const ty = useSharedValue(CLOSED);
+    const startY = useSharedValue(0);
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}>
-      <ThemedView style={styles.container} testID="guidance-weather-sheet">
-        <View style={styles.header}>
-          <ThemedText type="subtitle">{t('outing.panelTitle')}</ThemedText>
-          <Button
-            label={t('outing.close')}
-            variant="ghost"
-            size="sm"
-            onPress={onClose}
-            testID="guidance-weather-close"
+    useImperativeHandle(ref, () => ({
+      open: () => {
+        setMounted(true);
+        setSnap('collapsed');
+        ty.value = withSpring(COLLAPSED, OPEN_SPRING);
+      },
+    }));
+
+    const close = () => {
+      ty.value = withTiming(CLOSED, { duration: 200 }, (finished) => {
+        'worklet';
+        if (finished) runOnJS(setMounted)(false);
+      });
+    };
+
+    const collapse = () => {
+      ty.value = withSpring(COLLAPSED, SNAP_SPRING);
+      setSnap('collapsed');
+    };
+
+    const pan = Gesture.Pan()
+      .activeOffsetY([-12, 12])
+      .onStart(() => {
+        startY.value = ty.value;
+      })
+      .onUpdate((e) => {
+        ty.value = Math.min(Math.max(startY.value + e.translationY, EXPANDED), CLOSED);
+      })
+      .onEnd((e) => {
+        const cur = ty.value;
+        const v = e.velocityY;
+        let target: number;
+        if (v > FLING) {
+          target = cur < COLLAPSED ? COLLAPSED : CLOSED;
+        } else if (v < -FLING) {
+          target = cur > COLLAPSED ? COLLAPSED : EXPANDED;
+        } else {
+          const cands = [EXPANDED, COLLAPSED, CLOSED];
+          target = cands[0]!;
+          let best = Math.abs(cur - target);
+          for (const c of cands) {
+            const d = Math.abs(cur - c);
+            if (d < best) {
+              best = d;
+              target = c;
+            }
+          }
+        }
+        if (target === CLOSED) {
+          runOnJS(close)();
+        } else {
+          ty.value = withSpring(target, SNAP_SPRING);
+          runOnJS(setSnap)(target === EXPANDED ? 'expanded' : 'collapsed');
+        }
+      });
+
+    const sheetStyle = useAnimatedStyle(() => ({
+      transform: [{ translateY: ty.value }],
+    }));
+    const backdropStyle = useAnimatedStyle(() => ({
+      opacity: interpolate(ty.value, [EXPANDED, COLLAPSED], [0.4, 0], Extrapolation.CLAMP),
+    }));
+
+    if (!mounted) return null;
+
+    const current = weather?.current;
+    const info = current ? weatherCodeInfo(current.weatherCode) : null;
+    const daylight = daylightLeft(weather, now);
+    const dim = daylight.nightSoon || daylight.nightFallen;
+    const nextSpot =
+      traveledM != null && spots?.length ? nextBivouacSpot(traveledM, spots) : null;
+    const waterPois = pois?.filter((p) => p.kind === 'water') ?? [];
+    const nextWater =
+      traveledM != null && waterPois.length
+        ? nextBivouacSpot(traveledM, waterPois)
+        : null;
+    const weatherAgeH = weather ? hoursSince(weather.fetchedAt) : 0;
+
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        <Animated.View
+          style={[styles.backdrop, backdropStyle]}
+          pointerEvents={snap === 'expanded' ? 'auto' : 'none'}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={collapse}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           />
-        </View>
+        </Animated.View>
 
-        <ScrollView contentContainerStyle={styles.content}>
-          {current && info && (
-            <ThemedText>
-              {info.emoji} {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
-              {Math.round(current.windSpeedKmh)} km/h
-            </ThemedText>
-          )}
+        <GestureDetector gesture={pan}>
+          <Animated.View
+            testID="guidance-weather-sheet"
+            style={[
+              styles.sheet,
+              { height: H_HIGH, backgroundColor: theme.background, paddingBottom: insets.bottom },
+              sheetStyle,
+            ]}>
+            <View style={styles.handleWrap}>
+              <View style={[styles.handle, { backgroundColor: theme.contour }]} />
+            </View>
 
-          {weather?.sunset && daylight != null && (
-            <ThemedText
-              testID="daylight-left"
-              style={nightSoon || daylight === 0 ? { color: theme.blaze } : undefined}>
-              🌄 {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
-              {daylight > 0
-                ? ` · ${t('outing.daylight', { left: formatDurationMin(daylight) })}`
-                : ` · ${t('outing.nightFallen')}`}
-            </ThemedText>
-          )}
+            <View style={styles.header}>
+              <ThemedText type="subtitle">{t('outing.panelTitle')}</ThemedText>
+              <PressableScale
+                onPress={close}
+                haptic="selection"
+                testID="guidance-weather-close"
+                accessibilityLabel={t('outing.close')}
+                hitSlop={10}
+                style={styles.iconBtn}>
+                <CloseIcon size={22} color={theme.text} />
+              </PressableScale>
+            </View>
 
-          {traveledM != null && (spots?.length ?? 0) > 0 && (
-            <View
-              style={[styles.spotCard, { borderColor: theme.contour }]}
-              testID="next-bivouac-spot">
-              {nextSpot ? (
-                <ThemedText type="small">
-                  {t('outing.nextSpot', {
-                    distance: formatDistanceM(nextSpot.alongM - traveledM),
-                  })}
-                  {nextSpot.waterDistM != null
-                    ? ` (${t('outing.nextSpotWater', { distance: formatDistanceM(nextSpot.waterDistM) })})`
-                    : ''}
-                </ThemedText>
-              ) : (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('outing.noNextSpot')}
+            <View style={styles.content}>
+              {current && info && (
+                <ThemedText>
+                  {info.emoji} {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
+                  {Math.round(current.windSpeedKmh)} km/h
                 </ThemedText>
               )}
-              {nextWater && (
-                <ThemedText type="small" testID="next-water">
-                  {t('outing.nextWater', {
-                    distance: formatDistanceM(nextWater.alongM - traveledM),
-                  })}
-                  {nextWater.potable === true
-                    ? ` (${t('trail.waterPotable').toLowerCase()})`
-                    : ` (${t('trail.waterUntreated').toLowerCase()})`}
+
+              {weather?.sunset && daylight.minutes != null && (
+                <View style={styles.iconRow} testID="daylight-left">
+                  <SunsetIcon size={18} color={dim ? theme.blaze : theme.text} />
+                  <ThemedText style={dim ? { color: theme.blaze } : undefined}>
+                    {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
+                    {daylight.minutes > 0
+                      ? ` · ${t('outing.daylight', { left: formatDurationMin(daylight.minutes) })}`
+                      : ` · ${t('outing.nightFallen')}`}
+                  </ThemedText>
+                </View>
+              )}
+
+              {traveledM != null && (spots?.length ?? 0) > 0 && (
+                <View
+                  style={[styles.spotCard, { borderColor: theme.contour }]}
+                  testID="next-bivouac-spot">
+                  <View style={styles.iconRow}>
+                    <TentIcon size={18} color={theme.text} />
+                    {nextSpot ? (
+                      <ThemedText type="small" style={styles.flex}>
+                        {t('outing.nextSpot', {
+                          distance: formatDistanceM(nextSpot.alongM - traveledM),
+                        })}
+                        {nextSpot.waterDistM != null
+                          ? ` (${t('outing.nextSpotWater', { distance: formatDistanceM(nextSpot.waterDistM) })})`
+                          : ''}
+                      </ThemedText>
+                    ) : (
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                        {t('outing.noNextSpot')}
+                      </ThemedText>
+                    )}
+                  </View>
+                  {nextWater && (
+                    <View style={styles.iconRow}>
+                      <WaterIcon size={18} color={theme.text} />
+                      <ThemedText type="small" testID="next-water" style={styles.flex}>
+                        {t('outing.nextWater', {
+                          distance: formatDistanceM(nextWater.alongM - traveledM),
+                        })}
+                        {nextWater.potable === true
+                          ? ` (${t('trail.waterPotable').toLowerCase()})`
+                          : ` (${t('trail.waterUntreated').toLowerCase()})`}
+                      </ThemedText>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {(weather?.hourly?.length ?? 0) > 0 && (
+                <>
+                  <WeatherChart hourly={weather!.hourly} />
+                  <WeatherTimeline hourly={weather!.hourly} />
+                </>
+              )}
+
+              {weatherAgeH >= 1 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('safety.weatherAge', { hours: weatherAgeH })}
                 </ThemedText>
               )}
             </View>
-          )}
-
-          {(weather?.hourly?.length ?? 0) > 0 && (
-            <>
-              <WeatherChart hourly={weather!.hourly} />
-              <WeatherTimeline hourly={weather!.hourly} />
-            </>
-          )}
-
-          {weatherAgeH >= 1 && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('safety.weatherAge', { hours: weatherAgeH })}
-            </ThemedText>
-          )}
-        </ScrollView>
-      </ThemedView>
-    </Modal>
-  );
-}
+          </Animated.View>
+        </GestureDetector>
+      </View>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#000000',
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    shadowColor: '#000000',
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -3 },
+    elevation: 12,
+  },
+  handleWrap: {
+    alignItems: 'center',
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.one,
+  },
+  handle: {
+    width: 40,
+    height: 5,
+    borderRadius: 999,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
     paddingBottom: Spacing.two,
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.five,
     gap: Spacing.three,
+  },
+  iconRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  flex: {
+    flex: 1,
   },
   spotCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three,
+    gap: Spacing.two,
   },
 });

@@ -19,7 +19,9 @@ function IconBase({
   children,
 }: IconProps & { children: ReactNode }): ReactElement {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    // pointerEvents none : les icônes sont décoratives — sans ça, la racine
+    // Svg intercepte le toucher et les boutons icône-seule ne cliquent plus.
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" pointerEvents="none">
       <G
         stroke={color}
         strokeWidth={2}

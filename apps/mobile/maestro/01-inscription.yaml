@@ -4,10 +4,28 @@ appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 - extendedWaitUntil:
-    visible: "Sentiers"
+    visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
 - tapOn: "Profil"
+- waitForAnimationToEnd:
+    timeout: 3000
+# Les jetons vivent en keychain et survivent au clearState : se déconnecter
+# d'abord si une session traîne d'un passage précédent.
+- runFlow:
+    when:
+      visible: "Se déconnecter"
+    commands:
+      - tapOn: "Se déconnecter"
+      - waitForAnimationToEnd:
+          timeout: 3000
 - extendedWaitUntil:
     visible: "Se connecter"
     timeout: 10000
@@ -21,12 +39,27 @@ appId: app.koumalabs.enpleinair
 - tapOn:
     id: "auth-email"
 - inputText: ${EMAIL}
+# Simulateur iOS 26 : un champ `secureTextEntry` avale le focus des taps
+# synthétiques — on affiche le mot de passe (toggle) le temps de la saisie.
+- tapOn:
+    id: "auth-toggle-password"
 - tapOn:
     id: "auth-password"
 - inputText: "un mot de passe solide"
-- hideKeyboard
+- tapOn:
+    id: "auth-toggle-password"
 - tapOn:
     id: "auth-submit"
+# Le prompt trousseau iOS (« Enregistrer le mot de passe ? ») est hors de
+# l'arbre d'accessibilité : tap aveugle sur « Plus tard », inoffensif sinon.
+- waitForAnimationToEnd:
+    timeout: 6000
+- tapOn:
+    point: 32%,64%
+- waitForAnimationToEnd:
+    timeout: 2500
+# L'inscription dépose sur l'Explorer : revenir au Profil pour vérifier.
+- tapOn: "Profil"
 - extendedWaitUntil:
     visible: "Connecté en tant que"
     timeout: 15000

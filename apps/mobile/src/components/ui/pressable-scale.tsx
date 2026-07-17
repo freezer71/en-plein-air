@@ -21,7 +21,11 @@ export interface PressableScaleProps extends PressableProps {
   haptic?: 'selection' | 'success' | 'warning' | 'impact';
   /** Échelle atteinte à l'enfoncement — défaut 0.97. */
   scaleTo?: number;
-  /** Style du conteneur animé (jamais transmis au Pressable). */
+  /**
+   * Style appliqué au Pressable animé lui-même : les positionnements absolus
+   * des consommateurs (pilules de carte…) restent effectifs — un conteneur
+   * interne les rendrait inertes (frame nulle du parent).
+   */
   style?: StyleProp<ViewStyle>;
 }
 
@@ -76,17 +80,18 @@ export function PressableScale({
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       accessibilityRole={accessibilityRole ?? 'button'}
+      style={[style, animatedStyle]}
       {...rest}>
-      {(state) => (
-        <Animated.View style={[style, animatedStyle]}>
-          {typeof children === 'function' ? children(state) : children}
-        </Animated.View>
-      )}
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }
+
+// Un seul nœud : le style consommateur (dont position absolue) et le transform
+// animé cohabitent sur le Pressable lui-même.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);

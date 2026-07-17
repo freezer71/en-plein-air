@@ -1,14 +1,18 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { MAP_STYLES, otherMapStyle, useMapStyle } from '@/lib/map-styles';
 
 /**
  * Pilule de bascule du fond de carte, posée en surimpression des cartes.
  * Affiche le fond vers lequel on bascule (« IGN » quand la carte libre est
- * active, et inversement).
+ * active, et inversement). Couleurs adaptées au thème (crème en clair, encre
+ * en sombre) pour rester lisible sur une carte devenue sombre.
  */
 export function MapStyleToggle() {
+  const theme = useTheme();
   const styleId = useMapStyle((s) => s.styleId);
   const toggle = useMapStyle((s) => s.toggle);
   const target = MAP_STYLES[otherMapStyle(styleId)];
@@ -16,20 +20,31 @@ export function MapStyleToggle() {
 
   return (
     <>
-      <Pressable
+      <PressableScale
+        haptic="selection"
         onPress={toggle}
         testID="map-style-toggle"
+        accessibilityRole="button"
         accessibilityLabel={t('map.toggleTo', { label: t(target.labelKey) })}
-        style={styles.button}>
-        <Text style={styles.text}>{t(target.shortKey)}</Text>
-      </Pressable>
-      {attribution && <Text style={styles.attribution}>{attribution}</Text>}
+        style={[
+          styles.button,
+          { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+        ]}>
+        <Text style={[styles.text, { color: theme.text }]}>{t(target.shortKey)}</Text>
+      </PressableScale>
+      {attribution && (
+        <Text
+          style={[
+            styles.attribution,
+            { color: theme.textSecondary, backgroundColor: theme.background + 'cc' },
+          ]}>
+          {attribution}
+        </Text>
+      )}
     </>
   );
 }
 
-// Couleurs fixes : la pilule flotte sur la carte (toujours claire), comme
-// les marqueurs-pilules de l'explorateur.
 const styles = StyleSheet.create({
   button: {
     position: 'absolute',
@@ -38,9 +53,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: 'rgba(246, 243, 234, 0.95)',
     borderWidth: 1,
-    borderColor: '#d8d2c2',
     shadowColor: '#000000',
     shadowOpacity: 0.2,
     shadowRadius: 3,
@@ -48,20 +61,22 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   text: {
-    color: '#1e3a2b',
     fontSize: 12,
     fontWeight: '700',
   },
+  // Relevée au-dessus du wordmark MapLibre (bas-gauche) pour cohabiter sans le
+  // chevaucher — auparavant collée en bas à gauche, elle le recouvrait.
   attribution: {
     // Bas-DROITE : le wordmark MapLibre occupe le bas-gauche, on ne le recouvre
     // plus (les contrôles carte sont en haut-droite, ce coin est libre).
+    // Relevée à 44 : sur la fiche, la feuille de contenu chevauche le bas du
+    // header carte (~16 pt + arrondi) et masquait l'attribution à 24.
     position: 'absolute',
-    bottom: 4,
+    bottom: 44,
     right: 8,
     fontSize: 10,
-    color: '#1e3a2b',
-    backgroundColor: 'rgba(246, 243, 234, 0.8)',
     paddingHorizontal: 4,
+    paddingVertical: 1,
     borderRadius: 4,
     overflow: 'hidden',
   },

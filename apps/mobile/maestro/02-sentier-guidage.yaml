@@ -5,8 +5,16 @@ appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 # Purger une éventuelle sortie active : la reprise automatique rouvre le
-# guidage au lancement — on la termine pour partir d'un état propre.
+# guidage au lancement. On la termine (Terminer → confirmation → récap →
+# fermeture) pour partir d'un état propre.
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:
@@ -16,9 +24,25 @@ appId: app.koumalabs.enpleinair
     commands:
       - tapOn:
           id: "outing-finish"
+      - tapOn: "Terminer la sortie"
+      - runFlow:
+          when:
+            visible:
+              id: "recap-screen"
+          commands:
+            - tapOn:
+                id: "recap-close"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
+# Écarter la bulle du menu dev (expo-dev-client) du coin haut-droit : sa zone
+# tactile élargie avale les taps des éléments qui s'y trouvent (bandeau retour).
+- swipe:
+    start: 90%, 12%
+    end: 90%, 72%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 1500
 # L'Explorer ouvre en mode carte : basculer en liste pour viser le sentier.
 - tapOn:
     id: "explore-toggle-mode"
@@ -66,7 +90,9 @@ appId: app.koumalabs.enpleinair
     id: "map-orientation"
 - takeScreenshot: shots/guidage-sur-trace
 
-# Panneau « Météo & bivouac » : jour restant, prochain spot, prochaines heures.
+# Panneau « Météo & bivouac » (bottom sheet maison) : jour restant, prochain
+# spot, prochaines heures. Ouverture par la pilule, fermeture par SWIPE bas
+# (taper « Fermer » ouvrirait le menu dev d'expo-dev-client).
 - tapOn:
     id: "guidance-weather"
 - extendedWaitUntil:
@@ -78,8 +104,10 @@ appId: app.koumalabs.enpleinair
 - assertVisible:
     id: "next-bivouac-spot"
 - takeScreenshot: shots/guidage-meteo
-- tapOn:
-    id: "guidance-weather-close"
+- swipe:
+    start: 50%, 78%
+    end: 50%, 98%
+    duration: 200
 - extendedWaitUntil:
     visible: "Restant"
     timeout: 8000
@@ -137,9 +165,27 @@ appId: app.koumalabs.enpleinair
     id: "outing-marker-tente"
 - takeScreenshot: shots/guidage-reprise
 
-# Terminer efface la sortie active : plus de reprise au prochain lancement.
+# Terminer : confirmation (Alert) → récap de sortie → fermeture vers Explorer.
 - tapOn:
     id: "outing-finish"
+- extendedWaitUntil:
+    visible: "Terminer la sortie"
+    timeout: 8000
+- tapOn: "Terminer la sortie"
+- extendedWaitUntil:
+    visible:
+      id: "recap-screen"
+    timeout: 12000
+- assertVisible:
+    id: "recap-share"
+- takeScreenshot: shots/guidage-recap
+- tapOn:
+    id: "recap-close"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 15000
+
+# Plus de reprise fantôme : au prochain lancement, retour direct à l'Explorer.
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
