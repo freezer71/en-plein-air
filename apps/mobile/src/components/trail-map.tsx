@@ -70,6 +70,12 @@ interface TrailMapProps {
    * (fiche sentier en parallaxe). Défaut : 0.
    */
   overlayTopInset?: number;
+  /** Ouvrir/fermer la vue 3D (absent = bouton 3D masqué — guidage seulement). */
+  onToggle3d?: () => void;
+  /** Vue 3D actuellement ouverte. */
+  is3d?: boolean;
+  /** 3D indisponible (hors-ligne) : bouton grisé. */
+  disabled3d?: boolean;
   children?: ReactNode;
 }
 
@@ -138,6 +144,9 @@ export function TrailMap({
   cinematicIntro = true,
   highlightPoint,
   overlayTopInset = 0,
+  onToggle3d,
+  is3d = false,
+  disabled3d = false,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
@@ -419,6 +428,7 @@ export function TrailMap({
           following={userFix ? following : false}
           onToggleOrientation={toggleOrientation}
           courseUp={courseUp}
+          {...(onToggle3d ? { onToggle3d, is3d, disabled3d } : {})}
         />
       </View>
     </View>
