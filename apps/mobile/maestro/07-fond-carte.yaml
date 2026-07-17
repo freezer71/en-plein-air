@@ -4,6 +4,13 @@
 appId: app.koumalabs.enpleinair
 ---
 - launchApp
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 - openLink: enpleinair://sentier/col-de-tricot-5332686
 - extendedWaitUntil:
     visible: "Col de Tricot"

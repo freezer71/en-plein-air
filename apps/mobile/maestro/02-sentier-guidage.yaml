@@ -5,6 +5,13 @@ appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 # Purger une éventuelle sortie active : la reprise automatique rouvre le
 # guidage au lancement — on la termine pour partir d'un état propre.
 - waitForAnimationToEnd:

@@ -3,7 +3,11 @@
     "name": "En Plein Air",
     "tagline": "Randonnées et bivouacs, guidés en toute sécurité",
     "eyebrow": "Suivez le balisage",
-    "offlineData": "📡 Hors ligne — données enregistrées il y a {{age}}"
+    "offlineLabel": "Hors ligne",
+    "offlineData": "Hors ligne — données enregistrées il y a {{age}}",
+    "pilotZoneTitle": "Zone pilote : la vallée de Chamonix",
+    "pilotZoneCta": "Voir la vallée",
+    "pilotZoneChip": "Vallée de Chamonix"
   },
   "landing": {
     "meta": {
@@ -471,5 +475,20 @@
     "previous": "Précédent",
     "next": "Suivant",
     "page": "Page {{page}}"
+  },
+  "welcome": {
+    "title": "Bienvenue en plein air",
+    "subtitle": "La montagne balisée dans votre poche — on commence par la vallée de Chamonix.",
+    "promiseTrails": "Des sentiers balisés, au départ de chaque randonnée.",
+    "promiseOffline": "Le guidage GPS reste lisible même sans réseau.",
+    "promiseWeather": "La météo d'altitude, au point exact du sentier.",
+    "explore": "Explorer la vallée de Chamonix",
+    "locate": "Utiliser ma position",
+    "skip": "Passer"
+  },
+  "toast": {
+    "welcome": "Bienvenue {{name}} !",
+    "gpxImported": "Trace importée",
+    "gpxError": "Import impossible. Vérifiez le fichier GPX."
   }
 }

@@ -1,12 +1,13 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { OfflineBanner } from '@/components/offline-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -14,10 +15,13 @@ import { UserTrailRow } from '@/components/user-trail-row';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { importUserTrail, useUserTrails } from '@/features/user-trails/api';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
+import { showToast } from '@/lib/toast';
 
 /** Onglet « Mes traces » : import de fichiers GPX privés + liste. */
 export default function MesTracesScreen() {
+  const theme = useTheme();
   const sessionStatus = useSession((s) => s.status);
   const signedIn = sessionStatus === 'signedIn';
   const traces = useUserTrails(signedIn);
@@ -30,6 +34,21 @@ export default function MesTracesScreen() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [signedIn]),
   );
+
+  // Pull-to-refresh : indicateur éteint seulement après un cycle de chargement
+  // complet, pour ne pas le couper avant que le reload n'ait démarré.
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSawLoading = useRef(false);
+  const onRefresh = useCallback(() => {
+    refreshSawLoading.current = false;
+    setRefreshing(true);
+    traces.reload();
+  }, [traces.reload]);
+  useEffect(() => {
+    if (!refreshing) return;
+    if (traces.loading) refreshSawLoading.current = true;
+    else if (refreshSawLoading.current) setRefreshing(false);
+  }, [refreshing, traces.loading]);
 
   const pickAndImport = async () => {
     setError(null);
@@ -46,11 +65,14 @@ export default function MesTracesScreen() {
       const err = await importUserTrail(name, gpx);
       if (err) {
         setError(t('userTrails.importError'));
+        showToast(t('toast.gpxError'), 'error');
       } else {
         traces.reload();
+        showToast(t('toast.gpxImported'), 'success');
       }
     } catch {
       setError(t('userTrails.importError'));
+      showToast(t('toast.gpxError'), 'error');
     } finally {
       setImporting(false);
     }
@@ -67,6 +89,8 @@ export default function MesTracesScreen() {
         <ThemedText type="small" themeColor="textSecondary">
           {t('userTrails.subtitle')}
         </ThemedText>
+
+        {signedIn && <OfflineBanner stale={traces.stale} storedAt={traces.storedAt} />}
 
         {sessionStatus === 'signedOut' && (
           <View style={styles.messageBox}>
@@ -97,19 +121,29 @@ export default function MesTracesScreen() {
               )}
             </View>
 
-            {traces.loading ? (
+            {traces.loading && !refreshing && traces.data == null ? (
               <ActivityIndicator style={styles.loader} />
             ) : (
               <FlatList
                 data={traces.data ?? []}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={theme.blaze}
+                    colors={[theme.blaze]}
+                  />
+                }
                 ListEmptyComponent={
-                  <View style={styles.messageBox}>
-                    <ThemedText style={styles.centered} themeColor="textSecondary">
-                      {t('userTrails.empty')}
-                    </ThemedText>
-                  </View>
+                  refreshing ? null : (
+                    <View style={styles.messageBox}>
+                      <ThemedText style={styles.centered} themeColor="textSecondary">
+                        {t('userTrails.empty')}
+                      </ThemedText>
+                    </View>
+                  )
                 }
                 renderItem={({ item }) => <UserTrailRow trail={item} />}
               />

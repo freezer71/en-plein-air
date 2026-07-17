@@ -1,31 +1,53 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { OfflineBanner } from '@/components/offline-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailRow } from '@/components/trail-row';
+import { TrailRowSkeleton } from '@/components/trail-row-skeleton';
 import { Button } from '@/components/ui/button';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useSavedTrails } from '@/features/trails/api';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
+
+const SKELETON_ROWS = [0, 1, 2, 3, 4];
 
 /** Onglet Favoris : les sentiers sauvegardés, synchronisés avec le site. */
 export default function FavorisScreen() {
+  const theme = useTheme();
   const sessionStatus = useSession((s) => s.status);
-  const saved = useSavedTrails(sessionStatus === 'signedIn');
+  const signedIn = sessionStatus === 'signedIn';
+  const saved = useSavedTrails(signedIn);
 
   // Un favori ajouté ailleurs (fiche, web) doit apparaître au retour ici.
   useFocusEffect(
     useCallback(() => {
-      if (sessionStatus === 'signedIn') saved.reload();
+      if (signedIn) saved.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionStatus]),
   );
+
+  // Pull-to-refresh : rejoue le reload sans retomber sur les fantômes (qui ne
+  // s'affichent qu'au premier chargement, quand aucune donnée n'est encore là).
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSawLoading = useRef(false);
+  const onRefresh = useCallback(() => {
+    refreshSawLoading.current = false;
+    setRefreshing(true);
+    saved.reload();
+  }, [saved.reload]);
+  useEffect(() => {
+    if (!refreshing) return;
+    if (saved.loading) refreshSawLoading.current = true;
+    else if (refreshSawLoading.current) setRefreshing(false);
+  }, [refreshing, saved.loading]);
 
   return (
     <ThemedView style={styles.container}>
@@ -38,6 +60,8 @@ export default function FavorisScreen() {
         <ThemedText type="small" themeColor="textSecondary">
           {t('favorites.subtitle')}
         </ThemedText>
+
+        {signedIn && <OfflineBanner stale={saved.stale} storedAt={saved.storedAt} />}
 
         {sessionStatus === 'signedOut' && (
           <View style={styles.messageBox}>
@@ -52,27 +76,43 @@ export default function FavorisScreen() {
           </View>
         )}
 
-        {sessionStatus === 'signedIn' && saved.loading && (
-          <ActivityIndicator style={styles.loader} />
+        {/* Fantômes au tout premier chargement seulement — pas pendant un
+            pull-to-refresh, où la liste (et son indicateur) doit rester. */}
+        {signedIn && saved.loading && !refreshing && saved.data == null && (
+          <View style={styles.listContent}>
+            {SKELETON_ROWS.map((k) => (
+              <TrailRowSkeleton key={k} />
+            ))}
+          </View>
         )}
 
-        {sessionStatus === 'signedIn' && !saved.loading && (
+        {signedIn && !(saved.loading && !refreshing && saved.data == null) && (
           <FlatList
             data={saved.data ?? []}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={theme.blaze}
+                colors={[theme.blaze]}
+              />
+            }
             ListEmptyComponent={
-              <View style={styles.messageBox}>
-                <ThemedText style={styles.centered} themeColor="textSecondary">
-                  {t('favorites.empty')}
-                </ThemedText>
-                <Button
-                  label={t('favorites.explore')}
-                  variant="secondary"
-                  onPress={() => router.push('/')}
-                  testID="favoris-explore"
-                />
-              </View>
+              refreshing ? null : (
+                <View style={styles.messageBox}>
+                  <ThemedText style={styles.centered} themeColor="textSecondary">
+                    {t('favorites.empty')}
+                  </ThemedText>
+                  <Button
+                    label={t('favorites.explore')}
+                    variant="secondary"
+                    onPress={() => router.push('/')}
+                    testID="favoris-explore"
+                  />
+                </View>
+              )
             }
             renderItem={({ item }) => <TrailRow trail={item} />}
           />
@@ -95,9 +135,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     marginTop: Spacing.three,
-  },
-  loader: {
-    marginTop: Spacing.six,
   },
   messageBox: {
     marginTop: Spacing.six,

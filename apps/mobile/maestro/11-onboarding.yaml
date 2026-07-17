@@ -1,0 +1,35 @@
+# Onboarding du tout premier lancement : après un clearState (marqueur
+# « bienvenue vue » effacé), l'écran de bienvenue s'affiche. « Explorer la
+# vallée de Chamonix » le ferme et ramène sur l'Explorer.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    clearState: true
+# Le clearState oublie l'URL du serveur Metro : le dev client rouvre sur son
+# écran de saisie — on retape sur l'adresse mémorisée pour recharger le bundle.
+- runFlow:
+    when:
+      visible: "Enter URL manually"
+    commands:
+      - tapOn: "http://192.168.0.31:8081"
+# L'écran de bienvenue intercepte le premier lancement.
+- extendedWaitUntil:
+    visible:
+      id: "welcome-screen"
+    timeout: 30000
+- assertVisible:
+    id: "welcome-screen"
+- assertVisible:
+    id: "welcome-explore"
+- assertVisible:
+    id: "welcome-locate"
+- assertVisible:
+    id: "welcome-skip"
+- takeScreenshot: shots/onboarding-bienvenue
+# « Explorer la vallée de Chamonix » ferme l'onboarding et ramène sur l'Explorer.
+- tapOn:
+    id: "welcome-explore"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+- takeScreenshot: shots/onboarding-explorer
