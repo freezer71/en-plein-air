@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { CompassIcon, MountainIcon } from '@/components/icons';
+import { CompassIcon, CubeIcon, MountainIcon } from '@/components/icons';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
@@ -23,6 +23,12 @@ interface MapControlsProps {
   onToggleOrientation?: () => void;
   /** Carte actuellement orientée selon la direction de marche. */
   courseUp?: boolean;
+  /** Ouvrir/fermer la vue 3D (absent = bouton masqué — guidage seulement). */
+  onToggle3d?: () => void;
+  /** Vue 3D actuellement ouverte. */
+  is3d?: boolean;
+  /** 3D indisponible (hors-ligne) : bouton grisé, non actionnable. */
+  disabled3d?: boolean;
 }
 
 /**
@@ -39,6 +45,9 @@ export function MapControls({
   following = false,
   onToggleOrientation,
   courseUp = false,
+  onToggle3d,
+  is3d = false,
+  disabled3d = false,
 }: MapControlsProps) {
   const theme = useTheme();
   const reliefEnabled = useMapStyle((s) => s.reliefEnabled);
@@ -48,6 +57,18 @@ export function MapControls({
 
   return (
     <View style={styles.column} pointerEvents="box-none">
+      {onToggle3d && (
+        <ControlButton
+          face={face}
+          label={disabled3d ? t('map.view3dOffline') : is3d ? t('map.view3dOff') : t('map.view3dOn')}
+          testID="map-3d"
+          onPress={onToggle3d}
+          haptic="selection"
+          active={is3d}
+          disabled={disabled3d}
+          renderIcon={(color) => <CubeIcon size={20} color={color} />}
+        />
+      )}
       <ControlButton
         face={face}
         label={reliefEnabled ? t('map.reliefOff') : t('map.reliefOn')}
@@ -116,6 +137,7 @@ function ControlButton({
   testID,
   onPress,
   active = false,
+  disabled = false,
   glyphStyle,
   haptic,
 }: {
@@ -126,23 +148,25 @@ function ControlButton({
   testID: string;
   onPress: () => void;
   active?: boolean;
+  disabled?: boolean;
   glyphStyle?: object;
   haptic?: 'selection';
 }) {
   const fg = active ? ACTIVE_FG : face.fg;
   return (
     <PressableScale
-      onPress={onPress}
-      {...(haptic ? { haptic } : {})}
+      onPress={disabled ? () => {} : onPress}
+      {...(haptic && !disabled ? { haptic } : {})}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
+      accessibilityState={{ selected: active, disabled }}
       hitSlop={6}
       style={[
         styles.button,
         { backgroundColor: face.bg, borderColor: face.border },
         active && { backgroundColor: '#1e3a2b', borderColor: '#1e3a2b' },
+        disabled && styles.buttonDisabled,
       ]}>
       {renderIcon ? (
         renderIcon(fg)
@@ -172,6 +196,9 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
+  },
+  buttonDisabled: {
+    opacity: 0.4,
   },
   glyph: {
     fontSize: 18,

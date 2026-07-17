@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- maplibre-gl est inliné à la génération de index.html (aucun CDN) : voir
+         scripts/build-three-d.mjs. Ce fichier .template est la source. -->
+    <style>/*__MAPLIBRE_CSS__*/</style>
+    <style>
+      html,
+      body,
+      #map {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        background: #0a100c;
+        overflow: hidden;
+      }
+      .maplibregl-ctrl-attrib {
+        font-size: 9px;
+      }
+      .maplibregl-ctrl-bottom-left,
+      .maplibregl-ctrl-top-left,
+      .maplibregl-ctrl-top-right {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script>/*__MAPLIBRE_JS__*/</script>
+    <script>
+      (function () {
+        var TERRARIUM =
+          'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+        var ORTHO =
+          'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile' +
+          '&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM' +
+          '&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+        var PITCH = 68;
+
+        function post(m) {
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify(m));
+          }
+        }
+
+        var map = null;
+        var marker = null;
+
+        try {
+          map = new maplibregl.Map({
+            container: 'map',
+            center: [6.8, 45.94],
+            zoom: 13,
+            pitch: PITCH,
+            bearing: 0,
+            maxPitch: 80,
+            attributionControl: { compact: true },
+            style: {
+              version: 8,
+              sources: {
+                ortho: {
+                  type: 'raster',
+                  tiles: [ORTHO],
+                  tileSize: 256,
+                  maxzoom: 19,
+                  attribution: '© IGN — Géoplateforme',
+                },
+                dem: {
+                  type: 'raster-dem',
+                  tiles: [TERRARIUM],
+                  tileSize: 256,
+                  maxzoom: 15,
+                  encoding: 'terrarium',
+                  attribution: 'Terrain : Mapzen/AWS',
+                },
+              },
+              layers: [{ id: 'ortho', type: 'raster', source: 'ortho' }],
+              terrain: { source: 'dem', exaggeration: 1.5 },
+              // `sky` est une propriété top-level du style dans maplibre-gl
+              // (pas une couche de type "sky", qui n'existe pas ici).
+              sky: {
+                'sky-color': '#74b3e6',
+                'sky-horizon-blend': 0.5,
+                'horizon-color': '#dfeefb',
+                'horizon-fog-blend': 0.6,
+                'fog-color': '#e8f0f7',
+                'fog-ground-blend': 0.2,
+              },
+            },
+          });
+
+          // WKWebView : le canvas est parfois dimensionné avant la taille
+          // finale de la vue. On force le recalage.
+          window.addEventListener('resize', function () { map.resize(); });
+          setTimeout(function () { map.resize(); }, 300);
+          setTimeout(function () { map.resize(); }, 1500);
+          map.on('load', function () {
+            map.resize();
+            map.setTerrain({ source: 'dem', exaggeration: 1.5 });
+            post({ type: 'ready' });
+          });
+          map.on('error', function (e) {
+            // Erreurs de tuiles isolées : non fatales (on n'échoue pas la vue).
+            var msg = e && e.error ? String(e.error.message || e.error) : 'map error';
+            post({ type: 'error', message: msg });
+          });
+        } catch (err) {
+          post({ type: 'fatal', message: String(err) });
+        }
+
+        function drawRoute(coords) {
+          var data = {
+            type: 'Feature',
+            geometry: { type: 'LineString', coordinates: coords },
+          };
+          if (map.getSource('route')) {
+            map.getSource('route').setData(data);
+          } else {
+            map.addSource('route', { type: 'geojson', data: data });
+            map.addLayer({
+              id: 'route-casing',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.85 },
+            });
+            map.addLayer({
+              id: 'route-line',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              paint: { 'line-color': '#c0331b', 'line-width': 4 },
+            });
+          }
+          // Cadrage initial pitché sur le milieu du tracé (sans position GPS
+          // encore) — fitBounds remettrait la caméra à plat. Dès le premier
+          // fix, __updatePosition recentre sur l'utilisateur.
+          try {
+            var mid = coords[Math.floor(coords.length / 2)];
+            map.jumpTo({ center: mid, zoom: 14.5, pitch: PITCH, bearing: 0 });
+          } catch (e) {}
+        }
+
+        window.__setRoute = function (coords) {
+          if (!map || !coords || !coords.length) return;
+          if (map.isStyleLoaded()) drawRoute(coords);
+          else map.once('load', function () { drawRoute(coords); });
+        };
+
+        window.__updatePosition = function (lng, lat, bearing) {
+          if (!map) return;
+          if (!marker) {
+            var el = document.createElement('div');
+            el.style.cssText =
+              'width:18px;height:18px;border-radius:9px;background:#2e7d46;' +
+              'border:3px solid #fff;box-shadow:0 0 5px rgba(0,0,0,.55)';
+            marker = new maplibregl.Marker({ element: el })
+              .setLngLat([lng, lat])
+              .addTo(map);
+          } else {
+            marker.setLngLat([lng, lat]);
+          }
+          map.easeTo({
+            center: [lng, lat],
+            bearing: typeof bearing === 'number' && bearing >= 0 ? bearing : map.getBearing(),
+            pitch: PITCH,
+            zoom: 15,
+            duration: 900,
+          });
+        };
+      })();
+    </script>
+  </body>
+</html>

@@ -65,6 +65,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedView } from '@/components/themed-view';
+import { Terrain3DView } from '@/components/terrain-3d-view';
 import { MapLine, MapMarker, TrailMap } from '@/components/trail-map';
 import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
 import {
@@ -81,6 +82,7 @@ import {
   useTrailPois,
   useWeather,
 } from '@/features/trails/api';
+import { useConnectivity } from '@/hooks/use-connectivity';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
@@ -137,6 +139,9 @@ export default function OutingScreen() {
 
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [fix, setFix] = useState<LatLng | null>(null);
+  // Vue 3D scénique (WebView maplibre-gl), non-default, en ligne seulement.
+  const [show3d, setShow3d] = useState(false);
+  const { offline } = useConnectivity();
   const [guidance, setGuidance] = useState<GuidanceState | null>(null);
   const subscription = useRef<Location.LocationSubscription | null>(null);
   // Dernier fix reçu : re-soumis périodiquement à l'arrêt (voir plus bas).
@@ -451,7 +456,13 @@ export default function OutingScreen() {
         <Stack.Screen options={{ title: trail.name, headerBackTitle: '' }} />
 
         <View style={styles.mapContainer}>
-          <TrailMap line={line} userFix={fix} userCourse={orientation}>
+          <TrailMap
+            line={line}
+            userFix={fix}
+            userCourse={orientation}
+            onToggle3d={() => setShow3d((v) => !v)}
+            is3d={show3d && !offline}
+            disabled3d={offline}>
             <>
               {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
                   mêmes pastilles que la fiche, rendus AVANT les marqueurs
@@ -639,6 +650,17 @@ export default function OutingScreen() {
               <PinIcon size={16} color={INK_SOLID} />
               <Text style={styles.pillText}>{t('outing.mark')}</Text>
             </PressableScale>
+          )}
+
+          {/* Vue 3D scénique par-dessus la carte 2D (le tracking continue
+              derrière). En ligne seulement ; le 2D reste l'instrument fiable. */}
+          {show3d && !offline && (
+            <Terrain3DView
+              line={line}
+              fix={fix}
+              course={orientation}
+              onClose={() => setShow3d(false)}
+            />
           )}
         </View>
 

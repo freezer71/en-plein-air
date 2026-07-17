@@ -345,7 +345,12 @@
     "styleIgn": "Plan IGN",
     "styleIgnShort": "IGN",
     "toggleTo": "Fond de carte : passer à {{label}}",
-    "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build."
+    "unavailable": "Carte indisponible dans Expo Go — utilisez un dev build.",
+    "view3dOn": "Vue 3D",
+    "view3dOff": "Vue 2D",
+    "view3dOffline": "3D indisponible hors-ligne",
+    "view3dClose": "Fermer la vue 3D",
+    "view3dError": "Vue 3D indisponible — vérifiez votre connexion."
   },
   "offline": {
     "download": "Télécharger la carte hors-ligne",

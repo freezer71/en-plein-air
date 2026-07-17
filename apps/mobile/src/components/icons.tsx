@@ -284,6 +284,18 @@ export function MountainIcon(props: IconProps): ReactElement {
   );
 }
 
+/** Cube isométrique : évoque la vue 3D (distinct de la montagne = relief). */
+export function CubeIcon(props: IconProps): ReactElement {
+  return (
+    <IconBase {...props}>
+      <Path d="M12 2.5 L20.5 7 L20.5 17 L12 21.5 L3.5 17 L3.5 7 Z" />
+      <Path d="M12 21.5 L12 11.5" />
+      <Path d="M12 11.5 L20.5 7" />
+      <Path d="M12 11.5 L3.5 7" />
+    </IconBase>
+  );
+}
+
 /** Boussole : cadran + aiguille losange. */
 export function CompassIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
   return (
