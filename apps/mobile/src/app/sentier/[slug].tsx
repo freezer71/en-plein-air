@@ -71,7 +71,7 @@ import { MAP_STYLES } from '@/lib/map-styles';
 import { weatherCodeLabel } from '@/lib/weather';
 
 /** Header carte plein cadre qui coulisse en parallaxe sous le contenu. */
-const HEADER_HEIGHT = 340;
+const HEADER_HEIGHT = 400;
 
 const KINDS: CheckpointKind[] = ['bivouac', 'eau', 'ravitaillement', 'repos', 'vue', 'autre'];
 
@@ -310,9 +310,13 @@ export default function TrailDetailScreen() {
           <TrailMap
             line={line}
             highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
-            // 110 : sous le titre transparent ET hors de la zone tactile étendue
-            // de la bulle dev d'expo-dev-client (~170 pt), qui avale les taps.
-            overlayTopInset={insets.top + 110}
+            // 56 : juste sous le rang back/titre transparent. La colonne de
+            // contrôles (pilule + 4 boutons ≈ 252 pt sous cet inset) doit
+            // tenir dans HEADER_HEIGHT − 16 (la feuille recouvre le bas du
+            // bandeau) — recalculer si l'un des deux change. La bulle
+            // d'expo-dev-client qui avale les taps est un problème de dev :
+            // elle se contourne dans les flows Maestro, pas ici.
+            overlayTopInset={insets.top + 56}
             onLongPress={signedIn ? (lngLat) => setDraft(lngLat) : undefined}>
             {(spots.data ?? []).map((spot, i) => (
               <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
@@ -436,6 +440,13 @@ export default function TrailDetailScreen() {
                     </ThemedText>
                   )}
                 </>
+              )}
+              {/* Absence d'eau explicite (POI chargés, zéro point d'eau) :
+                  info de sécurité, pas un simple vide. */}
+              {pois.data != null && waterCount === 0 && (
+                <ThemedText type="small" themeColor="textSecondary" testID="poi-no-water">
+                  {t('trail.noWater')}
+                </ThemedText>
               )}
               {!signedIn ? (
                 <ThemedText type="small" themeColor="textSecondary">

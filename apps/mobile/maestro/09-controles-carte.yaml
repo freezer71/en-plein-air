@@ -12,7 +12,8 @@ appId: app.koumalabs.enpleinair
     commands:
       - tapOn:
           id: "welcome-skip"
-# Purger une éventuelle sortie active (reprise automatique du guidage).
+# Purger une éventuelle sortie active (reprise automatique du guidage) :
+# Terminer → confirmation → récap → fermeture.
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:
@@ -22,6 +23,16 @@ appId: app.koumalabs.enpleinair
     commands:
       - tapOn:
           id: "outing-finish"
+      - extendedWaitUntil:
+          visible: "Terminer la sortie"
+          timeout: 8000
+      - tapOn: "Terminer la sortie"
+      - extendedWaitUntil:
+          visible:
+            id: "recap-close"
+          timeout: 15000
+      - tapOn:
+          id: "recap-close"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 25000

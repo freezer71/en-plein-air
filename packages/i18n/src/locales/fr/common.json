@@ -286,6 +286,8 @@
     "saveError": "Impossible de mettre à jour — vérifiez votre connexion.",
     "elevationProfileLabel": "Profil altimétrique du sentier, altitude de {{min}} à {{max}} mètres.",
     "waterDisclaimer": "Potabilité issue d'OpenStreetMap, jamais garantie — traitez l'eau en montagne.",
+    "noWater": "Aucun point d'eau connu sur le tracé — prévoyez votre réserve.",
+    "suggestedSpot": "Bivouac suggéré",
     "nextHours": "Prochaines heures",
     "weatherChange": {
       "rain": "Pluie attendue vers {{time}}",
