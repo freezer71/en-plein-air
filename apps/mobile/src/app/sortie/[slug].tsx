@@ -3,6 +3,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -354,9 +355,17 @@ export default function OutingScreen() {
 
       <SafeAreaView edges={['bottom']} style={styles.panel}>
         {permissionDenied && (
-          <ThemedText style={styles.alertText}>
-            {t('outing.permissionDenied')}
-          </ThemedText>
+          <View style={styles.permissionBox}>
+            <ThemedText style={styles.alertText}>
+              {t('outing.permissionDenied')}
+            </ThemedText>
+            <Button
+              label={t('outing.openSettings')}
+              variant="secondary"
+              onPress={() => void Linking.openSettings()}
+              testID="outing-open-settings"
+            />
+          </View>
         )}
 
         {!permissionDenied && !guidance && (
@@ -631,6 +640,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.two,
     alignItems: 'center',
+  },
+  permissionBox: {
+    gap: Spacing.three,
+    alignItems: 'flex-start',
   },
   alertText: {
     color: '#c0331b',

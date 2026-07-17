@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDistanceM, formatDurationMin } from "./index";
+import {
+  formatClock,
+  formatDistanceM,
+  formatDurationMin,
+  formatKgValue,
+  formatKmValue,
+} from "./index";
 
 describe("formatClock", () => {
   it("affiche m:ss sous l'heure", () => {
@@ -34,6 +40,31 @@ describe("formatDurationMin", () => {
   it("borne les valeurs invalides à 0", () => {
     expect(formatDurationMin(-5)).toBe("0 min");
     expect(formatDurationMin(Number.NaN)).toBe("0 min");
+  });
+});
+
+describe("formatKmValue", () => {
+  it("rend une décimale à virgule, sans unité", () => {
+    expect(formatKmValue(5159)).toBe("5,2");
+    expect(formatKmValue(500)).toBe("0,5");
+    expect(formatKmValue(0)).toBe("0,0");
+  });
+
+  it("borne les valeurs invalides à 0,0", () => {
+    expect(formatKmValue(-12)).toBe("0,0");
+    expect(formatKmValue(Number.NaN)).toBe("0,0");
+  });
+});
+
+describe("formatKgValue", () => {
+  it("convertit des grammes en kilogrammes à virgule", () => {
+    expect(formatKgValue(1240)).toBe("1,2");
+    expect(formatKgValue(750)).toBe("0,8");
+  });
+
+  it("borne les valeurs invalides à 0,0", () => {
+    expect(formatKgValue(-5)).toBe("0,0");
+    expect(formatKgValue(Number.NaN)).toBe("0,0");
   });
 });
 

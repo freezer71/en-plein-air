@@ -70,6 +70,14 @@ export default function TripsScreen() {
                 <ThemedText style={styles.centered} themeColor="textSecondary">
                   {trips.error ? t('trips.loadError') : t('trips.empty')}
                 </ThemedText>
+                {trips.error && (
+                  <Button
+                    label={t('trails.retry')}
+                    variant="secondary"
+                    onPress={trips.reload}
+                    testID="trips-retry"
+                  />
+                )}
                 <Button
                   label={t('favorites.explore')}
                   variant="secondary"

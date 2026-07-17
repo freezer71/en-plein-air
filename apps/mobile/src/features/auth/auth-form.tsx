@@ -1,6 +1,13 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
@@ -13,6 +20,9 @@ import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
+/** Format email basique : présence d'un « @ » et d'un point dans le domaine. */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /** Formulaire commun aux écrans de connexion et d'inscription — même carte que le site. */
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const theme = useTheme();
@@ -22,15 +32,34 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  // Erreurs de validation client, sous le champ concerné (les erreurs API
+  // restent gérées par `errorCode` → auth.errors.*).
+  const [fieldErrors, setFieldErrors] = useState<{ email?: boolean; password?: boolean }>({});
+
+  // Chaînage clavier : « suivant » descend d'un champ, « valider » soumet.
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   // `errorCode` est global à la session : on l'efface à l'entrée sur le
-  // formulaire (et au passage connexion ↔ inscription) pour ne pas afficher
-  // l'erreur héritée de l'écran précédent.
+  // formulaire pour ne pas afficher l'erreur héritée de l'écran précédent.
+  // Le passage connexion ↔ inscription remonte une instance fraîche
+  // (`router.replace` entre /login et /register), donc les erreurs locales
+  // repartent déjà de zéro sans reset explicite.
   useEffect(() => {
     useSession.setState({ errorCode: null });
   }, [mode]);
 
   const submit = async () => {
+    // Validation client à la soumission seulement — sans court-circuiter la
+    // validation serveur, qui reste la référence en cas de succès local.
+    const emailValid = EMAIL_RE.test(email.trim());
+    const passwordValid = mode === 'login' || password.length >= 12;
+    if (!emailValid || !passwordValid) {
+      setFieldErrors({ email: !emailValid, password: !passwordValid });
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     const ok =
       mode === 'login'
@@ -65,41 +94,99 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             </View>
 
             {mode === 'register' && (
-              <TextInput
-                style={inputStyle}
-                placeholder={t('auth.displayName')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="words"
-                value={displayName}
-                onChangeText={setDisplayName}
-                testID="auth-displayName"
-              />
+              <View style={styles.field}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('auth.labels.displayName')}
+                </ThemedText>
+                <TextInput
+                  style={inputStyle}
+                  placeholder={t('auth.displayName')}
+                  placeholderTextColor={theme.textSecondary}
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  textContentType="name"
+                  autoComplete="name"
+                  returnKeyType="next"
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  testID="auth-displayName"
+                />
+              </View>
             )}
-            <TextInput
-              style={inputStyle}
-              placeholder={t('auth.email')}
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              value={email}
-              onChangeText={setEmail}
-              testID="auth-email"
-            />
-            <TextInput
-              style={inputStyle}
-              placeholder={t('auth.password')}
-              placeholderTextColor={theme.textSecondary}
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              testID="auth-password"
-            />
-            {mode === 'register' && (
+
+            <View style={styles.field}>
               <ThemedText type="small" themeColor="textSecondary">
-                {t('auth.passwordHint')}
+                {t('auth.labels.email')}
               </ThemedText>
-            )}
+              <TextInput
+                ref={emailRef}
+                style={inputStyle}
+                placeholder={t('auth.email')}
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                spellCheck={false}
+                textContentType="emailAddress"
+                keyboardType="email-address"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                value={email}
+                onChangeText={setEmail}
+                testID="auth-email"
+              />
+              {fieldErrors.email && (
+                <ThemedText type="small" style={{ color: theme.blaze }}>
+                  {t('auth.validation.email')}
+                </ThemedText>
+              )}
+            </View>
+
+            <View style={styles.field}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {t('auth.labels.password')}
+              </ThemedText>
+              <View style={styles.passwordWrap}>
+                <TextInput
+                  ref={passwordRef}
+                  style={[...inputStyle, styles.passwordInput]}
+                  placeholder={t('auth.password')}
+                  placeholderTextColor={theme.textSecondary}
+                  secureTextEntry={!showPassword}
+                  textContentType={mode === 'login' ? 'password' : 'newPassword'}
+                  autoComplete={mode === 'login' ? 'password' : 'new-password'}
+                  passwordRules="minlength: 12;"
+                  returnKeyType="go"
+                  onSubmitEditing={() => void submit()}
+                  value={password}
+                  onChangeText={setPassword}
+                  testID="auth-password"
+                />
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
+                  testID="auth-toggle-password"
+                  hitSlop={8}
+                  style={styles.passwordToggle}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t(showPassword ? 'auth.hide' : 'auth.show')}
+                  </ThemedText>
+                </Pressable>
+              </View>
+              {fieldErrors.password && (
+                <ThemedText type="small" style={{ color: theme.blaze }}>
+                  {t('auth.validation.password')}
+                </ThemedText>
+              )}
+              {mode === 'register' && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('auth.passwordHint')}
+                </ThemedText>
+              )}
+            </View>
 
             {errorCode && (
               <ThemedText type="smallBold" style={{ color: theme.blaze }}>
@@ -170,6 +257,9 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 30,
   },
+  field: {
+    gap: Spacing.one,
+  },
   input: {
     borderRadius: Radii.field,
     borderWidth: 1,
@@ -177,5 +267,19 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontFamily: Fonts.sans,
     fontSize: 15,
+  },
+  passwordWrap: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  // Réserve la place du bouton Afficher/Masquer à droite du champ.
+  passwordInput: {
+    paddingRight: 80,
+  },
+  passwordToggle: {
+    position: 'absolute',
+    right: Spacing.three,
+    height: '100%',
+    justifyContent: 'center',
   },
 });

@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { buildChecklist, computeProvisions, type PackZone } from '@epa/core';
+import { buildChecklist, computeProvisions, formatKgValue, type PackZone } from '@epa/core';
 import { ChecklistView } from '@/components/checklist-view';
 import { PackDiagram } from '@/components/pack-diagram';
 import { ThemedText } from '@/components/themed-text';
@@ -82,7 +82,7 @@ export default function GuideSacScreen() {
           ))}
           <ThemedText type="smallBold">
             {t('provisions.total', {
-              kg: (provisions.totalGrams / 1000).toFixed(1),
+              kg: formatKgValue(provisions.totalGrams),
               people: GUIDE_PARAMS.people,
               days: GUIDE_PARAMS.days,
             })}

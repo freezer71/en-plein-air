@@ -166,12 +166,19 @@ export async function setTrailSaved(trailId: string, saved: boolean): Promise<bo
 }
 
 export function useSavedTrailIds(enabled: boolean) {
-  return useLoadable(async () => {
-    if (!enabled) return new Set<string>();
-    const res = await api.GET('/me/saved-trails');
-    if (!res.data) return null;
-    return new Set(res.data.trails.map((t) => t.id));
-  }, [enabled]);
+  // Tableau (et non Set) : la valeur passe par JSON.stringify dans le cache
+  // disque, où un Set se sérialiserait en `{}` — l'état « enregistré » doit
+  // rester consultable hors-ligne.
+  return useLoadable<string[]>(
+    async () => {
+      if (!enabled) return [];
+      const res = await api.GET('/me/saved-trails');
+      if (!res.data) return null;
+      return res.data.trails.map((t) => t.id);
+    },
+    [enabled],
+    enabled ? 'saved-trail-ids' : undefined,
+  );
 }
 
 /** Extrait la polyligne (LatLng[]) d'une géométrie GeoJSON MultiLineString. */
