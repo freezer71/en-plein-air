@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { ChecklistSection, PackZone } from '@epa/core';
 import { ChecklistIcon } from '@/components/checklist-icon';
 import { ThemedText } from '@/components/themed-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
@@ -37,41 +38,44 @@ export function ChecklistView({
             const isChecked = checked.has(item.id);
             const dimmed = highlightZone != null && item.zone !== highlightZone;
             return (
-              <Pressable
+              <PressableScale
                 key={item.id}
                 onPress={() => onToggle(item.id)}
+                haptic="selection"
                 testID={`checklist-item-${item.id}`}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: isChecked }}
                 accessibilityLabel={t(`checklist.items.${item.id}`)}
-                style={[styles.row, dimmed && styles.dimmed]}>
-                <ChecklistIcon
-                  name={item.icon}
-                  size={30}
-                  color={isChecked ? theme.textSecondary : theme.text}
-                />
-                <View style={styles.labelBlock}>
-                  <ThemedText
-                    themeColor={isChecked ? 'textSecondary' : 'text'}
-                    style={isChecked && styles.struck}>
-                    {t(`checklist.items.${item.id}`)}
-                    {item.qty != null &&
-                      `  ${t(`checklist.qty.${item.qtyUnit ?? 'u'}`, { count: item.qty })}`}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t(`checklist.zones.${item.zone}`)}
-                    {item.reasonKey ? ` · ${t(item.reasonKey)}` : ''}
-                  </ThemedText>
+                hitSlop={{ top: 4, bottom: 4 }}>
+                <View style={[styles.row, dimmed && styles.dimmed]}>
+                  <ChecklistIcon
+                    name={item.icon}
+                    size={30}
+                    color={isChecked ? theme.textSecondary : theme.text}
+                  />
+                  <View style={styles.labelBlock}>
+                    <ThemedText
+                      themeColor={isChecked ? 'textSecondary' : 'text'}
+                      style={isChecked && styles.struck}>
+                      {t(`checklist.items.${item.id}`)}
+                      {item.qty != null &&
+                        `  ${t(`checklist.qty.${item.qtyUnit ?? 'u'}`, { count: item.qty })}`}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t(`checklist.zones.${item.zone}`)}
+                      {item.reasonKey ? ` · ${t(item.reasonKey)}` : ''}
+                    </ThemedText>
+                  </View>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      { borderColor: isChecked ? theme.blaze : theme.contour },
+                      isChecked && { backgroundColor: theme.blaze },
+                    ]}>
+                    {isChecked && <ThemedText style={styles.checkmark}>✓</ThemedText>}
+                  </View>
                 </View>
-                <View
-                  style={[
-                    styles.checkbox,
-                    { borderColor: isChecked ? theme.blaze : theme.contour },
-                    isChecked && { backgroundColor: theme.blaze },
-                  ]}>
-                  {isChecked && <ThemedText style={styles.checkmark}>✓</ThemedText>}
-                </View>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>

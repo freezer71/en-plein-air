@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { cutCandidates, formatKmValue } from '@epa/core';
+import { TentIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
@@ -62,29 +64,38 @@ export function CutPicker({
       <ThemedText type="small" themeColor="textSecondary" style={styles.night}>
         {t('trips.stage', { n: index + 1 })}
       </ThemedText>
-      <Pressable
+      <PressableScale
         onPress={() => move(-1)}
         disabled={!canPrev}
+        haptic="selection"
         testID={`cut-prev-${index}`}
         accessibilityRole="button"
         accessibilityLabel={t('trips.moveCut')}
-        style={arrowStyle(canPrev)}>
-        <ThemedText>‹</ThemedText>
-      </Pressable>
-      <ThemedText style={styles.value} testID={`cut-value-${index}`}>
-        {onSpot
-          ? t('trips.endAtSpot', { km: formatKmValue(current) })
-          : t('trips.endNoSpot', { km: formatKmValue(current) })}
-      </ThemedText>
-      <Pressable
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+        <View style={arrowStyle(canPrev)}>
+          <ThemedText>‹</ThemedText>
+        </View>
+      </PressableScale>
+      <View style={styles.value}>
+        {onSpot && <TentIcon size={14} color={theme.text} />}
+        <ThemedText testID={`cut-value-${index}`} numberOfLines={1} style={styles.valueText}>
+          {onSpot
+            ? t('trips.endAtSpot', { km: formatKmValue(current) })
+            : t('trips.endNoSpot', { km: formatKmValue(current) })}
+        </ThemedText>
+      </View>
+      <PressableScale
         onPress={() => move(1)}
         disabled={!canNext}
+        haptic="selection"
         testID={`cut-next-${index}`}
         accessibilityRole="button"
         accessibilityLabel={t('trips.moveCut')}
-        style={arrowStyle(canNext)}>
-        <ThemedText>›</ThemedText>
-      </Pressable>
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+        <View style={arrowStyle(canNext)}>
+          <ThemedText>›</ThemedText>
+        </View>
+      </PressableScale>
     </View>
   );
 }
@@ -111,6 +122,13 @@ const styles = StyleSheet.create({
   },
   value: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  valueText: {
+    flexShrink: 1,
     textAlign: 'center',
   },
 });

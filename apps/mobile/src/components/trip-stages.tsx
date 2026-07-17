@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { formatDistanceM, formatDurationMin, formatKmValue, type PlanStage } from '@epa/core';
+import { FinishIcon, TentIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Radii, Spacing } from '@/constants/theme';
@@ -29,13 +30,20 @@ export function TripStages({ stages }: { stages: PlanStage[] }) {
                 duration: formatDurationMin(stage.durationMin),
               })}
             </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {last
-                ? t('trips.endAtFinish')
-                : stage.endSpot
-                  ? t('trips.endAtSpot', { km: formatKmValue(stage.endM) })
-                  : t('trips.endNoSpot', { km: formatKmValue(stage.endM) })}
-            </ThemedText>
+            <View style={styles.endRow}>
+              {last ? (
+                <FinishIcon size={14} color={theme.textSecondary} />
+              ) : stage.endSpot ? (
+                <TentIcon size={14} color={theme.textSecondary} />
+              ) : null}
+              <ThemedText type="small" themeColor="textSecondary" style={styles.endText}>
+                {last
+                  ? t('trips.endAtFinish')
+                  : stage.endSpot
+                    ? t('trips.endAtSpot', { km: formatKmValue(stage.endM) })
+                    : t('trips.endNoSpot', { km: formatKmValue(stage.endM) })}
+              </ThemedText>
+            </View>
           </ThemedView>
         );
       })}
@@ -52,5 +60,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three,
     gap: 2,
+  },
+  endRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  endText: {
+    flexShrink: 1,
   },
 });
