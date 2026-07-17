@@ -421,14 +421,15 @@
     "waterPoints": "💧 {{count}} point(s) d'eau sur le tracé"
   },
   "outing": {
-    "weatherButton": "🌤 Météo",
+    "weatherButton": "Météo",
     "panelTitle": "Météo & bivouac",
     "daylight": "il reste {{left}} de jour",
     "nightFallen": "La nuit est tombée — pensez au bivouac",
-    "nextSpot": "⛺ Prochain spot bivouac suggéré : dans {{distance}}",
+    "nightBanner": "Nuit dans {{left}} — pensez au bivouac",
+    "nextSpot": "Prochain spot bivouac suggéré : dans {{distance}}",
     "nextSpotWater": "eau à {{distance}}",
     "noNextSpot": "Plus de spot bivouac suggéré avant l'arrivée.",
-    "nextWater": "💧 Prochain point d'eau : dans {{distance}}",
+    "nextWater": "Prochain point d'eau : dans {{distance}}",
     "close": "Fermer",
     "elapsed": "Temps",
     "pause": "Pause",
@@ -438,14 +439,19 @@
     "offTrack": "Vous vous écartez du sentier !",
     "gpsWaiting": "En attente du signal GPS…",
     "permissionDenied": "La position est nécessaire pour le guidage. Autorisez-la dans Réglages.",
+    "openSettings": "Ouvrir les réglages",
     "finish": "Terminer",
-    "mark": "📍 Marquer",
+    "finishTitle": "Terminer la sortie ?",
+    "finishMessage": "Votre chrono et vos marqueurs seront clôturés. Vous verrez le récap de votre sortie.",
+    "finishConfirm": "Terminer la sortie",
+    "finishCancel": "Continuer",
+    "mark": "Marquer",
     "markTitle": "Marquer ma position",
     "markerKinds": {
-      "tente": "⛺ Ma tente",
-      "amis": "👥 Mes amis",
-      "vue": "📷 Point de vue",
-      "autre": "✏️ Autre"
+      "tente": "Ma tente",
+      "amis": "Mes amis",
+      "vue": "Point de vue",
+      "autre": "Autre"
     },
     "markerPresets": {
       "tente": "Ma tente",
@@ -471,5 +477,14 @@
     "previous": "Précédent",
     "next": "Suivant",
     "page": "Page {{page}}"
+  },
+  "recap": {
+    "title": "Sortie terminée",
+    "duration": "Durée",
+    "distance": "Distance parcourue",
+    "markersTitle": "Marqueurs posés ({{count}})",
+    "share": "Partager",
+    "close": "Fermer",
+    "shareMessage": "J'ai terminé « {{name}} » avec En Plein Air : {{distance}} parcourus en {{duration}}."
   }
 }

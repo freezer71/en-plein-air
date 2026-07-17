@@ -1,8 +1,11 @@
 import * as Location from 'expo-location';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Modal,
   Pressable,
   StyleSheet,
@@ -10,6 +13,18 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
+import Animated, {
+  FadeInDown,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -18,6 +33,7 @@ import {
   elevationAtM,
   formatClock,
   formatDistanceM,
+  formatDurationMin,
   isPaused,
   markerDistanceBearing,
   pauseTimer,
@@ -28,17 +44,34 @@ import {
   type OutingMarker,
   type OutingTimer,
 } from '@epa/core';
-import { GuidanceWeatherSheet } from '@/components/guidance-weather-sheet';
+import {
+  GuidanceWeatherSheet,
+  type GuidanceWeatherSheetHandle,
+} from '@/components/guidance-weather-sheet';
+import {
+  CloseIcon,
+  PeopleIcon,
+  PhotoIcon,
+  PinIcon,
+  SunsetIcon,
+  TentIcon,
+  TrashIcon,
+  WarningIcon,
+  type IconProps,
+} from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedView } from '@/components/themed-view';
 import { MapLine, MapMarker, TrailMap } from '@/components/trail-map';
-import { Spacing } from '@/constants/theme';
+import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
 import {
   clearActiveOuting,
   loadActiveOuting,
   saveActiveOuting,
+  snapshotOutingRecap,
 } from '@/features/outing/active-outing';
+import { daylightLeft } from '@/features/outing/daylight';
 import {
   toPolyline,
   useBivouacSpots,
@@ -46,14 +79,34 @@ import {
   useTrailPois,
   useWeather,
 } from '@/features/trails/api';
+import { useTheme } from '@/hooks/use-theme';
+import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 
+const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
+
+/** Icône du marqueur selon son type. */
+function markerIcon(kind: OutingMarker['kind'], props: IconProps) {
+  switch (kind) {
+    case 'tente':
+      return <TentIcon {...props} />;
+    case 'amis':
+      return <PeopleIcon {...props} />;
+    case 'vue':
+      return <PhotoIcon {...props} />;
+    default:
+      return <PinIcon {...props} />;
+  }
+}
+
 /**
- * Écran de guidage (jalon 1, premier plan uniquement) : position GPS en
- * continu → TrackMatcher → flèche vers le tracé, écart et distance restante.
- * Le suivi écran éteint (background) arrive au jalon 4.
+ * Écran de guidage (premier plan) : position GPS en continu → TrackMatcher →
+ * flèche vers le tracé, écart et distance restante. Écran maintenu allumé
+ * pendant la sortie ; alertes hors-sentier et « nuit qui tombe » incarnées ;
+ * panneau météo en bottom sheet ; récap à la fin.
  */
 export default function OutingScreen() {
+  const theme = useTheme();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { data: trail, loading: trailLoading, reload: reloadTrail } = useTrail(slug);
 
@@ -70,6 +123,10 @@ export default function OutingScreen() {
   const [fix, setFix] = useState<LatLng | null>(null);
   const [guidance, setGuidance] = useState<GuidanceState | null>(null);
   const subscription = useRef<Location.LocationSubscription | null>(null);
+  // Dernier fix reçu : re-soumis périodiquement à l'arrêt (voir plus bas).
+  const lastFixRef = useRef<{ point: LatLng; accuracy: number; timestamp: number } | null>(
+    null,
+  );
 
   // Chrono de sortie : repris du disque si la même sortie était en cours
   // (l'app a pu être fermée), démarré sinon. La persistance n'a lieu qu'une
@@ -86,6 +143,8 @@ export default function OutingScreen() {
     const active = loadActiveOuting();
     return active && active.slug === slug ? (active.markers ?? []) : [];
   });
+
+  const paused = isPaused(timer);
 
   // Sortie active persistée seulement après validation du sentier : un slug
   // introuvable ne doit pas laisser une sortie sur disque (sinon reprise
@@ -105,12 +164,23 @@ export default function OutingScreen() {
     return () => clearInterval(tick);
   }, []);
   const togglePause = () => {
-    const next = isPaused(timer)
-      ? resumeTimer(timer, Date.now())
-      : pauseTimer(timer, Date.now());
+    const next = paused ? resumeTimer(timer, Date.now()) : pauseTimer(timer, Date.now());
     setTimer(next);
     saveActiveOuting({ slug, timer: next, markers });
   };
+
+  // Garder l'écran allumé pendant la sortie : actif tant que le chrono tourne,
+  // relâché à la pause et à la sortie de l'écran (économie de batterie).
+  useEffect(() => {
+    if (paused) {
+      deactivateKeepAwake().catch(() => {});
+      return;
+    }
+    activateKeepAwakeAsync().catch(() => {});
+    return () => {
+      deactivateKeepAwake().catch(() => {});
+    };
+  }, [paused]);
 
   // Pose de marqueur et mode « retour au point » (balade autour du camp).
   const [markSheetOpen, setMarkSheetOpen] = useState(false);
@@ -125,14 +195,37 @@ export default function OutingScreen() {
   const addMarker = (kind: OutingMarker['kind'], name: string) => {
     if (!fix) return;
     persistMarkers([...markers, newOutingMarker(kind, name, fix)]);
-    setMarkSheetOpen(false);
-    setCustomName('');
+    closeMarkerSheet();
   };
 
   const removeMarker = (id: string) => {
     persistMarkers(markers.filter((m) => m.id !== id));
     setReturnTarget((target) => (target?.id === id ? null : target));
   };
+
+  // Sheet de pose de marqueur : swipe vers le bas pour fermer (poignée).
+  const markerTy = useSharedValue(0);
+  const closeMarkerSheet = () => {
+    markerTy.value = 0;
+    setMarkSheetOpen(false);
+    setCustomName('');
+  };
+  const markerPan = Gesture.Pan()
+    .activeOffsetY(10)
+    .failOffsetY(-10)
+    .onUpdate((e) => {
+      markerTy.value = Math.max(0, e.translationY);
+    })
+    .onEnd((e) => {
+      if (e.translationY > 80 || e.velocityY > 600) {
+        runOnJS(closeMarkerSheet)();
+      } else {
+        markerTy.value = withSpring(0, SNAP_SPRING);
+      }
+    });
+  const markerSheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: markerTy.value }],
+  }));
 
   // Orientation : boussole (direction du téléphone) en priorité, sinon cap
   // GPS (direction de déplacement — seul disponible au simulateur), sinon
@@ -164,7 +257,7 @@ export default function OutingScreen() {
 
   // Panneau « Météo & bivouac » : météo au point du randonneur, arrondie
   // (~1 km et 50 m d'altitude) pour ne pas re-fetcher à chaque fix GPS.
-  const [weatherOpen, setWeatherOpen] = useState(false);
+  const weatherSheetRef = useRef<GuidanceWeatherSheetHandle>(null);
   const traveledM =
     trail && guidance ? Math.max(0, trail.lengthM - guidance.remainingDistance) : null;
   const profile = (trail?.elevationProfile ?? null) as [number, number][] | null;
@@ -178,6 +271,7 @@ export default function OutingScreen() {
   const spots = useBivouacSpots(slug);
   const pois = useTrailPois(slug);
 
+  // Position en continu → matcher → état de guidage.
   useEffect(() => {
     if (!matcher) return;
     let cancelled = false;
@@ -201,6 +295,8 @@ export default function OutingScreen() {
             lng: loc.coords.longitude,
           };
           setFix(point);
+          const accuracy = loc.coords.accuracy ?? 30;
+          lastFixRef.current = { point, accuracy, timestamp: loc.timestamp };
           // Cap GPS (direction de déplacement) : -1 quand indisponible.
           // « Collant » : on garde la dernière direction connue à l'arrêt,
           // pour que le pointeur reste orienté.
@@ -211,7 +307,7 @@ export default function OutingScreen() {
             matcher.update({
               ...point,
               timestamp: loc.timestamp,
-              accuracy: loc.coords.accuracy ?? 30,
+              accuracy,
             }),
           );
         },
@@ -224,6 +320,73 @@ export default function OutingScreen() {
       subscription.current = null;
     };
   }, [matcher]);
+
+  // À l'arrêt (distanceInterval: 2), le GPS ne délivre plus de fix : sans
+  // updates répétés, l'hystérésis temporelle du TrackMatcher ne confirme
+  // jamais un écart. On re-soumet le dernier fix toutes les 5 s tant qu'aucun
+  // fix frais n'arrive, pour que l'alerte hors-sentier se déclenche même
+  // immobile. Coupé à la pause et à l'unmount.
+  useEffect(() => {
+    if (!matcher || paused) return;
+    const id = setInterval(() => {
+      const last = lastFixRef.current;
+      if (!last) return;
+      if (Date.now() - last.timestamp <= 5000) return;
+      setGuidance(
+        matcher.update({ ...last.point, timestamp: Date.now(), accuracy: last.accuracy }),
+      );
+    }, 5000);
+    return () => clearInterval(id);
+  }, [matcher, paused]);
+
+  // Alerte hors-sentier : jamais en mode retour (on s'écarte volontairement).
+  const offTrack = !!guidance?.offTrack && !returnTarget;
+  const prevOffTrackRef = useRef(false);
+  useEffect(() => {
+    // Vibration seulement au franchissement (transition false → true).
+    if (offTrack && !prevOffTrackRef.current) haptic.warning();
+    prevOffTrackRef.current = offTrack;
+  }, [offTrack]);
+
+  // Bandeau « la nuit approche » : moins d'une heure de jour, sortie en cours.
+  const daylight = daylightLeft(weather);
+  const showNight = !!guidance && !paused && daylight.nightSoon;
+  const nightAlertedRef = useRef(false);
+  useEffect(() => {
+    if (showNight && !nightAlertedRef.current) {
+      nightAlertedRef.current = true;
+      haptic.warning();
+    }
+  }, [showNight]);
+
+  const finishOuting = () => {
+    const recap = snapshotOutingRecap({
+      name: trail?.name ?? '',
+      traveledM,
+      nowMs: Date.now(),
+    });
+    clearActiveOuting();
+    if (recap) {
+      router.replace({
+        pathname: '/sortie/recap',
+        params: {
+          slug: recap.slug,
+          name: recap.name,
+          elapsedMs: String(recap.elapsedMs),
+          traveledM: String(recap.traveledM),
+          markers: JSON.stringify(recap.markers),
+        },
+      });
+    } else {
+      router.back();
+    }
+  };
+  const confirmFinish = () => {
+    Alert.alert(t('outing.finishTitle'), t('outing.finishMessage'), [
+      { text: t('outing.finishCancel'), style: 'cancel' },
+      { text: t('outing.finishConfirm'), style: 'destructive', onPress: finishOuting },
+    ]);
+  };
 
   if (!trail) {
     return (
@@ -267,119 +430,160 @@ export default function OutingScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: trail.name, headerBackTitle: '' }} />
+    <GestureHandlerRootView style={styles.flex}>
+      <ThemedView style={styles.container}>
+        <Stack.Screen options={{ title: trail.name, headerBackTitle: '' }} />
 
-      <View style={styles.mapContainer}>
-        <TrailMap line={line} userFix={fix} userCourse={orientation}>
-          <>
-            {markers.map((m) => (
-              <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
-                <Pressable
-                  onPress={() => setReturnTarget(m)}
-                  testID={`outing-marker-${m.kind}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={m.name}>
-                  <Text style={styles.markerEmoji}>{MARKER_EMOJI[m.kind]}</Text>
-                </Pressable>
-              </MapMarker>
-            ))}
-            {fix && returnTarget && (
-              <MapLine
-                id="return-to-marker"
-                coordinates={[
-                  [fix.lng, fix.lat],
-                  [returnTarget.lng, returnTarget.lat],
-                ]}
-                color="#1e3a2b"
-                dashed
-              />
+        <View style={styles.mapContainer}>
+          <TrailMap line={line} userFix={fix} userCourse={orientation}>
+            <>
+              {markers.map((m) => (
+                <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
+                  <PressableScale
+                    onPress={() => setReturnTarget(m)}
+                    haptic="selection"
+                    testID={`outing-marker-${m.kind}`}
+                    accessibilityLabel={m.name}
+                    style={styles.markerBadge}>
+                    {markerIcon(m.kind, { size: 20, color: INK_SOLID })}
+                  </PressableScale>
+                </MapMarker>
+              ))}
+              {fix && returnTarget && (
+                <MapLine
+                  id="return-to-marker"
+                  coordinates={[
+                    [fix.lng, fix.lat],
+                    [returnTarget.lng, returnTarget.lat],
+                  ]}
+                  color="#1e3a2b"
+                  dashed
+                />
+              )}
+            </>
+          </TrailMap>
+
+          {/* Bandeaux d'alerte empilés en haut de la carte. */}
+          <View style={styles.topBanners} pointerEvents="box-none">
+            {/* Mode retour : bandeau distance vers le point marqué. */}
+            {returnTarget && (
+              <View style={styles.returnBanner} testID="return-banner">
+                {markerIcon(returnTarget.kind, { size: 18, color: '#ffffff' })}
+                <ThemedText type="smallBold" style={styles.returnText} testID="return-distance">
+                  {t('outing.backToMarker', {
+                    name: returnTarget.name,
+                    distance: fix
+                      ? formatDistanceM(markerDistanceBearing(fix, returnTarget).distanceM)
+                      : '…',
+                  })}
+                </ThemedText>
+                <PressableScale
+                  onPress={() => removeMarker(returnTarget.id)}
+                  haptic="warning"
+                  testID="return-delete"
+                  accessibilityLabel={t('outing.deleteMarker')}
+                  style={styles.returnAction}>
+                  <TrashIcon size={18} color="#ffffff" />
+                </PressableScale>
+                <PressableScale
+                  onPress={() => setReturnTarget(null)}
+                  haptic="selection"
+                  testID="return-close"
+                  accessibilityLabel={t('outing.stopReturn')}
+                  style={styles.returnAction}>
+                  <CloseIcon size={18} color="#ffffff" />
+                </PressableScale>
+              </View>
             )}
-          </>
-        </TrailMap>
 
-        {/* Mode retour : bandeau distance vers le point marqué. */}
-        {returnTarget && (
-          <View style={styles.returnBanner} testID="return-banner">
-            <ThemedText type="smallBold" style={styles.returnText} testID="return-distance">
-              {MARKER_EMOJI[returnTarget.kind]}{' '}
-              {t('outing.backToMarker', {
-                name: returnTarget.name,
-                distance: fix
-                  ? formatDistanceM(markerDistanceBearing(fix, returnTarget).distanceM)
-                  : '…',
-              })}
-            </ThemedText>
-            <Pressable
-              onPress={() => removeMarker(returnTarget.id)}
-              testID="return-delete"
-              accessibilityRole="button"
-              accessibilityLabel={t('outing.deleteMarker')}
-              style={styles.returnAction}>
-              <Text style={styles.returnActionText}>🗑</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setReturnTarget(null)}
-              testID="return-close"
-              accessibilityRole="button"
-              accessibilityLabel={t('outing.stopReturn')}
-              style={styles.returnAction}>
-              <Text style={styles.returnActionText}>✕</Text>
-            </Pressable>
+            {offTrack && (
+              <Animated.View
+                entering={FadeInDown.duration(220)}
+                style={[styles.alertBanner, { backgroundColor: theme.blaze }]}
+                testID="outing-offtrack">
+                <WarningIcon size={20} color="#fffdf6" />
+                <ThemedText type="smallBold" style={styles.bannerText}>
+                  {t('outing.offTrack')}
+                </ThemedText>
+              </Animated.View>
+            )}
+
+            {showNight && (
+              <Animated.View
+                entering={FadeInDown.duration(220)}
+                style={[styles.alertBanner, styles.nightBanner]}
+                testID="outing-night">
+                <SunsetIcon size={20} color="#fffdf6" />
+                <ThemedText type="smallBold" style={styles.bannerText}>
+                  {t('outing.nightBanner', {
+                    left: formatDurationMin(daylight.minutes ?? 0),
+                  })}
+                </ThemedText>
+              </Animated.View>
+            )}
           </View>
-        )}
 
-        {/* Panneau météo & bivouac, ouvert par la pilule en bas de carte. */}
-        <Pressable
-          onPress={() => setWeatherOpen(true)}
-          testID="guidance-weather"
-          accessibilityRole="button"
-          accessibilityLabel={t('outing.panelTitle')}
-          style={styles.weatherPill}>
-          <Text style={styles.weatherPillText}>{t('outing.weatherButton')}</Text>
-        </Pressable>
+          {/* Panneau météo & bivouac, ouvert par la pilule en bas de carte. */}
+          <PressableScale
+            onPress={() => weatherSheetRef.current?.open()}
+            haptic="selection"
+            testID="guidance-weather"
+            accessibilityLabel={t('outing.panelTitle')}
+            style={styles.weatherPill}>
+            <SunsetIcon size={16} color={INK_SOLID} />
+            <Text style={styles.pillText}>{t('outing.weatherButton')}</Text>
+          </PressableScale>
 
-        {/* Poser un marqueur à la position GPS courante. */}
-        {fix && (
-          <Pressable
-            onPress={() => setMarkSheetOpen(true)}
-            testID="outing-mark"
-            accessibilityRole="button"
-            accessibilityLabel={t('outing.markTitle')}
-            style={styles.markPill}>
-            <Text style={styles.weatherPillText}>{t('outing.mark')}</Text>
-          </Pressable>
-        )}
-      </View>
+          {/* Poser un marqueur à la position GPS courante. */}
+          {fix && (
+            <PressableScale
+              onPress={() => setMarkSheetOpen(true)}
+              haptic="selection"
+              testID="outing-mark"
+              accessibilityLabel={t('outing.markTitle')}
+              style={styles.markPill}>
+              <PinIcon size={16} color={INK_SOLID} />
+              <Text style={styles.pillText}>{t('outing.mark')}</Text>
+            </PressableScale>
+          )}
+        </View>
 
-      <SafeAreaView edges={['bottom']} style={styles.panel}>
-        {permissionDenied && (
-          <ThemedText style={styles.alertText}>
-            {t('outing.permissionDenied')}
-          </ThemedText>
-        )}
-
-        {!permissionDenied && !guidance && (
-          <View style={styles.waitingRow}>
-            <ActivityIndicator />
-            <ThemedText>{t('outing.gpsWaiting')}</ThemedText>
-          </View>
-        )}
-
-        {guidance && (
-          <>
-            {/* En mode retour, on s'écarte du sentier volontairement. */}
-            {guidance.offTrack && !returnTarget && (
-              <ThemedText style={styles.alertText} testID="outing-offtrack">
-                ⚠️ {t('outing.offTrack')}
+        <SafeAreaView edges={['bottom']} style={styles.panel}>
+          {permissionDenied && (
+            <View style={styles.permissionBox}>
+              <ThemedText style={styles.alertText}>
+                {t('outing.permissionDenied')}
               </ThemedText>
-            )}
+              <Button
+                label={t('outing.openSettings')}
+                variant="secondary"
+                fullWidth
+                onPress={() => {
+                  void Linking.openSettings();
+                }}
+                testID="outing-open-settings"
+              />
+            </View>
+          )}
+
+          {!permissionDenied && !guidance && (
+            <View style={styles.waitingRow}>
+              <ActivityIndicator />
+              <ThemedText>{t('outing.gpsWaiting')}</ThemedText>
+            </View>
+          )}
+
+          {guidance && (
             <View style={styles.statsRow}>
               <View style={styles.stat}>
                 <ThemedText type="small" themeColor="textSecondary">
                   {t('outing.remaining')}
                 </ThemedText>
-                <ThemedText type="title" testID="outing-remaining">
+                <ThemedText
+                  style={styles.statValue}
+                  testID="outing-remaining"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {formatDistanceM(guidance.remainingDistance)}
                 </ThemedText>
               </View>
@@ -387,7 +591,11 @@ export default function OutingScreen() {
                 <ThemedText type="small" themeColor="textSecondary">
                   {t('outing.offTrackDistance')}
                 </ThemedText>
-                <ThemedText type="title" testID="outing-crosstrack">
+                <ThemedText
+                  style={styles.statValue}
+                  testID="outing-crosstrack"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {formatDistanceM(guidance.crossTrackDistance)}
                 </ThemedText>
               </View>
@@ -396,100 +604,113 @@ export default function OutingScreen() {
                   {t('outing.elapsed')}
                 </ThemedText>
                 <ThemedText
-                  type="title"
+                  style={styles.statValue}
                   testID="outing-elapsed"
-                  themeColor={isPaused(timer) ? 'textSecondary' : undefined}>
+                  themeColor={paused ? 'textSecondary' : undefined}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {formatClock(elapsedMs(timer, nowMs))}
                 </ThemedText>
               </View>
             </View>
-          </>
-        )}
+          )}
 
-        <Button
-          label={isPaused(timer) ? t('outing.resume') : t('outing.pause')}
-          variant="secondary"
-          fullWidth
-          onPress={togglePause}
-          testID="outing-pause"
-        />
-        <Button
-          label={t('outing.finish')}
-          variant="danger"
-          fullWidth
-          onPress={() => {
-            clearActiveOuting();
-            router.back();
-          }}
-          testID="outing-finish"
-        />
-      </SafeAreaView>
-
-      <GuidanceWeatherSheet
-        visible={weatherOpen}
-        onClose={() => setWeatherOpen(false)}
-        weather={weather}
-        spots={spots.data}
-        pois={pois.data}
-        traveledM={traveledM}
-      />
-
-      {/* Sheet de pose de marqueur : presets + nom libre. */}
-      <Modal
-        visible={markSheetOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setMarkSheetOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setMarkSheetOpen(false)} />
-        <ThemedView style={styles.sheet} testID="marker-sheet">
-          <ThemedText type="subtitle">{t('outing.markTitle')}</ThemedText>
-          {(['tente', 'amis', 'vue'] as const).map((kind) => (
-            <Button
-              key={kind}
-              label={t(`outing.markerKinds.${kind}`)}
-              variant="secondary"
-              fullWidth
-              onPress={() => addMarker(kind, t(`outing.markerPresets.${kind}`))}
-              testID={`marker-kind-${kind}`}
-            />
-          ))}
-          <View style={styles.customRow}>
-            <TextInput
-              value={customName}
-              onChangeText={setCustomName}
-              placeholder={t('outing.markerNamePlaceholder')}
-              placeholderTextColor="#8a8474"
-              style={styles.customInput}
-              testID="marker-custom-name"
-            />
-            <Button
-              label={t('outing.markerKinds.autre')}
-              size="sm"
-              onPress={() =>
-                addMarker('autre', customName.trim() || t('outing.markerDefaultName'))
-              }
-              testID="marker-kind-autre"
-            />
+          <View style={styles.actionsRow}>
+            <View style={styles.flex}>
+              <Button
+                label={paused ? t('outing.resume') : t('outing.pause')}
+                variant="secondary"
+                fullWidth
+                onPress={togglePause}
+                testID="outing-pause"
+              />
+            </View>
+            <View style={styles.flex}>
+              <Button
+                label={t('outing.finish')}
+                variant="danger"
+                fullWidth
+                onPress={confirmFinish}
+                testID="outing-finish"
+              />
+            </View>
           </View>
-          <Button
-            label={t('outing.markerCancel')}
-            variant="ghost"
-            fullWidth
-            onPress={() => setMarkSheetOpen(false)}
-            testID="marker-cancel"
-          />
-        </ThemedView>
-      </Modal>
-    </ThemedView>
+        </SafeAreaView>
+
+        <GuidanceWeatherSheet
+          ref={weatherSheetRef}
+          weather={weather}
+          spots={spots.data}
+          pois={pois.data}
+          traveledM={traveledM}
+        />
+
+        {/* Sheet de pose de marqueur : presets + nom libre. */}
+        <Modal
+          visible={markSheetOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={closeMarkerSheet}>
+          <GestureHandlerRootView style={styles.flex}>
+            <Pressable style={styles.sheetBackdrop} onPress={closeMarkerSheet} />
+            <GestureDetector gesture={markerPan}>
+              <Animated.View
+                style={[
+                  styles.sheet,
+                  markerSheetStyle,
+                  { backgroundColor: theme.background },
+                ]}
+                testID="marker-sheet">
+                <View style={styles.handleWrap}>
+                  <View style={[styles.handle, { backgroundColor: theme.contour }]} />
+                </View>
+                <ThemedText type="subtitle">{t('outing.markTitle')}</ThemedText>
+                {(['tente', 'amis', 'vue'] as const).map((kind) => (
+                  <PressableScale
+                    key={kind}
+                    onPress={() => addMarker(kind, t(`outing.markerPresets.${kind}`))}
+                    haptic="selection"
+                    testID={`marker-kind-${kind}`}
+                    style={[styles.presetRow, { borderColor: theme.contour }]}>
+                    {markerIcon(kind, { size: 20, color: theme.text })}
+                    <ThemedText>{t(`outing.markerKinds.${kind}`)}</ThemedText>
+                  </PressableScale>
+                ))}
+                <View style={styles.customRow}>
+                  <TextInput
+                    value={customName}
+                    onChangeText={setCustomName}
+                    placeholder={t('outing.markerNamePlaceholder')}
+                    placeholderTextColor="#8a8474"
+                    style={[styles.customInput, { color: theme.text }]}
+                    testID="marker-custom-name"
+                  />
+                  <PressableScale
+                    onPress={() =>
+                      addMarker('autre', customName.trim() || t('outing.markerDefaultName'))
+                    }
+                    haptic="selection"
+                    testID="marker-kind-autre"
+                    accessibilityLabel={t('outing.markerKinds.autre')}
+                    style={styles.autreBtn}>
+                    <PinIcon size={18} color="#ffffff" />
+                  </PressableScale>
+                </View>
+                <Button
+                  label={t('outing.markerCancel')}
+                  variant="ghost"
+                  fullWidth
+                  onPress={closeMarkerSheet}
+                  testID="marker-cancel"
+                />
+              </Animated.View>
+            </GestureDetector>
+          </GestureHandlerRootView>
+        </Modal>
+      </ThemedView>
+    </GestureHandlerRootView>
   );
 }
-
-const MARKER_EMOJI: Record<OutingMarker['kind'], string> = {
-  tente: '⛺',
-  amis: '👥',
-  vue: '📷',
-  autre: '📌',
-};
 
 /** Marqueur horodaté à la position courante (pose depuis la sheet). */
 function newOutingMarker(
@@ -502,6 +723,9 @@ function newOutingMarker(
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   container: {
     flex: 1,
   },
@@ -525,6 +749,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 44,
     left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -537,7 +764,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  weatherPillText: {
+  pillText: {
     color: '#1e3a2b',
     fontSize: 13,
     fontWeight: '700',
@@ -547,6 +774,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 96,
     left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -559,16 +789,49 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  markerEmoji: {
-    fontSize: 24,
-    textShadowColor: 'rgba(255, 255, 255, 0.9)',
-    textShadowRadius: 4,
+  markerBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fffdf6',
+    borderWidth: 1.5,
+    borderColor: '#1e3a2b',
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
   },
-  returnBanner: {
+  topBanners: {
     position: 'absolute',
     top: 10,
     left: 10,
     right: 10,
+    gap: Spacing.two,
+  },
+  alertBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  nightBanner: {
+    backgroundColor: '#b26a00',
+  },
+  bannerText: {
+    flex: 1,
+    color: '#fffdf6',
+  },
+  returnBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
@@ -594,10 +857,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
-  returnActionText: {
-    color: '#ffffff',
-    fontSize: 15,
-  },
   sheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.35)',
@@ -608,6 +867,24 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+  },
+  handleWrap: {
+    alignItems: 'center',
+    paddingBottom: Spacing.two,
+  },
+  handle: {
+    width: 40,
+    height: 5,
+    borderRadius: 999,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    height: 48,
+    paddingHorizontal: Spacing.three,
+    borderWidth: 1.5,
+    borderRadius: Radii.pill,
   },
   customRow: {
     flexDirection: 'row',
@@ -623,8 +900,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     fontSize: 15,
   },
+  autreBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: INK_SOLID,
+  },
   panel: {
     padding: Spacing.four,
+    gap: Spacing.three,
+  },
+  permissionBox: {
     gap: Spacing.three,
   },
   waitingRow: {
@@ -638,9 +926,20 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: Spacing.six,
+    gap: Spacing.two,
   },
   stat: {
+    flex: 1,
     gap: 2,
+  },
+  statValue: {
+    fontFamily: Fonts.display,
+    fontSize: 38,
+    lineHeight: 44,
+    fontVariant: ['tabular-nums'],
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: Spacing.three,
   },
 });
