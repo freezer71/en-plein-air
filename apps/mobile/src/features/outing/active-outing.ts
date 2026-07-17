@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system';
 
-import type { OutingMarker, OutingTimer } from '@epa/core';
+import { elapsedMs, type OutingMarker, type OutingTimer } from '@epa/core';
 
 /**
  * Sortie active persistée sur disque : permet de reprendre le guidage (et
@@ -52,4 +52,37 @@ export function clearActiveOuting(): void {
   } catch {
     // Rien à faire : au pire, la reprise proposera une sortie terminée.
   }
+}
+
+/** Récap figé d'une sortie terminée, passé à l'écran de récap. */
+export interface OutingRecap {
+  slug: string;
+  name: string;
+  /** Durée réelle du chrono (ms), pause comprise. */
+  elapsedMs: number;
+  /** Distance parcourue le long du tracé (m). */
+  traveledM: number;
+  markers: OutingMarker[];
+}
+
+/**
+ * Fige la sortie active en un récap de fin. Le chrono et les marqueurs sont
+ * relus depuis le disque (source de vérité, persistée à chaque changement) ;
+ * le nom et la distance parcourue viennent de l'écran (dérivés du sentier
+ * chargé). À appeler AVANT `clearActiveOuting`. Null si aucune sortie active.
+ */
+export function snapshotOutingRecap(live: {
+  name: string;
+  traveledM: number | null;
+  nowMs: number;
+}): OutingRecap | null {
+  const active = loadActiveOuting();
+  if (!active) return null;
+  return {
+    slug: active.slug,
+    name: live.name,
+    elapsedMs: elapsedMs(active.timer, live.nowMs),
+    traveledM: Math.max(0, live.traveledM ?? 0),
+    markers: active.markers ?? [],
+  };
 }
