@@ -1,10 +1,11 @@
 import { Link } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { formatDistanceM, formatDurationMin } from '@epa/core';
 import { EffortBadge } from '@/components/effort-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { Radii, Spacing } from '@/constants/theme';
 import type { UserTrailSummary } from '@/features/user-trails/api';
 import { useTheme } from '@/hooks/use-theme';
@@ -13,9 +14,20 @@ import { t } from '@/lib/i18n';
 /** Carte d'une trace importée dans la liste « Mes traces ». */
 export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
   const theme = useTheme();
+  const a11yLabel = [
+    trail.name,
+    formatDistanceM(trail.lengthM),
+    trail.ascentM != null ? `+${trail.ascentM} m` : null,
+    trail.durationEstMin != null ? formatDurationMin(trail.durationEstMin) : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <Link href={`/sentier/${trail.slug}`} asChild>
-      <Pressable testID={`user-trail-${trail.id}`}>
+      <PressableScale
+        testID={`user-trail-${trail.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}>
         <ThemedView
           type="backgroundElement"
           style={[styles.card, { borderColor: theme.contour }]}>
@@ -35,7 +47,7 @@ export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
             </ThemedText>
           </View>
         </ThemedView>
-      </Pressable>
+      </PressableScale>
     </Link>
   );
 }

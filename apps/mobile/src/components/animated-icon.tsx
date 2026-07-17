@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { useState } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
-import Animated, { Easing, Keyframe } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
@@ -11,27 +11,34 @@ const DURATION = 600;
 export function AnimatedSplashOverlay() {
   const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
+  const reduceMotion = useReducedMotion();
 
   if (!visible) return null;
 
-  const splashKeyframe = new Keyframe({
-    0: {
-      transform: [{ scale: 1 }],
-      opacity: 1,
-    },
-    20: {
-      opacity: 1,
-    },
-    70: {
-      opacity: 0,
-      easing: Easing.elastic(0.7),
-    },
-    100: {
-      opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
-    },
-  });
+  // Animations réduites : simple fondu, sans easing élastique.
+  const splashKeyframe = reduceMotion
+    ? new Keyframe({
+        0: { opacity: 1 },
+        100: { opacity: 0 },
+      })
+    : new Keyframe({
+        0: {
+          transform: [{ scale: 1 }],
+          opacity: 1,
+        },
+        20: {
+          opacity: 1,
+        },
+        70: {
+          opacity: 0,
+          easing: Easing.elastic(0.7),
+        },
+        100: {
+          opacity: 0,
+          transform: [{ scale: 1 }],
+          easing: Easing.elastic(0.7),
+        },
+      });
 
   const image = <Image style={styles.image} source={require('@/assets/images/logo.png')} />;
 
@@ -96,14 +103,25 @@ const glowKeyframe = new Keyframe({
 });
 
 export function AnimatedIcon() {
+  const reduceMotion = useReducedMotion();
+
+  // Animations réduites : pas de halo rotatif ni de rebond élastique — un simple
+  // fondu, la lueur restant fixe en repère visuel.
   return (
     <View style={styles.iconContainer}>
-      <Animated.View entering={glowKeyframe.duration(60 * 1000 * 4)} style={styles.glow}>
+      <Animated.View
+        entering={reduceMotion ? FadeIn.duration(DURATION) : glowKeyframe.duration(60 * 1000 * 4)}
+        style={styles.glow}>
         <Image style={styles.glow} source={require('@/assets/images/logo-glow.png')} />
       </Animated.View>
 
-      <Animated.View entering={keyframe.duration(DURATION)} style={styles.background} />
-      <Animated.View style={styles.imageContainer} entering={logoKeyframe.duration(DURATION)}>
+      <Animated.View
+        entering={reduceMotion ? FadeIn.duration(DURATION) : keyframe.duration(DURATION)}
+        style={styles.background}
+      />
+      <Animated.View
+        style={styles.imageContainer}
+        entering={reduceMotion ? FadeIn.duration(DURATION) : logoKeyframe.duration(DURATION)}>
         <Image style={styles.image} source={require('@/assets/images/logo.png')} />
       </Animated.View>
     </View>
