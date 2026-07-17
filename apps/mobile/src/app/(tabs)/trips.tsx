@@ -1,11 +1,19 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDurationMin } from '@epa/core';
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { OfflineBanner } from '@/components/offline-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -17,16 +25,33 @@ import { t } from '@/lib/i18n';
 
 /** Onglet Trips : les trips multi-jours planifiés, synchronisés au compte. */
 export default function TripsScreen() {
+  const theme = useTheme();
   const sessionStatus = useSession((s) => s.status);
-  const trips = useMyTrips(sessionStatus === 'signedIn');
+  const signedIn = sessionStatus === 'signedIn';
+  const trips = useMyTrips(signedIn);
 
   // Un trip créé depuis une fiche (ou sur le web) apparaît au retour ici.
   useFocusEffect(
     useCallback(() => {
-      if (sessionStatus === 'signedIn') trips.reload();
+      if (signedIn) trips.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionStatus]),
   );
+
+  // Pull-to-refresh : on n'éteint l'indicateur qu'après avoir vu le chargement
+  // repartir puis se terminer (pas d'extinction prématurée sur l'état stale).
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshSawLoading = useRef(false);
+  const onRefresh = useCallback(() => {
+    refreshSawLoading.current = false;
+    setRefreshing(true);
+    trips.reload();
+  }, [trips.reload]);
+  useEffect(() => {
+    if (!refreshing) return;
+    if (trips.loading) refreshSawLoading.current = true;
+    else if (refreshSawLoading.current) setRefreshing(false);
+  }, [refreshing, trips.loading]);
 
   return (
     <ThemedView style={styles.container}>
@@ -45,6 +70,8 @@ export default function TripsScreen() {
           </ThemedText>
         </Pressable>
 
+        {signedIn && <OfflineBanner stale={trips.stale} storedAt={trips.storedAt} />}
+
         {sessionStatus === 'signedOut' && (
           <View style={styles.messageBox}>
             <ThemedText style={styles.centered}>{t('trips.signedOut')}</ThemedText>
@@ -56,35 +83,47 @@ export default function TripsScreen() {
           </View>
         )}
 
-        {sessionStatus === 'signedIn' && trips.loading && (
+        {/* Spinner au tout premier chargement seulement : pendant un
+            pull-to-refresh, la liste (et son indicateur) reste affichée. */}
+        {signedIn && trips.loading && !refreshing && trips.data == null && (
           <ActivityIndicator style={styles.loader} />
         )}
 
-        {sessionStatus === 'signedIn' && !trips.loading && (
+        {signedIn && !(trips.loading && !refreshing && trips.data == null) && (
           <FlatList
             data={trips.data ?? []}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={theme.blaze}
+                colors={[theme.blaze]}
+              />
+            }
             ListEmptyComponent={
-              <View style={styles.messageBox}>
-                <ThemedText style={styles.centered} themeColor="textSecondary">
-                  {trips.error ? t('trips.loadError') : t('trips.empty')}
-                </ThemedText>
-                {trips.error && (
+              refreshing ? null : (
+                <View style={styles.messageBox}>
+                  <ThemedText style={styles.centered} themeColor="textSecondary">
+                    {trips.error ? t('trips.loadError') : t('trips.empty')}
+                  </ThemedText>
+                  {trips.error && (
+                    <Button
+                      label={t('trails.retry')}
+                      variant="secondary"
+                      onPress={trips.reload}
+                      testID="trips-retry"
+                    />
+                  )}
                   <Button
-                    label={t('trails.retry')}
+                    label={t('favorites.explore')}
                     variant="secondary"
-                    onPress={trips.reload}
-                    testID="trips-retry"
+                    onPress={() => router.push('/')}
+                    testID="trips-explore"
                   />
-                )}
-                <Button
-                  label={t('favorites.explore')}
-                  variant="secondary"
-                  onPress={() => router.push('/')}
-                  testID="trips-explore"
-                />
-              </View>
+                </View>
+              )
             }
             renderItem={({ item }) => <TripCard trip={item} />}
           />

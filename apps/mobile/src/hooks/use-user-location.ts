@@ -4,11 +4,38 @@ import { useEffect, useState } from 'react';
 import type { LatLng } from '@epa/core';
 
 /**
+ * Coordination de la permission de localisation entre le hook (potentiellement
+ * monté plusieurs fois) et les demandes explicites (puce « Autour de moi »,
+ * onboarding). Le montage du hook ne déclenche AUCUN prompt : il lit l'état
+ * courant. Le prompt est réservé à `requestLocationPermission`, appelé sur un
+ * geste utilisateur clair — c'est le moment de « priming ».
+ */
+let permissionGranted = false;
+const grantListeners = new Set<() => void>();
+
+/**
+ * Demande explicite de la permission de localisation (geste utilisateur).
+ * Retourne `true` si accordée, et réveille le suivi dans les hooks montés.
+ */
+export async function requestLocationPermission(): Promise<boolean> {
+  const { status } = await Location.requestForegroundPermissionsAsync();
+  const granted = status === 'granted';
+  if (granted && !permissionGranted) {
+    permissionGranted = true;
+    grantListeners.forEach((notify) => notify());
+  }
+  return granted;
+}
+
+/**
  * Position et orientation de l'utilisateur pour l'affichage sur carte
  * (Explorer) : fix GPS continu en précision équilibrée (batterie) et
  * orientation « collante » — boussole prioritaire, repli cap GPS (seul
  * disponible au simulateur), on ne repasse jamais à null une fois connue.
- * Permission refusée → fix null, sans insistance.
+ *
+ * Le suivi ne démarre qu'une fois la permission accordée : au montage on la LIT
+ * sans prompt (`getForegroundPermissionsAsync`), et on s'abonne aux demandes
+ * explicites. Permission absente → fix null, sans insistance ni prompt spontané.
  * Le guidage garde sa propre logique (couplée au TrackMatcher).
  */
 export function useUserLocation(): {
@@ -18,16 +45,37 @@ export function useUserLocation(): {
   const [fix, setFix] = useState<LatLng | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   const [course, setCourse] = useState<number | null>(null);
+  const [granted, setGranted] = useState(permissionGranted);
 
+  // Lecture non intrusive au montage + abonnement aux demandes explicites.
   useEffect(() => {
+    let cancelled = false;
+    Location.getForegroundPermissionsAsync()
+      .then(({ status }) => {
+        if (cancelled || status !== 'granted') return;
+        permissionGranted = true;
+        setGranted(true);
+      })
+      .catch(() => {
+        // Lecture impossible : on attend une demande explicite.
+      });
+
+    const onGrant = () => setGranted(true);
+    grantListeners.add(onGrant);
+    return () => {
+      cancelled = true;
+      grantListeners.delete(onGrant);
+    };
+  }, []);
+
+  // Suivi position + orientation : uniquement une fois la permission accordée.
+  useEffect(() => {
+    if (!granted) return;
     let cancelled = false;
     let positionSub: Location.LocationSubscription | null = null;
     let headingSub: Location.LocationSubscription | null = null;
 
     (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (cancelled || status !== 'granted') return;
-
       positionSub = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
@@ -59,7 +107,7 @@ export function useUserLocation(): {
       positionSub?.remove();
       headingSub?.remove();
     };
-  }, []);
+  }, [granted]);
 
   return { fix, orientation: heading ?? course };
 }

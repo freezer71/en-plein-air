@@ -2,6 +2,13 @@ appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
