@@ -1,67 +1,129 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
-const FEATURES: [string, string][] = [
-  [
-    "Guidage sur le tracé",
-    "Une flèche qui suit le sentier, jamais à vol d'oiseau — et une alerte si vous vous en écartez.",
-  ],
-  [
-    "Météo d'altitude",
-    "Prévisions Météo-France corrigées de l'altitude, au point exact du sentier, coucher du soleil compris.",
-  ],
-  [
-    "Cotation honnête",
-    "Distance, dénivelé filtré du bruit GPS et durée réaliste calculée selon la méthode des clubs alpins.",
-  ],
-];
+import { LandingCounter } from "@/components/landing-counter";
+import { LandingCta } from "@/components/landing-cta";
+import { LandingFeature } from "@/components/landing-feature";
+import { LandingFx } from "@/components/landing-fx";
+import { LandingGuidance } from "@/components/landing-guidance";
+import { LandingHero } from "@/components/landing-hero";
+import {
+  BivouacIllustration,
+  GpxIllustration,
+  OfflineIllustration,
+  PlanIllustration,
+  WeatherIllustration,
+} from "@/components/landing-illustrations";
+import { LandingProofBar } from "@/components/landing-proof-bar";
+import { LandingReveal } from "@/components/landing-reveal";
+import { TrailCard } from "@/components/trail-card";
+import { listTrails } from "@/lib/api";
+import { t } from "@/lib/i18n";
+import { SITE_URL } from "@/lib/site";
 
-export default function Home() {
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
+
+/** Données structurées : le site et l'app qu'il présente. */
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: t("app.name"),
+  description: t("landing.meta.description"),
+  url: `${SITE_URL}/`,
+  inLanguage: "fr",
+};
+
+/** La landing doit rester debout même sans API : échec silencieux. */
+async function getFeaturedTrails() {
+  try {
+    const { trails } = await listTrails();
+    return trails.slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
+export default async function Home() {
+  const featured = await getFeaturedTrails();
+
   return (
     <main className="flex-1">
-      <section className="bg-contours border-b border-contour">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-24 sm:py-32">
-          <div className="rise-in rise-in-1 flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.2em] text-blaze">
-            <span className="gr-blaze" aria-hidden />
-            Suivez le balisage
-          </div>
-          <h1 className="rise-in rise-in-2 max-w-3xl font-display text-5xl font-semibold leading-[1.05] tracking-tight sm:text-7xl">
-            Les sentiers de France, balisés dans votre poche.
-          </h1>
-          <p className="rise-in rise-in-3 max-w-xl text-lg text-ink-soft">
-            Randonnées et bivouacs : itinéraires détaillés, guidage GPS qui
-            fonctionne sans réseau, météo de montagne fiable.
-          </p>
-          <div className="rise-in rise-in-4 flex flex-wrap items-center gap-4">
-            <Link
-              href="/sentiers"
-              className="rounded-full bg-blaze px-7 py-3 font-semibold text-white shadow-md transition-transform hover:-translate-y-0.5">
-              Découvrir les sentiers
-            </Link>
-            <Link
-              href="/inscription"
-              className="text-ink-soft underline underline-offset-4 hover:text-ink">
-              Créer un compte
-            </Link>
-          </div>
-        </div>
-      </section>
+      <script
+        type="application/ld+json"
+        // Contenu statique (i18n interne) ; « < » échappé par précaution.
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
+        }}
+      />
+      <LandingFx>
+        <LandingHero />
+        <LandingProofBar />
+        <LandingGuidance />
 
-      <section className="mx-auto w-full max-w-6xl px-6 py-16">
-        <div className="grid gap-6 sm:grid-cols-3">
-          {FEATURES.map(([title, body], i) => (
-            <article
-              key={title}
-              className={`rise-in rise-in-${i + 2} rounded-2xl border border-contour bg-paper-raised p-6`}>
-              <h2 className="font-display text-xl font-semibold">{title}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
-            </article>
-          ))}
-        </div>
-        <p className="mt-10 text-xs text-ink-faint">
-          Les informations fournies ne remplacent ni votre préparation ni votre
-          jugement. En cas d&apos;urgence en montagne, composez le 112.
-        </p>
-      </section>
+        <LandingFeature
+          sectionKey="offline"
+          mobileOnly
+          tinted
+          visual={<OfflineIllustration />}
+        />
+        <LandingFeature
+          sectionKey="weather"
+          reversed
+          visual={<WeatherIllustration />}
+          extra={
+            <LandingCounter
+              value={7}
+              suffix={t("landing.weather.counterSuffix")}
+              label={t("landing.weather.counterLabel")}
+            />
+          }
+        />
+        <LandingFeature
+          sectionKey="bivouac"
+          tinted
+          visual={<BivouacIllustration />}
+        />
+        <LandingFeature sectionKey="plan" reversed visual={<PlanIllustration />} />
+        <LandingFeature sectionKey="gpx" tinted visual={<GpxIllustration />} />
+
+        {featured.length > 0 && (
+          <section className="border-b border-contour">
+            <div className="mx-auto w-full max-w-6xl px-6 py-16 sm:py-24">
+              <LandingReveal className="flex flex-col gap-3">
+                <span className="text-sm font-semibold uppercase tracking-[0.2em] text-blaze">
+                  {t("landing.featured.kicker")}
+                </span>
+                <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+                  {t("landing.featured.title")}
+                </h2>
+                <p className="max-w-2xl text-ink-soft">
+                  {t("landing.featured.subtitle")}
+                </p>
+              </LandingReveal>
+              <ul className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                {featured.map((trail, i) => (
+                  <li key={trail.id}>
+                    <LandingReveal delay={i * 0.08} className="h-full">
+                      <TrailCard trail={trail} />
+                    </LandingReveal>
+                  </li>
+                ))}
+              </ul>
+              <LandingReveal className="mt-10">
+                <Link
+                  href="/sentiers"
+                  className="font-semibold text-ink underline decoration-blaze decoration-2 underline-offset-8 transition-colors hover:text-blaze">
+                  {t("landing.featured.cta")} →
+                </Link>
+              </LandingReveal>
+            </div>
+          </section>
+        )}
+
+        <LandingCta />
+      </LandingFx>
     </main>
   );
 }

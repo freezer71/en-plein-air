@@ -12,13 +12,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const trail = await getTrail(slug);
   if (!trail) return { title: "Sentier introuvable — En Plein Air" };
+  const title = `${trail.name} — randonnée de ${(trail.lengthM / 1000).toFixed(1)} km — En Plein Air`;
+  const description =
+    trail.description ||
+    `${trail.name} : ${(trail.lengthM / 1000).toFixed(1)} km${
+      trail.ascentM != null ? `, ${trail.ascentM} m de dénivelé positif` : ""
+    }.`;
   return {
-    title: `${trail.name} — randonnée de ${(trail.lengthM / 1000).toFixed(1)} km — En Plein Air`,
-    description:
-      trail.description ||
-      `${trail.name} : ${(trail.lengthM / 1000).toFixed(1)} km${
-        trail.ascentM != null ? `, ${trail.ascentM} m de dénivelé positif` : ""
-      }.`,
+    title,
+    description,
+    alternates: { canonical: `/sentiers/${slug}` },
+    openGraph: { title, description },
   };
 }
 
