@@ -74,28 +74,24 @@ export function ElevationProfile({ profile, line, onScrub }: Props) {
     onScrub?.(null);
   }, [onScrub]);
 
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .activeOffsetX([-10, 10])
-        .onStart((e) => {
-          'worklet';
-          active.value = withTiming(1, { duration: 80 });
-          scrubX.value = Math.max(PAD_X, Math.min(w - PAD_X, e.x));
-          runOnJS(emitScrub)(e.x);
-        })
-        .onUpdate((e) => {
-          'worklet';
-          scrubX.value = Math.max(PAD_X, Math.min(w - PAD_X, e.x));
-          runOnJS(emitScrub)(e.x);
-        })
-        .onFinalize(() => {
-          'worklet';
-          active.value = withTiming(0, { duration: 150 });
-          runOnJS(emitEnd)();
-        }),
-    [emitScrub, emitEnd, w, scrubX, active],
-  );
+  // Geste construit à chaque rendu, sans useMemo : muter une shared value
+  // dans un callback mémoïsé est rejeté par React Compiler (même pattern que
+  // la sheet météo).
+  const pan = Gesture.Pan()
+    .activeOffsetX([-10, 10])
+    .onStart((e) => {
+      active.value = withTiming(1, { duration: 80 });
+      scrubX.value = Math.max(PAD_X, Math.min(w - PAD_X, e.x));
+      runOnJS(emitScrub)(e.x);
+    })
+    .onUpdate((e) => {
+      scrubX.value = Math.max(PAD_X, Math.min(w - PAD_X, e.x));
+      runOnJS(emitScrub)(e.x);
+    })
+    .onFinalize(() => {
+      active.value = withTiming(0, { duration: 150 });
+      runOnJS(emitEnd)();
+    });
 
   const cursorStyle = useAnimatedStyle(() => ({
     opacity: active.value,
