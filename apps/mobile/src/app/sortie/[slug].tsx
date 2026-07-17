@@ -49,6 +49,7 @@ import {
   type GuidanceWeatherSheetHandle,
 } from '@/components/guidance-weather-sheet';
 import {
+  CampIcon,
   CloseIcon,
   PeopleIcon,
   PhotoIcon,
@@ -57,6 +58,7 @@ import {
   TentIcon,
   TrashIcon,
   WarningIcon,
+  WaterIcon,
   type IconProps,
 } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
@@ -85,8 +87,16 @@ import { t } from '@/lib/i18n';
 
 const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
 
-/** Icône du marqueur selon son type. */
-function markerIcon(kind: OutingMarker['kind'], props: IconProps) {
+/**
+ * Cible du mode « cap sur un point » : marqueur perso (supprimable) ou POI du
+ * sentier (eau/camp OSM, spot bivouac suggéré — id null, non supprimable).
+ */
+type ReturnTarget =
+  | OutingMarker
+  | { id: null; kind: 'eau' | 'camp' | 'spot'; name: string; lat: number; lng: number };
+
+/** Icône du marqueur ou de la cible selon son type. */
+function markerIcon(kind: ReturnTarget['kind'], props: IconProps) {
   switch (kind) {
     case 'tente':
       return <TentIcon {...props} />;
@@ -94,6 +104,12 @@ function markerIcon(kind: OutingMarker['kind'], props: IconProps) {
       return <PeopleIcon {...props} />;
     case 'vue':
       return <PhotoIcon {...props} />;
+    case 'eau':
+      return <WaterIcon {...props} />;
+    case 'camp':
+      return <CampIcon {...props} />;
+    case 'spot':
+      return <TentIcon {...props} />;
     default:
       return <PinIcon {...props} />;
   }
@@ -185,7 +201,7 @@ export default function OutingScreen() {
   // Pose de marqueur et mode « retour au point » (balade autour du camp).
   const [markSheetOpen, setMarkSheetOpen] = useState(false);
   const [customName, setCustomName] = useState('');
-  const [returnTarget, setReturnTarget] = useState<OutingMarker | null>(null);
+  const [returnTarget, setReturnTarget] = useState<ReturnTarget | null>(null);
 
   const persistMarkers = (next: OutingMarker[]) => {
     setMarkers(next);
@@ -437,6 +453,78 @@ export default function OutingScreen() {
         <View style={styles.mapContainer}>
           <TrailMap line={line} userFix={fix} userCourse={orientation}>
             <>
+              {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
+                  mêmes pastilles que la fiche, rendus AVANT les marqueurs
+                  perso pour rester dessous. Tap = cap sur le point. */}
+              {(pois.data ?? []).map((poi, i) => (
+                <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
+                  <PressableScale
+                    onPress={() =>
+                      setReturnTarget({
+                        id: null,
+                        kind: poi.kind === 'camp' ? 'camp' : 'eau',
+                        name:
+                          poi.name ??
+                          t(
+                            poi.kind === 'camp'
+                              ? 'trail.campSite'
+                              : poi.potable
+                                ? 'trail.waterPotable'
+                                : 'trail.waterUntreated',
+                          ),
+                        lat: poi.lat,
+                        lng: poi.lng,
+                      })
+                    }
+                    haptic="selection"
+                    hitSlop={8}
+                    testID={`guidance-poi-${poi.kind}`}
+                    accessibilityLabel={
+                      poi.name ??
+                      t(
+                        poi.kind === 'camp'
+                          ? 'trail.campSite'
+                          : poi.potable
+                            ? 'trail.waterPotable'
+                            : 'trail.waterUntreated',
+                      )
+                    }
+                    style={
+                      poi.kind === 'camp'
+                        ? styles.campMarker
+                        : poi.potable
+                          ? styles.waterMarker
+                          : styles.waterMarkerUntreated
+                    }>
+                    {poi.kind === 'camp' ? (
+                      <CampIcon size={15} color="#ffffff" />
+                    ) : (
+                      <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+                    )}
+                  </PressableScale>
+                </MapMarker>
+              ))}
+              {(spots.data ?? []).map((spot, i) => (
+                <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
+                  <PressableScale
+                    onPress={() =>
+                      setReturnTarget({
+                        id: null,
+                        kind: 'spot',
+                        name: t('trail.suggestedSpot'),
+                        lat: spot.lat,
+                        lng: spot.lng,
+                      })
+                    }
+                    haptic="selection"
+                    hitSlop={8}
+                    testID="guidance-poi-spot"
+                    accessibilityLabel={t('trail.suggestedSpot')}
+                    style={styles.spotMarker}>
+                    <TentIcon size={15} color="#ffffff" />
+                  </PressableScale>
+                </MapMarker>
+              ))}
               {markers.map((m) => (
                 <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
                   <PressableScale
@@ -477,14 +565,20 @@ export default function OutingScreen() {
                       : '…',
                   })}
                 </ThemedText>
-                <PressableScale
-                  onPress={() => removeMarker(returnTarget.id)}
-                  haptic="warning"
-                  testID="return-delete"
-                  accessibilityLabel={t('outing.deleteMarker')}
-                  style={styles.returnAction}>
-                  <TrashIcon size={18} color="#ffffff" />
-                </PressableScale>
+                {/* Suppression : seulement pour les marqueurs perso — les POI
+                    du sentier (id null) ne se suppriment pas. */}
+                {returnTarget.id != null && (
+                  <PressableScale
+                    onPress={() => {
+                      if (returnTarget.id != null) removeMarker(returnTarget.id);
+                    }}
+                    haptic="warning"
+                    testID="return-delete"
+                    accessibilityLabel={t('outing.deleteMarker')}
+                    style={styles.returnAction}>
+                    <TrashIcon size={18} color="#ffffff" />
+                  </PressableScale>
+                )}
                 <PressableScale
                   onPress={() => setReturnTarget(null)}
                   haptic="selection"
@@ -788,6 +882,47 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
+  },
+  // Pastilles POI/spots : mêmes teintes que la carte de la fiche sentier.
+  spotMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#2e7d46',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waterMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#208AEF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waterMarkerUntreated: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#208AEF',
+    backgroundColor: '#f6f3ea',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  campMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#b26a00',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   markerBadge: {
     width: 36,

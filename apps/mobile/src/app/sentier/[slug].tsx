@@ -441,6 +441,13 @@ export default function TrailDetailScreen() {
                   )}
                 </>
               )}
+              {/* Absence d'eau explicite (POI chargés, zéro point d'eau) :
+                  info de sécurité, pas un simple vide. */}
+              {pois.data != null && waterCount === 0 && (
+                <ThemedText type="small" themeColor="textSecondary" testID="poi-no-water">
+                  {t('trail.noWater')}
+                </ThemedText>
+              )}
               {!signedIn ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   {t('checkpoints.signedOut')}
