@@ -61,7 +61,11 @@ import {
   useWeather,
   type CheckpointKind,
 } from '@/features/trails/api';
-import { deleteUserTrail, setUserTrailVisibility } from '@/features/user-trails/api';
+import {
+  deleteUserTrail,
+  recomputeUserTrail,
+  setUserTrailVisibility,
+} from '@/features/user-trails/api';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
@@ -225,6 +229,23 @@ export default function TrailDetailScreen() {
       // Partage annulé ou téléchargement impossible : rien à faire.
     } finally {
       setExporting(false);
+    }
+  };
+
+  // Relance le calcul serveur des points d'eau et bivouacs (Overpass a pu
+  // être indisponible à l'import), puis recharge les marqueurs affichés.
+  const [recomputing, setRecomputing] = useState(false);
+  const recompute = async () => {
+    if (!trail) return;
+    setRecomputing(true);
+    const ok = await recomputeUserTrail(trail.id);
+    setRecomputing(false);
+    if (ok) {
+      spots.reload();
+      pois.reload();
+      showToast(t('toast.recomputeDone'), 'success');
+    } else {
+      showToast(t('toast.recomputeError'), 'error');
     }
   };
 
@@ -447,6 +468,23 @@ export default function TrailDetailScreen() {
                 <ThemedText type="small" themeColor="textSecondary" testID="poi-no-water">
                   {t('trail.noWater')}
                 </ThemedText>
+              )}
+              {/* Trace importée : le propriétaire peut relancer le calcul
+                  eau/bivouac (Overpass parfois muet à l'import). */}
+              {isOwner && (
+                <>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('userTrails.recomputeHint')}
+                  </ThemedText>
+                  <Button
+                    label={t('userTrails.recompute')}
+                    variant="ghost"
+                    fullWidth
+                    loading={recomputing}
+                    onPress={() => void recompute()}
+                    testID="trail-recompute"
+                  />
+                </>
               )}
               {!signedIn ? (
                 <ThemedText type="small" themeColor="textSecondary">

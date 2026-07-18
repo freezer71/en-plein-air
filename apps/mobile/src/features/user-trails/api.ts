@@ -50,6 +50,18 @@ export async function importUserTrail(name: string, gpx: string): Promise<boolea
   return res.error != null;
 }
 
+/**
+ * Relance le calcul des points d'eau et bivouacs d'une trace (utile quand
+ * Overpass était indisponible à l'import). Renvoie `true` si le recalcul
+ * a abouti.
+ */
+export async function recomputeUserTrail(id: string): Promise<boolean> {
+  const res = await api.POST('/me/trails/{trailId}/recompute', {
+    params: { path: { trailId: id } },
+  });
+  return !res.error;
+}
+
 export async function deleteUserTrail(id: string): Promise<boolean> {
   const res = await api.DELETE('/me/trails/{trailId}', {
     params: { path: { trailId: id } },

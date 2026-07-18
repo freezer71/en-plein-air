@@ -43,7 +43,10 @@ func TestComputeTrailPoisFiltersByDistanceAndComputesAlong(t *testing.T) {
 		{Kind: "camp", Lat: 45.9204, Lng: 6.884, Name: "Aire du lac"},
 	}}
 
-	pois := ComputeTrailPois(context.Background(), fetcher, points, dists)
+	pois, err := ComputeTrailPois(context.Background(), fetcher, points, dists)
+	if err != nil {
+		t.Fatalf("erreur inattendue : %v", err)
+	}
 	if len(pois) != 2 {
 		t.Fatalf("pois = %d, attendu 2 (filtre 200 m) : %+v", len(pois), pois)
 	}
@@ -62,10 +65,23 @@ func TestComputeTrailPoisFiltersByDistanceAndComputesAlong(t *testing.T) {
 	}
 }
 
+// failingPoiFetcher simule Overpass injoignable (timeout).
+type failingPoiFetcher struct{}
+
+func (failingPoiFetcher) Pois(context.Context, float64, float64, float64, float64) ([]OsmPoi, error) {
+	return nil, context.DeadlineExceeded
+}
+
 func TestComputeTrailPoisBestEffort(t *testing.T) {
 	points, dists := testLine()
-	if pois := ComputeTrailPois(context.Background(), nil, points, dists); pois != nil {
-		t.Fatalf("sans fetcher : attendu nil, obtenu %+v", pois)
+	pois, err := ComputeTrailPois(context.Background(), nil, points, dists)
+	if pois != nil || err != nil {
+		t.Fatalf("sans fetcher : attendu (nil, nil), obtenu (%+v, %v)", pois, err)
+	}
+	// Fetch en échec : pas de POI, mais l'erreur remonte (pour le log appelant).
+	pois, err = ComputeTrailPois(context.Background(), failingPoiFetcher{}, points, dists)
+	if pois != nil || err == nil {
+		t.Fatalf("fetch en échec : attendu (nil, err), obtenu (%+v, %v)", pois, err)
 	}
 }
 

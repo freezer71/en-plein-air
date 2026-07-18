@@ -184,6 +184,100 @@ func TestRecomputeMyTrail(t *testing.T) {
 	}
 }
 
+// L'import calcule et renvoie directement les POI eau trouvés près du tracé :
+// la réponse 201 est composée des données calculées (pas d'une relecture qui
+// pourrait échouer après coup — cause du 500 vu en prod).
+func TestImportComputesPois(t *testing.T) {
+	store, pool := newTestStore(t)
+	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authHandler := auth.NewHandler(authSvc)
+
+	potable := true
+	mine := NewMineHandler(store, nil, failingWaterways{})
+	mine.pois = &fakePoiFetcher{items: []OsmPoi{
+		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
+	}}
+
+	r := chi.NewRouter()
+	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
+
+	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	if err != nil {
+		t.Fatalf("Register alice : %v", err)
+	}
+
+	rec, body := adminJSON(t, r, http.MethodPost, "/v1/me/trails", importBody(t, "Trace"), alice.AccessToken)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("import : code = %d : %v", rec.Code, body)
+	}
+	pois, _ := body["pois"].([]any)
+	if len(pois) != 1 {
+		t.Fatalf("import : pois = %v, attendu la fontaine", body["pois"])
+	}
+	poi, _ := pois[0].(map[string]any)
+	if poi["kind"] != "water" || poi["name"] != "Fontaine" {
+		t.Fatalf("poi inattendu : %v", poi)
+	}
+	// bivouacSpots présent dans la réponse composée (vide ici : le tracé de
+	// test, rééchantillonné à 100 m, est raide de bout en bout — la pente
+	// réelle interpolée dépasse le seuil, contrairement à l'ancien calcul sur
+	// points bruts clairsemés où la pente locale ressortait à 0).
+	if _, ok := body["bivouacSpots"].([]any); !ok {
+		t.Fatalf("bivouacSpots absent : %v", body["bivouacSpots"])
+	}
+}
+
+// Un recalcul dont le fetch POI échoue (Overpass indisponible) conserve les
+// POI déjà stockés au lieu de les effacer — même garde que cmd/backfill-spots.
+func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
+	store, pool := newTestStore(t)
+	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authHandler := auth.NewHandler(authSvc)
+
+	potable := true
+	mine := NewMineHandler(store, nil, failingWaterways{})
+	mine.pois = &fakePoiFetcher{items: []OsmPoi{
+		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
+	}}
+
+	r := chi.NewRouter()
+	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
+
+	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	if err != nil {
+		t.Fatalf("Register alice : %v", err)
+	}
+
+	rec, body := adminJSON(t, r, http.MethodPost, "/v1/me/trails", importBody(t, "Trace"), alice.AccessToken)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("import : code = %d : %v", rec.Code, body)
+	}
+	id, _ := body["id"].(string)
+	if pois, _ := body["pois"].([]any); len(pois) != 1 {
+		t.Fatalf("import : pois = %v, attendu la fontaine", body["pois"])
+	}
+
+	// Overpass tombe : le recalcul ne doit pas effacer la fontaine.
+	mine.pois = failingPoiFetcher{}
+	rec, recomputed := adminJSON(t, r, http.MethodPost, "/v1/me/trails/"+id+"/recompute", "", alice.AccessToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recompute : code = %d : %v", rec.Code, recomputed)
+	}
+	if pois, _ := recomputed["pois"].([]any); len(pois) != 1 {
+		t.Fatalf("recompute : pois = %v, attendu la fontaine conservée", recomputed["pois"])
+	}
+	// Et en base aussi (pas seulement dans la réponse).
+	rec, detail := adminJSON(t, r, http.MethodGet, "/v1/me/trails/"+id, "", alice.AccessToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get : code = %d", rec.Code)
+	}
+	if pois, _ := detail["pois"].([]any); len(pois) != 1 {
+		t.Fatalf("get : pois = %v, attendu la fontaine en base", detail["pois"])
+	}
+}
+
 // Sans nom fourni, la trace hérite du <trk><name> du GPX.
 func TestImportMyTrailNameFallback(t *testing.T) {
 	h, alice, _ := newMineTestRouter(t)

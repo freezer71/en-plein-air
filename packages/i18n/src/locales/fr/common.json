@@ -259,7 +259,9 @@
     "publish": "Publier",
     "makePrivate": "Repasser en privé",
     "publicHint": "Cette trace est visible de tous dans le catalogue.",
-    "privateHint": "Cette trace n'est visible que de vous."
+    "privateHint": "Cette trace n'est visible que de vous.",
+    "recompute": "Recalculer eau & bivouac",
+    "recomputeHint": "Points d'eau ou bivouacs manquants ? Les sources OpenStreetMap étaient peut-être indisponibles à l'import."
   },
   "trail": {
     "distance": "Distance",
@@ -566,6 +568,8 @@
     "gpxError": "Import impossible. Vérifiez le fichier GPX.",
     "trailSaved": "Ajouté aux favoris",
     "trailUnsaved": "Retiré des favoris",
-    "checkpointAdded": "Checkpoint ajouté"
+    "checkpointAdded": "Checkpoint ajouté",
+    "recomputeDone": "Points d'eau et bivouacs recalculés",
+    "recomputeError": "Recalcul impossible — réessayez plus tard"
   }
 }
