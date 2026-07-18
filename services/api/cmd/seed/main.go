@@ -127,17 +127,20 @@ func main() {
 
 		// Enrichissement best-effort (mêmes calculs que cmd/backfill-spots) :
 		// un échec ne doit pas interrompre l'import du catalogue.
-		spots := trails.ComputeBivouacSpots(ctx, waterways, samples, sampleDists, elevations)
+		spots, err := trails.ComputeBivouacSpots(ctx, waterways, samples, sampleDists, elevations)
+		if err != nil {
+			log.Printf("  %s : cours d'eau indisponibles, bivouacs sans critère eau : %v", name, err)
+		}
 		if err := store.ReplaceBivouacSpots(ctx, trailID, spots); err != nil {
 			log.Printf("  %s : enregistrement bivouacs échoué : %v", name, err)
 		}
 		time.Sleep(1 * time.Second) // politesse envers Overpass
 
-		// ComputeTrailPois renvoie nil sur échec amont : conserver alors les POI
-		// déjà stockés plutôt que de les effacer pour une panne passagère.
-		pois := trails.ComputeTrailPois(ctx, poiFetcher, samples, sampleDists)
-		if pois == nil {
-			log.Printf("  %s : POI amont indisponibles, POI existants conservés", name)
+		// Échec amont : conserver les POI déjà stockés plutôt que de les
+		// effacer pour une panne passagère.
+		pois, err := trails.ComputeTrailPois(ctx, poiFetcher, samples, sampleDists)
+		if err != nil {
+			log.Printf("  %s : POI amont indisponibles, POI existants conservés : %v", name, err)
 		} else if err := store.ReplacePois(ctx, trailID, pois); err != nil {
 			log.Printf("  %s : enregistrement POI échoué : %v", name, err)
 		}

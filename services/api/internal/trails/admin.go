@@ -177,11 +177,18 @@ func (h *AdminHandler) create(w http.ResponseWriter, r *http.Request) {
 
 	// Suggestions de bivouac + POI eau/camp : enrichissement best effort —
 	// un échec ne doit pas faire échouer la création du sentier.
-	spots := ComputeBivouacSpots(r.Context(), h.waterways, points, enriched.Dists, elevations)
+	spots, err := ComputeBivouacSpots(r.Context(), h.waterways, points, enriched.Dists, elevations)
+	if err != nil {
+		slog.Warn("création admin : cours d'eau indisponibles, bivouacs sans critère eau",
+			"slug", detail.Slug, "err", err)
+	}
 	if err := h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots); err != nil {
 		slog.Error("spots bivouac non enregistrés", "slug", detail.Slug, "err", err)
 	}
-	pois := ComputeTrailPois(r.Context(), h.pois, points, enriched.Dists)
+	pois, err := ComputeTrailPois(r.Context(), h.pois, points, enriched.Dists)
+	if err != nil {
+		slog.Warn("création admin : POI eau/camp indisponibles", "slug", detail.Slug, "err", err)
+	}
 	if err := h.store.ReplacePois(r.Context(), detail.ID, pois); err != nil {
 		slog.Error("POI non enregistrés", "slug", detail.Slug, "err", err)
 	}

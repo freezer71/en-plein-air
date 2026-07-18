@@ -63,14 +63,16 @@ func (f *OverpassWaterways) Waterways(ctx context.Context, minLat, minLng, maxLa
 }
 
 // ComputeBivouacSpots exécute l'analyse « emplacements standardisés » d'un
-// tracé : charge les cours d'eau de la zone (best effort — nil en cas
-// d'échec) puis propose des spots plats, ni trop proches ni trop loin de
-// l'eau. Retourne les spots au format API.
+// tracé : charge les cours d'eau de la zone puis propose des spots plats, ni
+// trop proches ni trop loin de l'eau. Best effort : si le fetch des cours
+// d'eau échoue, les spots sont quand même proposés avec le critère eau
+// dégradé (waterDistM absent) — et l'erreur remonte pour que l'appelant
+// puisse la logguer.
 func ComputeBivouacSpots(ctx context.Context, fetcher WaterwayFetcher,
-	points []seed.Point, dists, elevations []float64) []BivouacSpot {
+	points []seed.Point, dists, elevations []float64) ([]BivouacSpot, error) {
 
 	if len(points) == 0 {
-		return nil
+		return nil, nil
 	}
 	minLat, maxLat := points[0].Lat, points[0].Lat
 	minLng, maxLng := points[0].Lng, points[0].Lng
@@ -81,9 +83,13 @@ func ComputeBivouacSpots(ctx context.Context, fetcher WaterwayFetcher,
 	// Marge ~500 m pour capter les cours d'eau voisins du tracé.
 	const margin = 0.005
 	var waterways [][]seed.Point
+	var fetchErr error
 	if fetcher != nil {
-		if lines, err := fetcher.Waterways(ctx,
-			minLat-margin, minLng-margin, maxLat+margin, maxLng+margin); err == nil {
+		lines, err := fetcher.Waterways(ctx,
+			minLat-margin, minLng-margin, maxLat+margin, maxLng+margin)
+		if err != nil {
+			fetchErr = err
+		} else {
 			waterways = lines
 		}
 	}
@@ -107,5 +113,5 @@ func ComputeBivouacSpots(ctx context.Context, fetcher WaterwayFetcher,
 		}
 		spots = append(spots, spot)
 	}
-	return spots
+	return spots, fetchErr
 }

@@ -88,7 +88,10 @@ func main() {
 			elevations[i] = seed.ElevationAt(t.profile, d)
 		}
 
-		spots := trails.ComputeBivouacSpots(ctx, fetcher, points, dists, elevations)
+		spots, err := trails.ComputeBivouacSpots(ctx, fetcher, points, dists, elevations)
+		if err != nil {
+			log.Printf("  %s : cours d'eau indisponibles, bivouacs sans critère eau : %v", t.slug, err)
+		}
 		if err := store.ReplaceBivouacSpots(ctx, t.id, spots); err != nil {
 			// Un échec isolé (DB) ne doit pas interrompre le reste du catalogue.
 			log.Printf("  %s : enregistrement bivouacs échoué : %v", t.slug, err)
@@ -96,13 +99,12 @@ func main() {
 		}
 		time.Sleep(1 * time.Second) // politesse envers Overpass
 
-		// ComputeTrailPois renvoie nil en cas d'échec amont (Overpass), et une
-		// tranche non nil (éventuellement vide) sur succès. Ne remplacer que
-		// sur succès avéré : sinon on effacerait les POI déjà stockés à cause
-		// d'une indisponibilité passagère (backfill non idempotent).
-		pois := trails.ComputeTrailPois(ctx, poiFetcher, points, dists)
-		if pois == nil {
-			log.Printf("  %s : POI amont indisponibles, POI existants conservés", t.slug)
+		// Ne remplacer les POI que sur succès avéré du fetch : sinon on
+		// effacerait les POI déjà stockés à cause d'une indisponibilité
+		// passagère (backfill non idempotent).
+		pois, err := trails.ComputeTrailPois(ctx, poiFetcher, points, dists)
+		if err != nil {
+			log.Printf("  %s : POI amont indisponibles, POI existants conservés : %v", t.slug, err)
 			time.Sleep(1 * time.Second) // politesse envers Overpass
 			continue
 		}

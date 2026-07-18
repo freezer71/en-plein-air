@@ -121,14 +121,16 @@ func (f *OverpassPois) Pois(ctx context.Context, minLat, minLng, maxLat, maxLng 
 // Distance max entre un POI et le tracé pour être retenu.
 const poiMaxDistM = 200
 
-// ComputeTrailPois charge les POI de la zone du tracé (best effort — nil en
-// cas d'échec ou sans fetcher) et retient ceux à moins de 200 m, associés à
-// leur distance le long du tracé, triés du départ vers l'arrivée.
+// ComputeTrailPois charge les POI de la zone du tracé et retient ceux à moins
+// de 200 m, associés à leur distance le long du tracé, triés du départ vers
+// l'arrivée. Best effort : en cas d'échec du fetch, pas de POI — mais l'erreur
+// remonte pour que l'appelant puisse la logguer (les échecs Overpass étaient
+// invisibles en prod). Sans fetcher ou sans tracé : (nil, nil).
 func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
-	points []seed.Point, dists []float64) []TrailPoi {
+	points []seed.Point, dists []float64) ([]TrailPoi, error) {
 
 	if fetcher == nil || len(points) == 0 || len(points) != len(dists) {
-		return nil
+		return nil, nil
 	}
 	minLat, maxLat := points[0].Lat, points[0].Lat
 	minLng, maxLng := points[0].Lng, points[0].Lng
@@ -140,7 +142,7 @@ func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
 	const margin = 0.003
 	raw, err := fetcher.Pois(ctx, minLat-margin, minLng-margin, maxLat+margin, maxLng+margin)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	out := []TrailPoi{}
@@ -170,7 +172,7 @@ func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
 		out = append(out, item)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AlongM < out[j].AlongM })
-	return out
+	return out, nil
 }
 
 // --- Store ---

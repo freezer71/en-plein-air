@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -96,6 +98,7 @@ func (h *MineHandler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
+	start := time.Now()
 
 	r.Body = http.MaxBytesReader(w, r.Body, gpxMax)
 	var req struct {
@@ -119,12 +122,18 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_gpx", err.Error())
 		return
 	}
+	hasGPXElevations := elevations != nil
 	if elevations == nil {
+		t0 := time.Now()
 		if elevations, err = h.elevations.Elevations(r.Context(), points); err != nil {
+			slog.Error("import GPX : altimétrie indisponible",
+				"points", len(points), "durée", time.Since(t0).Round(time.Millisecond), "err", err)
 			writeError(w, http.StatusBadGateway, "elevation_unavailable",
 				"altimétrie indisponible — réessayez ou fournissez un GPX avec altitudes")
 			return
 		}
+		slog.Info("import GPX : altimétrie récupérée",
+			"points", len(points), "durée", time.Since(t0).Round(time.Millisecond))
 	}
 
 	// La trace entre au catalogue en privé (owner_id = utilisateur) : mêmes
@@ -143,28 +152,89 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 		Visibility:  "private",
 	})
 	if err != nil {
+		slog.Error("import GPX : insertion impossible", "nom", name, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "importation impossible")
 		return
 	}
 
-	// Suggestions bivouac + POI eau/camp : best effort, comme l'import admin —
-	// un échec (Overpass indisponible) laisse la trace importée sans ces
-	// données, que l'utilisateur peut recalculer. Le calcul est borné pour
-	// rester sous le timeout de requête ; l'écriture DB utilise le contexte de
-	// requête (non annulé) pour ne pas échouer si Overpass a épuisé le budget.
-	enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
-	defer cancel()
-	spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, enriched.Dists, elevations)
-	_ = h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots)
-	pois := ComputeTrailPois(enrichCtx, h.pois, points, enriched.Dists)
-	_ = h.store.ReplacePois(r.Context(), detail.ID, pois)
-
-	full, err := h.mineDetail(r.Context(), userID, detail.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
-		return
+	// Enrichissement sur tracé rééchantillonné à 100 m, comme recompute et
+	// cmd/backfill-spots : bbox identique, mais boucles de proximité et calcul
+	// de pente bien plus légers que sur les milliers de points bruts du GPX.
+	samples, sampleDists := seed.Resample(points, recomputeStepM)
+	sampleElevs := make([]float64, len(samples))
+	for i, d := range sampleDists {
+		sampleElevs[i] = seed.ElevationAt(enriched.Profile, d)
 	}
-	writeJSON(w, http.StatusCreated, full)
+	// Trace neuve : rien à préserver, on écrit les listes telles quelles
+	// (vides si Overpass a échoué — le bouton « Recalculer » les remplira).
+	spots, pois, _ := h.computeEnrichment(r.Context(), detail.Slug, samples, sampleDists, sampleElevs)
+	if err := h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots); err != nil {
+		slog.Error("import GPX : spots bivouac non enregistrés", "slug", detail.Slug, "err", err)
+	}
+	if err := h.store.ReplacePois(r.Context(), detail.ID, pois); err != nil {
+		slog.Error("import GPX : POI non enregistrés", "slug", detail.Slug, "err", err)
+	}
+
+	slog.Info("import GPX : trace créée",
+		"slug", detail.Slug, "points", len(points), "altitudesGPX", hasGPXElevations,
+		"spots", len(spots), "pois", len(pois),
+		"durée", time.Since(start).Round(time.Millisecond))
+
+	// Réponse composée des données déjà en main : relire la base juste après
+	// l'écriture a produit des 500 en prod alors que la trace était bien créée
+	// (l'utilisateur réessayait et créait des doublons).
+	writeJSON(w, http.StatusCreated, MineDetail{Detail: detail, BivouacSpots: spots, Pois: pois})
+}
+
+// computeEnrichment lance en parallèle les deux requêtes Overpass (cours
+// d'eau pour les bivouacs, POI eau/camp), bornées ensemble par enrichTimeout :
+// en séquence, la première pouvait épuiser le budget et priver la seconde
+// (points d'eau vides en prod). Best effort — les échecs sont loggués et
+// laissent des listes vides, jamais d'erreur bloquante. poiErr distingue
+// « fetch POI en échec » (l'appelant peut préserver les POI stockés) d'un
+// résultat réellement vide. Les listes renvoyées ne sont jamais nulles.
+func (h *MineHandler) computeEnrichment(ctx context.Context, slug string,
+	points []seed.Point, dists, elevations []float64) (spots []BivouacSpot, pois []TrailPoi, poiErr error) {
+
+	enrichCtx, cancel := context.WithTimeout(ctx, enrichTimeout)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		t0 := time.Now()
+		var err error
+		spots, err = ComputeBivouacSpots(enrichCtx, h.waterways, points, dists, elevations)
+		if err != nil {
+			slog.Warn("enrichissement : cours d'eau indisponibles, bivouacs sans critère eau",
+				"slug", slug, "durée", time.Since(t0).Round(time.Millisecond), "err", err)
+			return
+		}
+		slog.Info("enrichissement : bivouacs calculés",
+			"slug", slug, "spots", len(spots), "durée", time.Since(t0).Round(time.Millisecond))
+	}()
+	go func() {
+		defer wg.Done()
+		t0 := time.Now()
+		pois, poiErr = ComputeTrailPois(enrichCtx, h.pois, points, dists)
+		if poiErr != nil {
+			slog.Warn("enrichissement : POI eau/camp indisponibles",
+				"slug", slug, "durée", time.Since(t0).Round(time.Millisecond), "err", poiErr)
+			return
+		}
+		slog.Info("enrichissement : POI eau/camp calculés",
+			"slug", slug, "pois", len(pois), "durée", time.Since(t0).Round(time.Millisecond))
+	}()
+	wg.Wait()
+
+	if spots == nil {
+		spots = []BivouacSpot{}
+	}
+	if pois == nil {
+		pois = []TrailPoi{}
+	}
+	return spots, pois, poiErr
 }
 
 func (h *MineHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -279,35 +349,45 @@ func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	line := geometryToPoints(trail.GeometryGeoJSON)
-	if len(line) >= 2 && len(trail.ElevationProfile) > 0 {
-		points, dists := seed.Resample(line, recomputeStepM)
-		elevations := make([]float64, len(points))
-		for i, d := range dists {
-			elevations[i] = seed.ElevationAt(trail.ElevationProfile, d)
-		}
-		// Borné pour rester sous le timeout de requête ; l'écriture DB utilise
-		// le contexte de requête (non annulé) pour ne pas échouer si Overpass
-		// a épuisé le budget.
-		enrichCtx, cancel := context.WithTimeout(r.Context(), enrichTimeout)
-		defer cancel()
-		spots := ComputeBivouacSpots(enrichCtx, h.waterways, points, dists, elevations)
-		pois := ComputeTrailPois(enrichCtx, h.pois, points, dists)
-		if err := h.store.ReplaceBivouacSpots(r.Context(), trail.ID, spots); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
+	if len(line) < 2 || len(trail.ElevationProfile) == 0 {
+		// Rien à recalculer (trace dégénérée) : renvoyer l'état stocké.
+		full, err := h.mineDetail(r.Context(), userID, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
 			return
 		}
-		if err := h.store.ReplacePois(r.Context(), trail.ID, pois); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
-			return
-		}
-	}
-
-	full, err := h.mineDetail(r.Context(), userID, id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		writeJSON(w, http.StatusOK, full)
 		return
 	}
-	writeJSON(w, http.StatusOK, full)
+
+	points, dists := seed.Resample(line, recomputeStepM)
+	elevations := make([]float64, len(points))
+	for i, d := range dists {
+		elevations[i] = seed.ElevationAt(trail.ElevationProfile, d)
+	}
+	// L'écriture DB utilise le contexte de requête (non annulé) pour ne pas
+	// échouer si Overpass a épuisé le budget de computeEnrichment.
+	spots, pois, poiErr := h.computeEnrichment(r.Context(), trail.Slug, points, dists, elevations)
+	if err := h.store.ReplaceBivouacSpots(r.Context(), trail.ID, spots); err != nil {
+		slog.Error("recalcul : spots bivouac non enregistrés", "slug", trail.Slug, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
+		return
+	}
+	if poiErr == nil {
+		if err := h.store.ReplacePois(r.Context(), trail.ID, pois); err != nil {
+			slog.Error("recalcul : POI non enregistrés", "slug", trail.Slug, "err", err)
+			writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
+			return
+		}
+	} else if stored, err := h.store.ListPois(r.Context(), trail.Slug, userID); err == nil {
+		// POI amont indisponibles : comme cmd/backfill-spots, on conserve les
+		// POI déjà stockés plutôt que de les effacer pour une panne passagère —
+		// et on renvoie l'état réel à l'app.
+		pois = stored
+	}
+
+	// Réponse composée des données déjà en main (voir create).
+	writeJSON(w, http.StatusOK, MineDetail{Detail: trail, BivouacSpots: spots, Pois: pois})
 }
 
 // geometryToPoints aplatit une géométrie GeoJSON MultiLineString en polyligne.

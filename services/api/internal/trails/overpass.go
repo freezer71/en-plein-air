@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,10 +20,18 @@ var overpassMirrors = []string{
 	"https://overpass.private.coffee/api/interpreter",
 }
 
+// overpassTryTimeout borne chaque tentative individuelle : un miroir surchargé
+// met 7 à 9 s à répondre 504 (observé en prod) — sans borne courte, deux
+// tentatives sur le même miroir épuisaient le budget d'enrichissement (25 s)
+// avant même d'essayer les miroirs suivants.
+const overpassTryTimeout = 7 * time.Second
+
 // overpassPost envoie une requête Overpass QL et renvoie le corps de la
 // première réponse 200. Si baseURL est renseigné (tests), il est utilisé seul ;
-// sinon les miroirs publics sont parcourus. Chaque endpoint est réessayé une
-// fois après une erreur réseau / 429 / 5xx, avec un court backoff.
+// sinon les miroirs publics sont parcourus : une première passe tente chaque
+// endpoint une fois (bascule immédiate au suivant en cas d'échec), puis une
+// seconde passe réessaie, après un court backoff, ceux tombés sur une erreur
+// transitoire (réseau, 429, 5xx).
 func overpassPost(ctx context.Context, client *http.Client, baseURL, query, userAgent string) ([]byte, error) {
 	endpoints := overpassMirrors
 	if baseURL != "" {
@@ -31,24 +40,38 @@ func overpassPost(ctx context.Context, client *http.Client, baseURL, query, user
 	body := url.Values{"data": {query}}.Encode()
 
 	var lastErr error
-	for _, endpoint := range endpoints {
-		for attempt := 0; attempt < 2; attempt++ {
-			if attempt > 0 {
-				select {
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				case <-time.After(time.Second):
-				}
+	retry := endpoints
+	for pass := 1; pass <= 2 && len(retry) > 0; pass++ {
+		if pass > 1 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
 			}
-			data, retryable, err := overpassTry(ctx, client, endpoint, body, userAgent)
+		}
+		var transient []string
+		for _, endpoint := range retry {
+			t0 := time.Now()
+			tryCtx, cancel := context.WithTimeout(ctx, overpassTryTimeout)
+			data, retryable, err := overpassTry(tryCtx, client, endpoint, body, userAgent)
+			cancel()
 			if err == nil {
 				return data, nil
 			}
 			lastErr = err
-			if !retryable {
-				break // endpoint suivant : erreur non transitoire
+			// Chaque tentative échouée est logguée : sans cela, un Overpass
+			// muet en prod laissait des POI vides sans aucune trace.
+			slog.Warn("tentative Overpass échouée",
+				"endpoint", endpoint, "passe", pass,
+				"durée", time.Since(t0).Round(time.Millisecond), "err", err)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if retryable {
+				transient = append(transient, endpoint)
 			}
 		}
+		retry = transient
 	}
 	return nil, fmt.Errorf("overpass injoignable : %w", lastErr)
 }
