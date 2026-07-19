@@ -2,6 +2,8 @@
  * Logo d'En Plein Air — la montagne aux nuages sur pastille papier,
  * même dessin que l'icône de l'app (apps/mobile/scripts/epa-full.svg).
  * SVG inline : net à toutes les tailles, lisible sur thème clair et sombre.
+ * Palette fixe (hex codés) volontairement : c'est l'icône de l'app, identique
+ * au mobile ; comme une icône iOS elle garde ses couleurs sur fond sombre.
  */
 export function BrandLogo({ size = 30 }: { size?: number }) {
   return (

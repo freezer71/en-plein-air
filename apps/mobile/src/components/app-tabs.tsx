@@ -1,12 +1,12 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { useColorScheme } from 'react-native';
 
 import { Colors, INK_SOLID } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = Colors[scheme];
   // Onglet sélectionné teinté à l'identité (au lieu du bleu système iOS) :
   // icône ET libellé, lisibles en clair (vert sapin) comme en sombre (crème).
   const selected = scheme === 'dark' ? Colors.dark.text : INK_SOLID;

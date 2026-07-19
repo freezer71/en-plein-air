@@ -3,12 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { CompassIcon, CubeIcon, MountainIcon } from '@/components/icons';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { INK_SOLID, ON_INK } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { useMapStyle } from '@/lib/map-styles';
 
-/** Glyphe clair posé sur un bouton actif (fond vert sapin), clair et sombre. */
-const ACTIVE_FG = '#f6f3ea';
+/** Glyphe posé sur un bouton actif (aplat vert sapin) — identique clair/sombre. */
+const ACTIVE_FG = ON_INK;
 
 interface MapControlsProps {
   onZoomIn: () => void;
@@ -165,7 +166,8 @@ function ControlButton({
       style={[
         styles.button,
         { backgroundColor: face.bg, borderColor: face.border },
-        active && { backgroundColor: '#1e3a2b', borderColor: '#1e3a2b' },
+        // Aplat actif : encre vert sapin, identique clair/sombre (bouton « encre »).
+        active && { backgroundColor: INK_SOLID, borderColor: INK_SOLID },
         disabled && styles.buttonDisabled,
       ]}>
       {renderIcon ? (
@@ -191,7 +193,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.2,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },

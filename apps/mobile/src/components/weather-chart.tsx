@@ -73,7 +73,7 @@ export function WeatherChart({ hourly }: Props) {
             width={b.width}
             height={b.height}
             rx={1.5}
-            fill="#208AEF"
+            fill="#208AEF" /* fixe : couleur sémantique météo (pluie) */
             opacity={0.75}
           />
         ))}

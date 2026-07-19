@@ -119,8 +119,10 @@ export function LandingPhoneMockup() {
       role="img"
       aria-label={t("landing.hero.phone.alt")}
       className="relative aspect-[9/19.5] w-[260px] select-none sm:w-[300px]">
-      {/* Coque : sombre dans les deux thèmes, comme un vrai téléphone. */}
-      <div className="absolute inset-0 rounded-[2.8rem] bg-[#141b16] p-[7px] shadow-2xl ring-1 ring-black/20">
+      {/* Coque : sombre dans les deux thèmes (bg-[#141b16] fixe, comme un vrai
+          téléphone) ; l'écran à l'intérieur suit le thème via ses tokens. En
+          thème sombre le liseré noir disparaît → on ajoute dark:ring-white/10. */}
+      <div className="absolute inset-0 rounded-[2.8rem] bg-[#141b16] p-[7px] shadow-2xl ring-1 ring-black/20 dark:ring-white/10">
         <div className="relative h-full w-full overflow-hidden rounded-[2.35rem] bg-paper">
           <svg
             viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}

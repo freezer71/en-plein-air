@@ -389,6 +389,8 @@ export function TrailMap({
                 coordinates: line.map((p) => [p.lng, p.lat]),
               },
             }}>
+            {/* fixe : tracé du sentier (rendu carto) — halo blanc + rouge
+                balisage, lisibles sur fond clair comme sombre, hors thème. */}
             <Layer
               id="trail-casing"
               type="line"
@@ -465,8 +467,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    shadowColor: '#000000',
+    backgroundColor: '#ffffff', // fixe : halo blanc du point de surbrillance (marqueur carto)
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.3,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },

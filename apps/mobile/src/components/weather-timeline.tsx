@@ -84,6 +84,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   wet: {
+    // fixe : couleur sémantique météo (pluie).
     color: '#208AEF',
   },
   dryPlaceholder: {

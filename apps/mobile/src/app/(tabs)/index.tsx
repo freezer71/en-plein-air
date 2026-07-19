@@ -12,7 +12,6 @@ import {
   StyleSheet,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -27,7 +26,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailRow } from '@/components/trail-row';
 import { TrailRowSkeleton } from '@/components/trail-row-skeleton';
-import { BottomTabInset, Colors, INK_SOLID, Radii, Spacing } from '@/constants/theme';
+import { BottomTabInset, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import { api, useSession } from '@/features/auth/session';
 import { hasSeenWelcome } from '@/features/onboarding/first-launch';
 import { loadActiveOuting } from '@/features/outing/active-outing';
@@ -457,8 +456,7 @@ function SearchHeader(props: {
   favoritesOnly: boolean;
   onToggleFavorites?: () => void;
 }) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = useTheme();
   const [focused, setFocused] = useState(false);
 
   return (
@@ -553,8 +551,7 @@ function Chip({
   testID?: string;
   accessibilityLabel?: string;
 }) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -655,7 +652,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipLabelActive: {
-    color: '#ffffff',
+    color: ON_INK,
   },
   content: {
     flex: 1,
@@ -695,7 +692,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three,
     gap: Spacing.one,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
@@ -723,7 +720,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignSelf: 'center',
     bottom: BottomTabInset + Spacing.six,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.3,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },

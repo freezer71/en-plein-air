@@ -25,12 +25,10 @@ export function PackDiagram({
             <path
               key={z.zone}
               d={z.path}
-              fill={selected ? "rgba(192, 51, 27, 0.22)" : "currentColor"}
-              fillOpacity={selected ? 1 : 0.07}
-              stroke={selected ? "#c0331b" : "currentColor"}
+              fillOpacity={selected ? 0.22 : 0.07}
               strokeOpacity={selected ? 1 : 0.3}
               strokeWidth={selected ? 2 : 1}
-              className="cursor-pointer focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-blaze"
+              className={`cursor-pointer focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-blaze ${selected ? "stroke-blaze fill-blaze" : "stroke-current fill-current"}`}
               data-testid={`pack-zone-${z.zone}`}
               role="button"
               tabIndex={0}
@@ -62,9 +60,8 @@ export function PackDiagram({
             textAnchor="middle"
             fontSize={11}
             fontWeight={selectedZone === z.zone ? 700 : 400}
-            fill={selectedZone === z.zone ? "#c0331b" : "currentColor"}
             fillOpacity={selectedZone === z.zone ? 1 : 0.65}
-            className="pointer-events-none select-none">
+            className={`pointer-events-none select-none ${selectedZone === z.zone ? "fill-blaze" : "fill-current"}`}>
             {SHORT_LABELS[z.zone]}
           </text>
         ))}

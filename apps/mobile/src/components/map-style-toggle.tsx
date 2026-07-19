@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 1,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.2,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },

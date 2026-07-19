@@ -1,8 +1,13 @@
+import { resolveTheme } from '@epa/core/theme';
 import { useEffect, useState } from 'react';
 import { useColorScheme as useRNColorScheme } from 'react-native';
 
+import { useThemePreference } from '@/lib/theme-preference';
+
 /**
- * To support static rendering, this value needs to be re-calculated on the client side for web
+ * Variante web : le rendu statique impose de recalculer le thème côté client
+ * après hydratation. Avant hydratation React, on force 'light' (identique au
+ * SSR pour éviter un mismatch), puis on résout préférence + thème OS.
  */
 export function useColorScheme() {
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -13,11 +18,12 @@ export function useColorScheme() {
     setHasHydrated(true);
   }, []);
 
-  const colorScheme = useRNColorScheme();
+  const preference = useThemePreference((s) => s.preference);
+  const system = useRNColorScheme();
 
   if (hasHydrated) {
-    return colorScheme;
+    return resolveTheme(preference, system === 'unspecified' ? null : system);
   }
 
-  return 'light';
+  return 'light' as const;
 }

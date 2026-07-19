@@ -115,7 +115,7 @@ export default function MesTracesScreen() {
                 testID="mes-traces-import"
               />
               {error && (
-                <ThemedText type="small" style={styles.error}>
+                <ThemedText type="small" style={{ color: theme.blaze }}>
                   {error}
                 </ThemedText>
               )}
@@ -184,9 +184,6 @@ const styles = StyleSheet.create({
   importRow: {
     marginTop: Spacing.three,
     gap: Spacing.two,
-  },
-  error: {
-    color: '#D0342C',
   },
   loader: {
     marginTop: Spacing.six,

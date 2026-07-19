@@ -4,7 +4,7 @@ import type { ChecklistSection, PackZone } from '@epa/core';
 import { ChecklistIcon } from '@/components/checklist-icon';
 import { ThemedText } from '@/components/themed-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { Radii, Spacing } from '@/constants/theme';
+import { ON_INK, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
@@ -120,7 +120,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkmark: {
-    color: '#ffffff',
+    // Coche sur case remplie blaze → ON_INK.
+    color: ON_INK,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 18,

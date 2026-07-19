@@ -7,10 +7,6 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export function useTheme() {
-  const scheme = useColorScheme();
-  // useColorScheme (RN) renvoie 'light' | 'dark' | null : replier le null (et
-  // tout hors 'dark') sur le thème clair.
-  const theme = scheme === 'dark' ? 'dark' : 'light';
-
-  return Colors[theme];
+  // useColorScheme (maison) résout déjà préférence + thème OS en 'light' | 'dark'.
+  return Colors[useColorScheme()];
 }

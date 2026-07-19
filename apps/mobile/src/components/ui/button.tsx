@@ -17,7 +17,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
+import { Fonts, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 
@@ -77,8 +77,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button(
   const pressed = useSharedValue(0);
 
   const palette: Record<Variant, { bg: string; fg: string; border?: string }> = {
-    primary: { bg: theme.blaze, fg: '#ffffff' },
-    ink: { bg: INK_SOLID, fg: '#ffffff' },
+    // primary/ink = texte sur aplat plein (blaze / encre) → ON_INK.
+    primary: { bg: theme.blaze, fg: ON_INK },
+    ink: { bg: INK_SOLID, fg: ON_INK },
     secondary: { bg: 'transparent', fg: theme.text, border: theme.contour },
     danger: { bg: 'transparent', fg: theme.blaze, border: theme.blaze },
     ghost: { bg: 'transparent', fg: theme.textSecondary },

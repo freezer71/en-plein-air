@@ -33,6 +33,10 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 /** Vert sapin d'accent, identique en clair et sombre (boutons « encre »). */
 export const INK_SOLID = '#1e3a2b';
 
+/** Texte/icônes sur aplats pleins (INK_SOLID, blaze, échelle d'effort…) —
+ * identique en clair et sombre, comme INK_SOLID. */
+export const ON_INK = '#ffffff';
+
 export const Fonts = {
   /** Titres et noms de sentiers — la Fraunces éditoriale du site. */
   display: 'Fraunces_600SemiBold',

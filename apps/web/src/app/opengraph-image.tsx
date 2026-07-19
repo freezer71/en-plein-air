@@ -2,7 +2,11 @@ import { ImageResponse } from "next/og";
 
 import { t } from "@/lib/i18n";
 
-/** Image Open Graph du site : identité « carte topo » (couleurs light figées). */
+/**
+ * Image Open Graph du site : identité « carte topo » (couleurs light figées).
+ * Palette fixe volontairement : image statique générée au build, toujours
+ * rendue en clair — elle ne suit pas le thème du visiteur.
+ */
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = `${t("app.name")} — ${t("app.tagline")}`;

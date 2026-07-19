@@ -19,9 +19,9 @@ import { api } from "@/lib/web-session";
 
 // Couleurs de score : vert = allez-y, ambre = correct, rouge balisage = à éviter.
 const SCORE_COLORS: Record<DayLabel, string> = {
-  ideal: "#2e7d46",
-  correct: "#b26a00",
-  defavorable: "#c0331b",
+  ideal: "var(--success)",
+  correct: "var(--warning)",
+  defavorable: "var(--blaze)",
 };
 
 const SCORE_LABELS: Record<DayLabel, string> = {
@@ -114,8 +114,16 @@ export function WeatherWindows({ lat, lng, elevation, durationEstMin }: Props) {
               className="cursor-pointer rounded-full border px-3 py-1 text-sm font-semibold transition-transform hover:scale-105"
               style={
                 isSelected
-                  ? { backgroundColor: color, borderColor: color, color: "#fff" }
-                  : { backgroundColor: `${color}22`, borderColor: color, color }
+                  ? {
+                      backgroundColor: color,
+                      borderColor: color,
+                      color: "#fff" /* fixe : texte blanc sur pastille colorée */,
+                    }
+                  : {
+                      backgroundColor: `color-mix(in srgb, ${color} 13%, transparent)`,
+                      borderColor: color,
+                      color,
+                    }
               }>
               {isBest ? "★ " : ""}
               {dayLabel(s.date)}
@@ -209,14 +217,14 @@ function HourlyOutlook({ hourly }: { hourly: HourlyPoint[] }) {
           <rect
             key={`rain-${i}`}
             x={b.x} y={b.y} width={b.width} height={b.height}
-            rx="1.5" fill="#208AEF" opacity="0.75"
+            rx="1.5" className="fill-info" opacity="0.75"
           />
         ))}
 
         {/* Courbe de température */}
         <path
           d={model.curvePath}
-          fill="none" stroke="#c0331b" strokeWidth="2.5" strokeLinejoin="round"
+          fill="none" className="stroke-blaze" strokeWidth="2.5" strokeLinejoin="round"
         />
 
         {/* Heures et températures toutes les 3 h */}
@@ -224,7 +232,7 @@ function HourlyOutlook({ hourly }: { hourly: HourlyPoint[] }) {
           <g key={`label-${l.hour}`}>
             <text
               x={l.x} y={l.yTemp - 8}
-              fontSize="11" fontWeight="600" textAnchor="middle" fill="#c0331b">
+              fontSize="11" fontWeight="600" textAnchor="middle" className="fill-blaze">
               {l.temp}°
             </text>
             <text

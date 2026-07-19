@@ -151,6 +151,7 @@ const styles = StyleSheet.create({
   },
   background: {
     borderRadius: 40,
+    // fixe : calé sur le splash clair de la marque (dégradé papier crème).
     experimental_backgroundImage: `linear-gradient(180deg, #fffdf6, #f6f3ea)`,
     width: 128,
     height: 128,
@@ -158,8 +159,9 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    // Papier crème — doit rester aligné avec backgroundColor du plugin
-    // expo-splash-screen (app.config.ts) pour une transition invisible.
+    // fixe : calé sur le splash clair — papier crème, doit rester aligné avec
+    // backgroundColor du plugin expo-splash-screen (app.config.ts) pour une
+    // transition invisible.
     backgroundColor: '#f6f3ea',
     alignItems: 'center',
     justifyContent: 'center',

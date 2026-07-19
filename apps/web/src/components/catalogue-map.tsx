@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
-import { initialMapStyleUrl, MapStyleToggle } from "@/lib/map-styles";
+import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
 
 export interface MapTrail extends TrailCardData {
   startLat?: number;
@@ -98,6 +98,7 @@ function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
       id: "selected-casing",
       type: "line",
       source: "selected",
+      /* fixe : casing blanc pour le contraste sur le fond de carte */
       paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
       layout: { "line-cap": "round", "line-join": "round" },
     });
@@ -105,7 +106,8 @@ function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
       id: "selected-line",
       type: "line",
       source: "selected",
-      paint: { "line-color": "#c0331b", "line-width": 4 },
+      // Ré-évalué à chaque "style.load" → suit le thème courant.
+      paint: { "line-color": trailLineColor(), "line-width": 4 },
       layout: { "line-cap": "round", "line-join": "round" },
     });
   });
@@ -159,9 +161,9 @@ async function selectTrail(
     .setHTML(
       `<div style="font-family:var(--font-archivo),sans-serif;min-width:180px">
          <strong style="font-size:14px">${escapeHTML(trail.name)}</strong>
-         <div style="color:#555;font-size:12px;margin-top:2px">${stats}</div>
+         <div style="color:var(--ink-soft);font-size:12px;margin-top:2px">${stats}</div>
          <a href="/sentiers/${trail.slug}"
-            style="display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#c0331b">
+            style="display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--blaze)">
            Voir la fiche →
          </a>
        </div>`,

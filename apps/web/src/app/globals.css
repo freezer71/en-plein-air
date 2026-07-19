@@ -1,10 +1,19 @@
 @import "tailwindcss";
 
 /*
+ * Variant `dark:` pilotée par l'attribut RÉSOLU `data-theme="dark"` (posé par
+ * le script anti-FOUC puis le store de thème), et non par `prefers-color-scheme`.
+ * Les 6 `dark:` déjà présents dans le code suivent donc le thème MANUEL choisi,
+ * cohérent avec la palette redéfinie plus bas sous `[data-theme="dark"]`.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
  * En Plein Air — « carte topographique vivante ».
  * Papier crème des cartes topo, encre vert sapin, rouge du balisage GR.
  */
 :root {
+  color-scheme: light;
   --paper: #f6f3ea;
   --paper-raised: #fffdf6;
   --paper-sunken: #ede8da;
@@ -15,21 +24,28 @@
   --blaze-soft: #e8d5cf;
   --contour: #dcd4bf;
   --trace: #c0331b;
+  /* Tokens d'état. Le rouge « danger » est déjà porté par --blaze ; --info
+     n'est pas redéfini en sombre (contraste validé sur fond encre). */
+  --success: #2e7d46;
+  --warning: #b26a00;
+  --info: #208aef;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #131a15;
-    --paper-raised: #1b241e;
-    --paper-sunken: #0d120f;
-    --ink: #e9e6da;
-    --ink-soft: #a9b5ac;
-    --ink-faint: #6d7a71;
-    --blaze: #e4593f;
-    --blaze-soft: #4a2018;
-    --contour: #24302833;
-    --trace: #e4593f;
-  }
+/* Palette sombre : appliquée quand l'attribut résolu vaut « dark ». */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #131a15;
+  --paper-raised: #1b241e;
+  --paper-sunken: #0d120f;
+  --ink: #e9e6da;
+  --ink-soft: #a9b5ac;
+  --ink-faint: #6d7a71;
+  --blaze: #e4593f;
+  --blaze-soft: #4a2018;
+  --contour: #24302833;
+  --trace: #e4593f;
+  --success: #55a878;
+  --warning: #d08b28;
 }
 
 @theme inline {
@@ -42,6 +58,9 @@
   --color-blaze: var(--blaze);
   --color-blaze-soft: var(--blaze-soft);
   --color-contour: var(--contour);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --font-display: var(--font-fraunces);
   --font-sans: var(--font-archivo);
 }
@@ -77,6 +96,33 @@ body {
   background: var(--blaze);
 }
 
+/* Infobulles MapLibre en thème sombre : le style par défaut est blanc.
+   On aligne fond/texte sur la palette encre et on repeint les « tips »
+   (petites flèches) selon l'ancre d'attachement de la popup. */
+[data-theme="dark"] .maplibregl-popup-content {
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+[data-theme="dark"] .maplibregl-popup-close-button {
+  color: var(--ink-soft);
+}
+[data-theme="dark"] .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+[data-theme="dark"] .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+[data-theme="dark"] .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--paper-raised);
+}
+[data-theme="dark"] .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+[data-theme="dark"] .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+[data-theme="dark"] .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--paper-raised);
+}
+[data-theme="dark"] .maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--paper-raised);
+}
+[data-theme="dark"] .maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--paper-raised);
+}
+
 /* Apparition douce des blocs au chargement. */
 @keyframes rise-in {
   from {
@@ -105,6 +151,26 @@ body {
 /* Impression d'un trip : checklist papier — en-tête/nav masqués, cases
    vides à cocher au crayon, deux colonnes compactes. */
 @media print {
+  /* Impression toujours claire, quel que soit le thème écran : on rétablit la
+     palette claire sur les deux racines. Seule duplication de palette tolérée
+     (le reste du thème vit en un unique endroit par mode). */
+  :root,
+  [data-theme="dark"] {
+    color-scheme: light;
+    --paper: #f6f3ea;
+    --paper-raised: #fffdf6;
+    --paper-sunken: #ede8da;
+    --ink: #1e3a2b;
+    --ink-soft: #4c6357;
+    --ink-faint: #8a9a90;
+    --blaze: #c0331b;
+    --blaze-soft: #e8d5cf;
+    --contour: #dcd4bf;
+    --trace: #c0331b;
+    --success: #2e7d46;
+    --warning: #b26a00;
+    --info: #208aef;
+  }
   header,
   footer {
     display: none !important;

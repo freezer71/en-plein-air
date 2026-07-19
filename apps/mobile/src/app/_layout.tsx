@@ -8,8 +8,10 @@ import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef } from 'react';
-import { LogBox, useColorScheme } from 'react-native';
+import { LogBox } from 'react-native';
 
 // Avertissement émis par certaines tuiles OpenFreeMap (géométrie invalide
 // dans une couche de lignes) : connu, cosmétique, et sa bannière LogBox
@@ -20,8 +22,10 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ToastHost } from '@/components/toast-host';
 import { Colors, Fonts } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
+import { useThemePreference } from '@/lib/theme-preference';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -43,10 +47,11 @@ function navigationTheme(scheme: 'light' | 'dark') {
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const scheme = useColorScheme();
   const bootstrap = useSession((s) => s.bootstrap);
   const status = useSession((s) => s.status);
   const user = useSession((s) => s.user);
+  const themeHydrated = useThemePreference((s) => s.hydrated);
   const [fontsLoaded] = useFonts({
     Fraunces_600SemiBold,
     Archivo_400Regular,
@@ -57,7 +62,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     void bootstrap();
+    // Relit la préférence de thème (SecureStore) et applique l'override natif
+    // avant le premier rendu — le splash natif masque cette lecture.
+    void useThemePreference.getState().hydrate();
   }, [bootstrap]);
+
+  // Fond des fenêtres natives (overscroll, transitions entre écrans) : le fond
+  // figé dans app.config au build ne suit pas le thème → on le pilote ici.
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(Colors[scheme].background);
+  }, [scheme]);
 
   // Toast de bienvenue au passage signedOut → signedIn (connexion/inscription).
   // Point d'accroche neutre : l'inscription ferme sa modale sans feedback, et on
@@ -71,14 +85,17 @@ export default function RootLayout() {
     prevStatus.current = status;
   }, [status, user]);
 
-  if (!fontsLoaded) {
-    return null; // l'écran de lancement reste affiché
+  if (!fontsLoaded || !themeHydrated) {
+    // L'écran de lancement natif reste affiché : il masque la lecture de la
+    // préférence de thème (SecureStore) → aucun flash clair→sombre au démarrage.
+    return null;
   }
-
-  const scheme = colorScheme === 'dark' ? 'dark' : 'light';
 
   return (
     <ThemeProvider value={navigationTheme(scheme)}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {/* Overlay de splash volontairement clair (calé sur l'icône) : il ne suit
+          pas le thème, c'est une transition de marque de quelques centaines de ms. */}
       <AnimatedSplashOverlay />
       <Stack
         screenOptions={{

@@ -562,6 +562,13 @@
     "locate": "Utiliser ma position",
     "skip": "Passer"
   },
+  "settings": {
+    "appearance": "Apparence",
+    "themeLight": "Clair",
+    "themeDark": "Sombre",
+    "themeSystem": "Système",
+    "themeToggle": "Thème : {{current}} — passer à {{next}}"
+  },
   "toast": {
     "welcome": "Bienvenue {{name}} !",
     "gpxImported": "Trace importée",

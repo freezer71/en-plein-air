@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
-import { BottomTabInset, INK_SOLID, Radii, Spacing } from '@/constants/theme';
+import { BottomTabInset, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/hooks/use-theme';
 import { useToasts, type Toast, type ToastKind } from '@/lib/toast';
@@ -39,9 +39,10 @@ function paletteFor(
 ): { bg: string; fg: string; border: string } {
   switch (kind) {
     case 'success':
-      return { bg: INK_SOLID, fg: '#ffffff', border: INK_SOLID };
+      // Texte sur aplat plein (encre / blaze) → ON_INK.
+      return { bg: INK_SOLID, fg: ON_INK, border: INK_SOLID };
     case 'error':
-      return { bg: theme.blaze, fg: '#ffffff', border: theme.blaze };
+      return { bg: theme.blaze, fg: ON_INK, border: theme.blaze };
     default:
       return { bg: theme.backgroundElement, fg: theme.text, border: theme.contour };
   }

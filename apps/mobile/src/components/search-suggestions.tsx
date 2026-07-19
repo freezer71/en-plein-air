@@ -30,7 +30,10 @@ export function SearchSuggestions({ query, onSelectPlace, onSelectTrail }: Searc
   if (query.trim().length < 2) return null;
 
   return (
-    <ThemedView type="backgroundElement" style={styles.panel} testID="search-suggestions">
+    <ThemedView
+      type="backgroundElement"
+      style={[styles.panel, { borderColor: theme.contour }]}
+      testID="search-suggestions">
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
         {loading && places.length === 0 && trails.length === 0 ? (
           <View style={styles.stateRow}>
@@ -120,10 +123,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
     borderRadius: Radii.card,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 0, 0, 0.15)',
+    // borderColor injecté inline (theme.contour) : le liseré du panneau suit le thème.
     maxHeight: 320,
     overflow: 'hidden',
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },

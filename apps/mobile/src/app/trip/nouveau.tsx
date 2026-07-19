@@ -158,7 +158,7 @@ export default function NewTripScreen() {
                     return (
                       <MapMarker key={`cut-${i}`} lngLat={[p.lng, p.lat]}>
                         <View style={styles.spotMarker}>
-                          <TentIcon size={16} color="#ffffff" />
+                          <TentIcon size={16} color="#ffffff" /* fixe : icône sur marqueur carte */ />
                         </View>
                       </MapMarker>
                     );
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     overflow: 'hidden',
   },
-  // Pastille bivouac, alignée sur le marqueur de la fiche sentier.
+  // fixe : pastille bivouac sur la carte, alignée sur le marqueur de la fiche sentier
   spotMarker: {
     width: 28,
     height: 28,

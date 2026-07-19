@@ -1,6 +1,8 @@
 import { t } from "@/lib/i18n";
 
 // Couleur seule ici ; le libellé de cotation vient de `trails.effortLabels`.
+// Palette fixe (hex) dans les deux thèmes : échelle signalétique constante
+// vert→rouge, sur laquelle le texte blanc reste lisible (aplats saturés).
 export const EFFORT_LEVELS: Record<number, { bg: string }> = {
   1: { bg: "#2e7d46" },
   2: { bg: "#6f7d1f" },

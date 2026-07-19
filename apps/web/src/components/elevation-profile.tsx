@@ -12,8 +12,6 @@ interface Props {
 const WIDTH = 640;
 const HEIGHT = 180;
 const PAD = { top: 12, right: 8, bottom: 22, left: 44 };
-/** Couleur de série validée (contraste ≥ 3:1 sur fond clair et sombre). */
-const SERIES = "#208AEF";
 
 /**
  * Profil altimétrique : aire distance→altitude avec survol (règle + infobulle).
@@ -87,14 +85,14 @@ export function ElevationProfile({ profile, cutsM }: Props) {
               x2={WIDTH - PAD.right}
               y1={sy(e)}
               y2={sy(e)}
-              className="stroke-neutral-200 dark:stroke-neutral-800"
+              className="stroke-contour"
               strokeWidth="1"
             />
             <text
               x={PAD.left - 6}
               y={sy(e) + 4}
               textAnchor="end"
-              className="fill-neutral-500 text-[11px]">
+              className="fill-ink-faint text-[11px]">
               {Math.round(e)} m
             </text>
           </g>
@@ -105,13 +103,13 @@ export function ElevationProfile({ profile, cutsM }: Props) {
             x={sx(d)}
             y={HEIGHT - 6}
             textAnchor={d === 0 ? "start" : d === maxDist ? "end" : "middle"}
-            className="fill-neutral-500 text-[11px]">
+            className="fill-ink-faint text-[11px]">
             {(d / 1000).toFixed(d === 0 ? 0 : 1)} km
           </text>
         ))}
 
-        <path d={areaPath} fill={SERIES} opacity="0.15" />
-        <path d={linePath} fill="none" stroke={SERIES} strokeWidth="2" />
+        <path d={areaPath} className="fill-info" opacity="0.15" />
+        <path d={linePath} fill="none" className="stroke-info" strokeWidth="2" />
 
         {/* Coupures d'étapes du trip : nuits en bivouac. */}
         {(cutsM ?? []).map((cut, i) => (
@@ -121,7 +119,7 @@ export function ElevationProfile({ profile, cutsM }: Props) {
               x2={sx(cut)}
               y1={PAD.top + 10}
               y2={HEIGHT - PAD.bottom}
-              stroke="#c0331b"
+              className="stroke-blaze"
               strokeWidth="1.5"
               strokeDasharray="4 3"
             />
@@ -138,7 +136,7 @@ export function ElevationProfile({ profile, cutsM }: Props) {
               x2={sx(hoverPoint[0])}
               y1={PAD.top}
               y2={HEIGHT - PAD.bottom}
-              className="stroke-neutral-400"
+              className="stroke-ink-faint"
               strokeWidth="1"
               strokeDasharray="3 3"
             />
@@ -146,14 +144,13 @@ export function ElevationProfile({ profile, cutsM }: Props) {
               cx={sx(hoverPoint[0])}
               cy={sy(hoverPoint[1])}
               r="4"
-              fill={SERIES}
-              className="stroke-white dark:stroke-neutral-950"
+              className="fill-info stroke-paper-raised"
               strokeWidth="2"
             />
           </g>
         )}
       </svg>
-      <p className="mt-1 h-5 text-xs text-neutral-600 dark:text-neutral-400">
+      <p className="mt-1 h-5 text-xs text-ink-soft">
         {hoverPoint
           ? `${(hoverPoint[0] / 1000).toFixed(1)} km — ${Math.round(hoverPoint[1])} m`
           : " "}

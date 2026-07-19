@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 
 import { BrandLogo } from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/web-session";
 
@@ -69,6 +70,7 @@ export function SiteHeader() {
               {t("auth.loginTitle")}
             </Link>
           )}
+          <ThemeToggle />
         </nav>
       </div>
     </header>

@@ -184,6 +184,8 @@ export function ExploreMap({
                 coordinates: selectedLine.map((p) => [p.lng, p.lat]),
               },
             }}>
+            {/* fixe : tracé du sentier sélectionné (rendu carto) — halo blanc +
+                rouge balisage, lisibles sur fond clair comme sombre, hors thème. */}
             <Layer
               id="selected-casing"
               type="line"
@@ -214,6 +216,8 @@ export function ExploreMap({
                 coordinates: [userFix.lng, userFix.lat],
               },
             }}>
+            {/* fixe : point GPS (rendu carto) — halo blanc, disque encre et
+                point de cap identiques clair/sombre, lisibles sur tout fond. */}
             <Layer
               id="user-halo"
               type="circle"
@@ -252,6 +256,9 @@ export function ExploreMap({
 
         {markers.map((trail) => {
           const active = trail.id === selectedId;
+          // fixe : marqueur carto — la couleur encode la difficulté (échelle
+          // d'effort), l'état actif passe en encre. Volontairement hors thème
+          // pour rester constant par-dessus les fonds clair comme sombre.
           const color = EFFORT_LEVELS[trail.effortLevel ?? 3]?.bg ?? '#b26a00';
           return (
             <Marker
@@ -306,8 +313,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1.5,
-    borderColor: '#ffffff',
-    shadowColor: '#000000',
+    borderColor: '#ffffff', // fixe : liseré blanc du marqueur (détache la pilule du fond)
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.3,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
@@ -317,7 +324,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.15 }],
   },
   pillText: {
-    color: '#ffffff',
+    color: '#ffffff', // fixe : texte blanc sur aplat de difficulté (marqueur carto)
     fontSize: 12,
     fontWeight: '700',
   },

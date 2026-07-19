@@ -1,0 +1,53 @@
+appId: app.koumalabs.enpleinair
+---
+# Réglage d'apparence (Clair / Sombre / Système) : bascule, persistance après
+# relance, retour au mode Système. Les couleurs étant invisibles pour
+# l'accessibilité, la vérification visuelle passe par les captures.
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Apparence"
+    timeout: 10000
+- takeScreenshot: shots/apparence-initial
+# Forcer le mode sombre.
+- tapOn:
+    id: "theme-mode-dark"
+- takeScreenshot: shots/apparence-sombre
+# Persistance : la préférence doit survivre à une relance complète.
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-skip"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+- takeScreenshot: shots/apparence-persistance-explorer
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Apparence"
+    timeout: 10000
+- takeScreenshot: shots/apparence-persistance
+# Mode clair forcé.
+- tapOn:
+    id: "theme-mode-light"
+- takeScreenshot: shots/apparence-clair
+# Retour au mode Système (état par défaut attendu par les autres flows).
+- tapOn:
+    id: "theme-mode-system"
+- takeScreenshot: shots/apparence-systeme

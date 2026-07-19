@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, useSession } from "@/lib/web-session";
-import { initialMapStyleUrl, MapStyleToggle } from "@/lib/map-styles";
+import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
 
 interface Props {
   slug: string;
@@ -95,8 +95,9 @@ export function TrailPoiMap({ slug, geometry, spots, pois }: Props) {
 
     for (const spot of spots) {
       const el = document.createElement("div");
+      // border-white fixe : contour blanc du marker pour le contraste sur la carte.
       el.className =
-        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#2e7d46] text-sm shadow-md";
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-success text-sm shadow-md";
       el.textContent = "⛺";
       el.title = "Emplacement de bivouac suggéré";
       const details = [
@@ -122,13 +123,14 @@ export function TrailPoiMap({ slug, geometry, spots, pois }: Props) {
       const el = document.createElement("div");
       const isCamp = poi.kind === "camp";
       const potable = poi.potable === true;
+      // border-white fixe : contour blanc du marker pour le contraste sur la carte.
       el.className =
         "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-sm shadow-md " +
         (isCamp
-          ? "border-white bg-[#b26a00]"
+          ? "border-white bg-warning"
           : potable
-            ? "border-white bg-[#208AEF]"
-            : "border-[#208AEF] bg-paper-raised");
+            ? "border-white bg-info"
+            : "border-info bg-paper-raised");
       el.textContent = isCamp ? "🏕" : "💧";
       const label = isCamp
         ? "Aire de bivouac"
@@ -366,6 +368,7 @@ function createTrailMap(
       id: "trail-casing",
       type: "line",
       source: "trail",
+      /* fixe : casing blanc pour le contraste sur le fond de carte */
       paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
       layout: { "line-cap": "round", "line-join": "round" },
     });
@@ -373,7 +376,8 @@ function createTrailMap(
       id: "trail-line",
       type: "line",
       source: "trail",
-      paint: { "line-color": "#c0331b", "line-width": 4 },
+      // Ré-évalué à chaque "style.load" → suit le thème courant.
+      paint: { "line-color": trailLineColor(), "line-width": 4 },
       layout: { "line-cap": "round", "line-join": "round" },
     });
   });

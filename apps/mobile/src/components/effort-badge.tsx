@@ -1,9 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ON_INK } from '@/constants/theme';
 import { t } from '@/lib/i18n';
 
 // Couleur seule ici ; le libellé de cotation vient de `trails.effortLabels`
 // (i18n) pour rester la source unique — même index que la liste des filtres.
+// fixe : échelle d'effort (couleurs identiques en clair et sombre).
 export const EFFORT_LEVELS: Record<number, { bg: string }> = {
   1: { bg: '#2e7d46' },
   2: { bg: '#6f7d1f' },
@@ -34,7 +36,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   label: {
-    color: '#ffffff',
+    // Texte sur badge d'effort plein → ON_INK.
+    color: ON_INK,
     fontSize: 12,
     fontWeight: '600',
   },

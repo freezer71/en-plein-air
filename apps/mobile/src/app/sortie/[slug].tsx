@@ -67,7 +67,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedView } from '@/components/themed-view';
 import { Terrain3DView } from '@/components/terrain-3d-view';
 import { MapLine, MapMarker, TrailMap } from '@/components/trail-map';
-import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
+import { Fonts, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import {
   clearActiveOuting,
   loadActiveOuting,
@@ -419,7 +419,9 @@ export default function OutingScreen() {
           // infini, on informe et on propose de réessayer ou d'abandonner (ce
           // qui purge une éventuelle sortie fantôme restée sur disque).
           <View style={styles.errorBox} testID="outing-error">
-            <ThemedText style={styles.alertText}>{t('trails.loadError')}</ThemedText>
+            <ThemedText style={[styles.alertText, { color: theme.blaze }]}>
+              {t('trails.loadError')}
+            </ThemedText>
             <Button
               label={t('trails.retry')}
               variant="secondary"
@@ -507,6 +509,7 @@ export default function OutingScreen() {
                           ? styles.waterMarker
                           : styles.waterMarkerUntreated
                     }>
+                    {/* fixe : icônes sur pastilles POI (eau/camp), teintes de la fiche sentier */}
                     {poi.kind === 'camp' ? (
                       <CampIcon size={15} color="#ffffff" />
                     ) : (
@@ -532,6 +535,7 @@ export default function OutingScreen() {
                     testID="guidance-poi-spot"
                     accessibilityLabel={t('trail.suggestedSpot')}
                     style={styles.spotMarker}>
+                    {/* fixe : icône sur pastille POI spot (teinte de la fiche) */}
                     <TentIcon size={15} color="#ffffff" />
                   </PressableScale>
                 </MapMarker>
@@ -543,8 +547,11 @@ export default function OutingScreen() {
                     haptic="selection"
                     testID={`outing-marker-${m.kind}`}
                     accessibilityLabel={m.name}
-                    style={styles.markerBadge}>
-                    {markerIcon(m.kind, { size: 20, color: INK_SOLID })}
+                    style={[
+                      styles.markerBadge,
+                      { backgroundColor: theme.backgroundElement, borderColor: theme.text },
+                    ]}>
+                    {markerIcon(m.kind, { size: 20, color: theme.text })}
                   </PressableScale>
                 </MapMarker>
               ))}
@@ -555,6 +562,7 @@ export default function OutingScreen() {
                     [fix.lng, fix.lat],
                     [returnTarget.lng, returnTarget.lat],
                   ]}
+                  // fixe : tracé de guidage sur la carte (lisibilité liée au fond, pas au thème app)
                   color="#1e3a2b"
                   dashed
                 />
@@ -567,8 +575,11 @@ export default function OutingScreen() {
             {/* Mode retour : bandeau distance vers le point marqué. */}
             {returnTarget && (
               <View style={styles.returnBanner} testID="return-banner">
-                {markerIcon(returnTarget.kind, { size: 18, color: '#ffffff' })}
-                <ThemedText type="smallBold" style={styles.returnText} testID="return-distance">
+                {markerIcon(returnTarget.kind, { size: 18, color: ON_INK })}
+                <ThemedText
+                  type="smallBold"
+                  style={[styles.returnText, { color: ON_INK }]}
+                  testID="return-distance">
                   {t('outing.backToMarker', {
                     name: returnTarget.name,
                     distance: fix
@@ -587,7 +598,7 @@ export default function OutingScreen() {
                     testID="return-delete"
                     accessibilityLabel={t('outing.deleteMarker')}
                     style={styles.returnAction}>
-                    <TrashIcon size={18} color="#ffffff" />
+                    <TrashIcon size={18} color={ON_INK} />
                   </PressableScale>
                 )}
                 <PressableScale
@@ -596,7 +607,7 @@ export default function OutingScreen() {
                   testID="return-close"
                   accessibilityLabel={t('outing.stopReturn')}
                   style={styles.returnAction}>
-                  <CloseIcon size={18} color="#ffffff" />
+                  <CloseIcon size={18} color={ON_INK} />
                 </PressableScale>
               </View>
             )}
@@ -606,8 +617,8 @@ export default function OutingScreen() {
                 entering={FadeInDown.duration(220)}
                 style={[styles.alertBanner, { backgroundColor: theme.blaze }]}
                 testID="outing-offtrack">
-                <WarningIcon size={20} color="#fffdf6" />
-                <ThemedText type="smallBold" style={styles.bannerText}>
+                <WarningIcon size={20} color={ON_INK} />
+                <ThemedText type="smallBold" style={[styles.bannerText, { color: ON_INK }]}>
                   {t('outing.offTrack')}
                 </ThemedText>
               </Animated.View>
@@ -618,8 +629,8 @@ export default function OutingScreen() {
                 entering={FadeInDown.duration(220)}
                 style={[styles.alertBanner, styles.nightBanner]}
                 testID="outing-night">
-                <SunsetIcon size={20} color="#fffdf6" />
-                <ThemedText type="smallBold" style={styles.bannerText}>
+                <SunsetIcon size={20} color={ON_INK} />
+                <ThemedText type="smallBold" style={[styles.bannerText, { color: ON_INK }]}>
                   {t('outing.nightBanner', {
                     left: formatDurationMin(daylight.minutes ?? 0),
                   })}
@@ -634,9 +645,14 @@ export default function OutingScreen() {
             haptic="selection"
             testID="guidance-weather"
             accessibilityLabel={t('outing.panelTitle')}
-            style={styles.weatherPill}>
-            <SunsetIcon size={16} color={INK_SOLID} />
-            <Text style={styles.pillText}>{t('outing.weatherButton')}</Text>
+            style={[
+              styles.weatherPill,
+              { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+            ]}>
+            <SunsetIcon size={16} color={theme.text} />
+            <Text style={[styles.pillText, { color: theme.text }]}>
+              {t('outing.weatherButton')}
+            </Text>
           </PressableScale>
 
           {/* Poser un marqueur à la position GPS courante. */}
@@ -646,9 +662,12 @@ export default function OutingScreen() {
               haptic="selection"
               testID="outing-mark"
               accessibilityLabel={t('outing.markTitle')}
-              style={styles.markPill}>
-              <PinIcon size={16} color={INK_SOLID} />
-              <Text style={styles.pillText}>{t('outing.mark')}</Text>
+              style={[
+                styles.markPill,
+                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+              ]}>
+              <PinIcon size={16} color={theme.text} />
+              <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.mark')}</Text>
             </PressableScale>
           )}
 
@@ -667,7 +686,7 @@ export default function OutingScreen() {
         <SafeAreaView edges={['bottom']} style={styles.panel}>
           {permissionDenied && (
             <View style={styles.permissionBox}>
-              <ThemedText style={styles.alertText}>
+              <ThemedText style={[styles.alertText, { color: theme.blaze }]}>
                 {t('outing.permissionDenied')}
               </ThemedText>
               <Button
@@ -797,8 +816,8 @@ export default function OutingScreen() {
                     value={customName}
                     onChangeText={setCustomName}
                     placeholder={t('outing.markerNamePlaceholder')}
-                    placeholderTextColor="#8a8474"
-                    style={[styles.customInput, { color: theme.text }]}
+                    placeholderTextColor={theme.textSecondary}
+                    style={[styles.customInput, { color: theme.text, borderColor: theme.contour }]}
                     testID="marker-custom-name"
                   />
                   <PressableScale
@@ -809,7 +828,7 @@ export default function OutingScreen() {
                     testID="marker-kind-autre"
                     accessibilityLabel={t('outing.markerKinds.autre')}
                     style={styles.autreBtn}>
-                    <PinIcon size={18} color="#ffffff" />
+                    <PinIcon size={18} color={ON_INK} />
                   </PressableScale>
                 </View>
                 <Button
@@ -859,8 +878,9 @@ const styles = StyleSheet.create({
   mapContainer: {
     flex: 1,
   },
-  // Pilule flottante sur la carte (toujours claire), comme MapStyleToggle —
-  // posée au-dessus du logo MapLibre et de l'attribution.
+  // Pilule flottante sur la carte, thémée comme MapStyleToggle (crème en clair,
+  // encre en sombre) — posée au-dessus du logo MapLibre et de l'attribution.
+  // Couleurs (fond translucide + bordure + texte) inlinées via le thème.
   weatherPill: {
     position: 'absolute',
     bottom: 44,
@@ -871,17 +891,14 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    backgroundColor: 'rgba(246, 243, 234, 0.95)',
     borderWidth: 1,
-    borderColor: '#d8d2c2',
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.2,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
   pillText: {
-    color: '#1e3a2b',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -896,23 +913,22 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    backgroundColor: 'rgba(246, 243, 234, 0.95)',
     borderWidth: 1,
-    borderColor: '#d8d2c2',
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.2,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  // Pastilles POI/spots : mêmes teintes que la carte de la fiche sentier.
+  // Pastilles POI/spots : teintes scéniques fixes (mêmes que la carte de la
+  // fiche sentier), volontairement non thémées pour rester lisibles sur tout fond.
   spotMarker: {
     width: 28,
     height: 28,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#ffffff',
-    backgroundColor: '#2e7d46',
+    borderColor: '#ffffff', // fixe : marqueur POI (bordure blanche)
+    backgroundColor: '#2e7d46', // fixe : marqueur POI spot bivouac
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -921,8 +937,8 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#ffffff',
-    backgroundColor: '#208AEF',
+    borderColor: '#ffffff', // fixe : marqueur POI (bordure blanche)
+    backgroundColor: '#208AEF', // fixe : marqueur POI eau
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -931,8 +947,8 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#208AEF',
-    backgroundColor: '#f6f3ea',
+    borderColor: '#208AEF', // fixe : marqueur POI eau non traitée
+    backgroundColor: '#f6f3ea', // fixe : marqueur POI eau non traitée
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -941,21 +957,21 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#ffffff',
-    backgroundColor: '#b26a00',
+    borderColor: '#ffffff', // fixe : marqueur POI (bordure blanche)
+    backgroundColor: '#b26a00', // fixe : marqueur POI camp (ambre)
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Marqueur perso (« ma tente est ici ») : badge papier/encre thémé inline
+  // (fond backgroundElement + anneau encre theme.text), pas une pastille POI.
   markerBadge: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fffdf6',
     borderWidth: 1.5,
-    borderColor: '#1e3a2b',
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.25,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 1 },
@@ -975,18 +991,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.25,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
   nightBanner: {
-    backgroundColor: '#b26a00',
+    backgroundColor: '#b26a00', // fixe : bandeau d'alerte ambre (nuit qui tombe)
   },
+  // Texte posé sur un aplat plein (blaze hors-sentier / ambre nuit) : couleur
+  // ON_INK inlinée dans le JSX.
   bannerText: {
     flex: 1,
-    color: '#fffdf6',
   },
   returnBanner: {
     flexDirection: 'row',
@@ -995,16 +1012,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(30, 58, 43, 0.95)',
-    shadowColor: '#000000',
+    backgroundColor: 'rgba(30, 58, 43, 0.95)', // fixe : aplat encre INK_SOLID, invariant clair/sombre
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.25,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
+  // Texte sur l'aplat encre : couleur ON_INK inlinée dans le JSX.
   returnText: {
     flex: 1,
-    color: '#ffffff',
   },
   returnAction: {
     width: 34,
@@ -1012,11 +1029,11 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)', // fixe : voile semi-transparent sur l'encre
   },
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)', // fixe : scrim de la sheet
   },
   sheet: {
     padding: Spacing.four,
@@ -1051,7 +1068,6 @@ const styles = StyleSheet.create({
   customInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#d8d2c2',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1063,7 +1079,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: INK_SOLID,
+    backgroundColor: INK_SOLID, // fixe : bouton encre, invariant clair/sombre
   },
   panel: {
     padding: Spacing.four,
@@ -1078,7 +1094,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   alertText: {
-    color: '#c0331b',
     fontWeight: '600',
   },
   statsRow: {

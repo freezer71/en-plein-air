@@ -14,7 +14,8 @@
     "./entitlements": "./src/entitlements/index.ts",
     "./weather": "./src/weather/index.ts",
     "./format": "./src/format/index.ts",
-    "./outing": "./src/outing/index.ts"
+    "./outing": "./src/outing/index.ts",
+    "./theme": "./src/theme/index.ts"
   },
   "scripts": {
     "test": "vitest run",

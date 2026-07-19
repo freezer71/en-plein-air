@@ -8,6 +8,7 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { CloseIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
 // Page maplibre-gl auto-suffisante (terrain 3D + drape ortho IGN), générée par
@@ -28,6 +29,7 @@ type Props = {
  * gardée par la connectivité côté guidage ; le 2D reste l'instrument offline.
  */
 export function Terrain3DView({ line, fix, course, onClose }: Props) {
+  const theme = useTheme();
   const webRef = useRef<WebView>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -125,8 +127,8 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
           accessibilityLabel={t('map.view3dClose')}
           testID="terrain-3d-close"
           hitSlop={10}
-          style={styles.closeBtn}>
-          <CloseIcon size={22} color="#1e3a2b" />
+          style={[styles.closeBtn, { backgroundColor: theme.backgroundElement }]}>
+          <CloseIcon size={22} color={theme.text} />
         </Pressable>
       </SafeAreaView>
     </View>
@@ -136,6 +138,7 @@ export function Terrain3DView({ line, fix, course, onClose }: Props) {
 const ABSOLUTE_FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 const styles = StyleSheet.create({
+  // fixe : scène 3D (fond, loader et texte de repli restent sur l'aplat sombre).
   fill: { ...ABSOLUTE_FILL, backgroundColor: '#0a100c' },
   webview: { flex: 1, backgroundColor: '#0a100c' },
   loader: {
@@ -156,7 +159,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fffdf6',
     shadowColor: '#000000',
     shadowOpacity: 0.25,
     shadowRadius: 3,

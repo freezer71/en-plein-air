@@ -9,18 +9,22 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { BottomTabInset, Fonts, MaxContentWidth, Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useOfflinePacks, type PackInfo } from '@/features/offline/offline-packs';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { MAP_STYLES } from '@/lib/map-styles';
+import { useThemePreference } from '@/lib/theme-preference';
 
 /** Profil — reprend la composition du héros du site : balise GR, titre Fraunces. */
 export default function ProfilScreen() {
   const theme = useTheme();
   const { status, user, logout } = useSession();
   const { packs, remove } = useOfflinePacks();
+  const preference = useThemePreference((s) => s.preference);
+  const setPreference = useThemePreference((s) => s.setPreference);
 
   const confirmRemovePack = (pack: PackInfo) => {
     Alert.alert(t('offline.deletePackTitle'), t('offline.deletePackMessage', { name: pack.name }), [
@@ -90,6 +94,24 @@ export default function ProfilScreen() {
             />
           </View>
         )}
+
+        {/* Apparence — bascule Clair / Sombre / Système du thème de l'app. */}
+        <ThemedView
+          type="backgroundElement"
+          style={[styles.appearanceCard, { borderColor: theme.contour }]}
+          testID="appearance-card">
+          <ThemedText type="subtitle">{t('settings.appearance')}</ThemedText>
+          <SegmentedControl
+            accessibilityLabel={t('settings.appearance')}
+            options={[
+              { value: 'light', label: t('settings.themeLight'), testID: 'theme-mode-light' },
+              { value: 'dark', label: t('settings.themeDark'), testID: 'theme-mode-dark' },
+              { value: 'system', label: t('settings.themeSystem'), testID: 'theme-mode-system' },
+            ]}
+            value={preference}
+            onChange={setPreference}
+          />
+        </ThemedView>
 
         {/* Cartes de tuiles téléchargées pour la consultation hors-ligne. */}
         <ThemedView
@@ -191,6 +213,13 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     marginBottom: Spacing.three,
     alignItems: 'flex-start',
+  },
+  appearanceCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.four,
+    gap: Spacing.two,
+    marginBottom: Spacing.three,
   },
   offlineCard: {
     borderRadius: Radii.card,

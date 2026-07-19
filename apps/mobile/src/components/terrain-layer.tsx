@@ -112,6 +112,8 @@ export function TerrainLayer() {
         id="map-dark-tint"
         type="background"
         layout={{ visibility: showDarkTint ? 'visible' : 'none' }}
+        // fixe : voile carto (scrim) qui assombrit un fond clair sans variante
+        // sombre — teinte de rendu, pas un chrome d'UI ; hors tokens de thème.
         paint={{ 'background-color': 'rgba(10, 16, 12, 0.35)' }}
       />
       <RasterSource

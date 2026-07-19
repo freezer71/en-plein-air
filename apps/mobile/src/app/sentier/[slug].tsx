@@ -45,7 +45,7 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { WeatherChart } from '@/components/weather-chart';
 import { WeatherTimeline } from '@/components/weather-timeline';
 import { WeatherWindows } from '@/components/weather-windows';
-import { Fonts, INK_SOLID, Radii, Spacing } from '@/constants/theme';
+import { Fonts, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import { BASE_URL, getAccessToken, useSession } from '@/features/auth/session';
 import { useTrailPack } from '@/features/offline/offline-packs';
 import {
@@ -342,7 +342,7 @@ export default function TrailDetailScreen() {
             {(spots.data ?? []).map((spot, i) => (
               <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
                 <View style={styles.spotMarker}>
-                  <TentIcon size={15} color="#ffffff" />
+                  <TentIcon size={15} color="#ffffff" /* fixe : icône sur marqueur carte */ />
                 </View>
               </MapMarker>
             ))}
@@ -357,8 +357,9 @@ export default function TrailDetailScreen() {
                         : styles.waterMarkerUntreated
                   }>
                   {poi.kind === 'camp' ? (
-                    <CampIcon size={15} color="#ffffff" />
+                    <CampIcon size={15} color="#ffffff" /* fixe : icône sur marqueur carte */ />
                   ) : (
+                    // fixe : couleurs de marqueur carte (blanc sur pastille pleine, bleu sur eau non traitée)
                     <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
                   )}
                 </View>
@@ -666,7 +667,7 @@ export default function TrailDetailScreen() {
                         ? { backgroundColor: INK_SOLID, borderColor: INK_SOLID }
                         : { backgroundColor: theme.background, borderColor: theme.contour },
                     ]}>
-                    <ChipIcon size={14} color={active ? '#ffffff' : theme.textSecondary} />
+                    <ChipIcon size={14} color={active ? ON_INK : theme.textSecondary} />
                     <ThemedText
                       type="small"
                       style={active ? styles.kindChipActive : undefined}
@@ -848,6 +849,7 @@ const styles = StyleSheet.create({
   flexText: {
     flexShrink: 1,
   },
+  // fixe : marqueur bivouac sur la carte (contours/aplat lisibles sur les tuiles)
   spotMarker: {
     width: 28,
     height: 28,
@@ -858,6 +860,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // fixe : marqueur point d'eau potable sur la carte
   waterMarker: {
     width: 28,
     height: 28,
@@ -868,7 +871,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Source sans garantie de potabilité : contour bleu, fond clair.
+  // fixe : marqueur carte, source sans garantie de potabilité (contour bleu, fond clair)
   waterMarkerUntreated: {
     width: 28,
     height: 28,
@@ -879,6 +882,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // fixe : marqueur bivouac autorisé (camp) sur la carte
   campMarker: {
     width: 28,
     height: 28,
@@ -894,7 +898,7 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#ffffff',
+    borderColor: '#ffffff', // fixe : anneau blanc du marqueur carte (fond thémé inline)
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -916,7 +920,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     gap: Spacing.two,
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.18,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -936,7 +940,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   kindChipActive: {
-    color: '#ffffff',
+    color: ON_INK,
   },
   draftRow: {
     flexDirection: 'row',

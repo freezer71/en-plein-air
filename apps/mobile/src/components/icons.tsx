@@ -1,6 +1,8 @@
 import { type ReactElement, type ReactNode } from 'react';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 
+import { INK_SOLID } from '@/constants/theme';
+
 /**
  * Icônes « esprit carte topo » : traits 2 pt, terminaisons et jointures rondes,
  * dessin minimal à l'encre vert sapin (#1e3a2b par défaut). Pensées pour rester
@@ -15,7 +17,7 @@ export interface IconProps {
 /** Socle commun : viewBox 24, trait rond hérité par tous les tracés enfants. */
 function IconBase({
   size = 20,
-  color = '#1e3a2b',
+  color = INK_SOLID,
   children,
 }: IconProps & { children: ReactNode }): ReactElement {
   return (
@@ -139,7 +141,7 @@ export function CloseIcon(props: IconProps): ReactElement {
 }
 
 /** Alerte : triangle + point d'exclamation. */
-export function WarningIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
+export function WarningIcon({ color = INK_SOLID, ...props }: IconProps): ReactElement {
   return (
     <IconBase color={color} {...props}>
       <Path d="M12 3.5 L21.5 20 L2.5 20 Z" />
@@ -150,7 +152,7 @@ export function WarningIcon({ color = '#1e3a2b', ...props }: IconProps): ReactEl
 }
 
 /** Arrivée : fanion à damier sur son mât. */
-export function FinishIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
+export function FinishIcon({ color = INK_SOLID, ...props }: IconProps): ReactElement {
   return (
     <IconBase color={color} {...props}>
       <Path d="M6 3 L6 21" />
@@ -202,7 +204,7 @@ export function MapIcon(props: IconProps): ReactElement {
 }
 
 /** Liste : trois lignes à puces. */
-export function ListIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
+export function ListIcon({ color = INK_SOLID, ...props }: IconProps): ReactElement {
   return (
     <IconBase color={color} {...props}>
       <Path d="M8 6 L20 6" />
@@ -216,7 +218,7 @@ export function ListIcon({ color = '#1e3a2b', ...props }: IconProps): ReactEleme
 }
 
 /** Signal / hors-ligne : antenne émettant des ondes. */
-export function SatelliteIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
+export function SatelliteIcon({ color = INK_SOLID, ...props }: IconProps): ReactElement {
   return (
     <IconBase color={color} {...props}>
       <Path d="M12 20 L12 11" />
@@ -297,7 +299,7 @@ export function CubeIcon(props: IconProps): ReactElement {
 }
 
 /** Boussole : cadran + aiguille losange. */
-export function CompassIcon({ color = '#1e3a2b', ...props }: IconProps): ReactElement {
+export function CompassIcon({ color = INK_SOLID, ...props }: IconProps): ReactElement {
   return (
     <IconBase color={color} {...props}>
       <Circle cx={12} cy={12} r={9} />

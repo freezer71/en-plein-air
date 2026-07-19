@@ -12,12 +12,13 @@ import {
 } from '@epa/core';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing } from '@/constants/theme';
+import { ON_INK, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
 // Couleurs de score alignées sur la sémantique des badges d'effort :
 // vert = allez-y, ambre = correct, rouge balisage = à éviter.
+// fixe : couleur sémantique météo (échelle de score, identique clair/sombre).
 const SCORE_COLORS: Record<DayLabel, string> = {
   ideal: '#2e7d46',
   correct: '#b26a00',
@@ -142,7 +143,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   dayTextSelected: {
-    color: '#ffffff',
+    // Texte sur pastille remplie d'une couleur de score pleine → ON_INK.
+    color: ON_INK,
   },
   detail: {
     borderTopWidth: 1,

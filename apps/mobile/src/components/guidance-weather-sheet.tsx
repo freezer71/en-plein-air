@@ -285,6 +285,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    // fixe : scrim (voile d'overlay semi-transparent, noir dans les deux thèmes).
     backgroundColor: '#000000',
   },
   sheet: {

@@ -11,7 +11,11 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
  * disque pour garder le pointeur bien détaché (l'API ne change pas).
  */
 export function UserPuck({ rotationDeg }: { rotationDeg: number | null }) {
+  // useColorScheme (maison) renvoie strictement 'light' | 'dark' (jamais null) :
+  // le test === 'dark' reste cohérent avec le nouveau hook de thème.
   const dark = useColorScheme() === 'dark';
+  // Dark-aware volontaire : le vert sapin (encre) s'éclaircit sur carte sombre
+  // pour que le pointeur reste détaché du fond. Seul le disque varie.
   const fill = dark ? '#3a6b4d' : '#1e3a2b';
 
   // Purement décoratif : ne doit jamais intercepter un tap destiné à un
@@ -44,8 +48,8 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     borderWidth: 2.5,
-    borderColor: '#ffffff',
-    shadowColor: '#000000',
+    borderColor: '#ffffff', // fixe : liseré blanc (détache le point GPS de tout fond)
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.3,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
@@ -56,17 +60,17 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 2.5,
-    borderColor: '#ffffff',
+    borderColor: '#ffffff', // fixe : liseré blanc (détache le pointeur de tout fond)
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#000000', // fixe : ombre portée, noire quel que soit le thème
     shadowOpacity: 0.3,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
   arrow: {
-    color: '#ffffff',
+    color: '#ffffff', // fixe : flèche blanche sur le disque encre (point GPS)
     fontSize: 11,
     lineHeight: 13,
     fontWeight: '700',

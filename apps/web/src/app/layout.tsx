@@ -4,6 +4,7 @@ import Link from "next/link";
 import "./globals.css";
 
 import { SiteHeader } from "@/components/site-header";
+import { ThemeScript } from "@/components/theme-script";
 import { t } from "@/lib/i18n";
 import { SITE_URL } from "@/lib/site";
 
@@ -42,8 +43,13 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
+      // Le script anti-FOUC mute `data-theme` avant l'hydratation : React ne
+      // doit pas signaler la divergence attendue sur cet attribut.
+      suppressHydrationWarning
       className={`${fraunces.variable} ${archivo.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        {/* Doit rester le PREMIER enfant de <body> (exécution au plus tôt). */}
+        <ThemeScript />
         <SiteHeader />
         <div className="flex flex-1 flex-col">{children}</div>
         <footer className="border-t border-contour bg-paper-sunken/60">
