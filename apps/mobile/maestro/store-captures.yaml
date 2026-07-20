@@ -1,0 +1,231 @@
+# Captures App Store (générées sur simulateur, redimensionnées ensuite en
+# 1284×2778 via sips — voir la note en fin de fichier).
+#
+# Prérequis, en plus de l'environnement du skill apps/mobile:verify :
+#   - compte local demo-store@enpleinair.app / « un mot de passe solide »
+#   - barre de statut propre : xcrun simctl status_bar booted override
+#       --time "09:41" --dataNetwork wifi --wifiBars 3 --cellularBars 4
+#       --batteryState charged --batteryLevel 100
+#   - apparence claire : xcrun simctl ui booted appearance light
+#   - position posée près de Chamonix (45.94,6.80)
+#
+# Les captures s'écrivent dans store/ relatif au cwd : lancer depuis un
+# dossier de travail dédié. Ordre des fichiers = ordre d'upload ASC.
+appId: app.koumalabs.enpleinair
+---
+# ── 8/8 Onboarding (clearState → écran de bienvenue) ─────────────────────────
+- launchApp:
+    clearState: true
+# Le fix GPS statique du simulateur est consommé à chaque relance : sans ça,
+# CoreLocation retombe sur San Francisco (vu sur les captures guidage/météo).
+- setLocation:
+    latitude: 45.94
+    longitude: 6.80
+# clearState oublie l'URL Metro : le dev client rouvre sur son écran de saisie.
+- runFlow:
+    when:
+      visible: "Enter URL manually"
+    commands:
+      - tapOn: "http://.*:8081"
+# Le bundle JS se construit, puis le dev client superpose tutoriel et menu à
+# des moments variables : les écarter en boucle jusqu'à l'écran de bienvenue.
+- repeat:
+    times: 20
+    while:
+      notVisible:
+        id: "welcome-screen"
+    commands:
+      - runFlow:
+          when:
+            visible: "This is the developer menu.*"
+          commands:
+            - tapOn: "Continue"
+      - runFlow:
+          when:
+            visible: "Open DevTools"
+          commands:
+            - swipe:
+                start: 50%, 55%
+                end: 50%, 95%
+                duration: 400
+      - waitForAnimationToEnd:
+          timeout: 3000
+- assertVisible:
+    id: "welcome-screen"
+# Le clearState a effacé la préférence « Tools button » : la bulle du dev
+# client est revenue (coin haut-droit) — la désactiver via le menu dev avant
+# toute capture (menu → scroll → interrupteur « Tools button » → fermer).
+- tapOn:
+    point: 90%, 11%
+- waitForAnimationToEnd:
+    timeout: 2500
+- swipe:
+    start: 50%, 85%
+    end: 50%, 40%
+    duration: 500
+- tapOn:
+    point: 84%, 45%
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    point: 91%, 11%
+- waitForAnimationToEnd:
+    timeout: 1500
+- assertVisible:
+    id: "welcome-screen"
+- takeScreenshot: store/08-onboarding
+
+# ── 1/8 Explorer carte ───────────────────────────────────────────────────────
+- tapOn:
+    id: "welcome-explore"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+# Laisser les tuiles carte se charger.
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: store/01-explorer-carte
+
+# ── Connexion (requise pour le planificateur de trip) ────────────────────────
+- tapOn: "Profil"
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible:
+        id: "auth-email"
+    commands:
+      - tapOn:
+          id: "auth-email"
+      - inputText: "demo-store@enpleinair.app"
+      - tapOn:
+          id: "auth-password"
+      - inputText: "un mot de passe solide"
+      - tapOn:
+          id: "auth-submit"
+- extendedWaitUntil:
+    visible: "Apparence"
+    timeout: 15000
+
+# ── 7/8 Explorer carte en sombre ─────────────────────────────────────────────
+- tapOn:
+    id: "theme-mode-dark"
+- tapOn: "Explorer"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: store/07-explorer-sombre
+# Retour au clair pour la suite.
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Apparence"
+    timeout: 10000
+- tapOn:
+    id: "theme-mode-light"
+- tapOn: "Explorer"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 10000
+
+# ── 5/8 Explorer liste ───────────────────────────────────────────────────────
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 15000
+- takeScreenshot: store/05-explorer-liste
+
+# ── 2/8 Fiche sentier (Lac Cornu : carte, marqueurs eau/bivouac, stats) ──────
+- tapOn:
+    id: "trail-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: store/02-fiche-sentier
+
+# ── 4/8 Planifier un trip (coupures + points d'eau sur la carte) ─────────────
+- scrollUntilVisible:
+    element:
+      id: "trail-plan-trip"
+    direction: DOWN
+- tapOn:
+    id: "trail-plan-trip"
+- extendedWaitUntil:
+    visible: "Nouveau trip"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "cut-picker-0"
+    timeout: 10000
+# Descendre jusqu'aux étapes : la carte (eau + coupures) est alors à l'écran.
+- scrollUntilVisible:
+    element: "Jour 1"
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: store/04-planifier-trip
+
+# ── 3/8 Guidage sur trace ────────────────────────────────────────────────────
+# Position posée au départ exact du Lac Cornu : Écart ~0 m sur le bandeau.
+- setLocation:
+    latitude: 45.924038
+    longitude: 6.86319
+- openLink: enpleinair://sentier/lac-cornu-5370153
+- repeat:
+    while:
+      visible: "Ouvrir dans .*"
+    commands:
+      - tapOn: "Ouvrir"
+      - waitForAnimationToEnd:
+          timeout: 2500
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Démarrer le guidage"
+    centerElement: true
+- tapOn:
+    id: "trail-start"
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: store/03-guidage
+
+# ── 6/8 Panneau « Météo & bivouac » du guidage ───────────────────────────────
+- tapOn:
+    id: "guidance-weather"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-weather-sheet"
+    timeout: 8000
+- takeScreenshot: store/06-meteo-bivouac
+# Fermeture par swipe (taper « Fermer » ouvrirait le menu dev).
+- swipe:
+    start: 50%, 78%
+    end: 50%, 98%
+    duration: 200
+- extendedWaitUntil:
+    visible: "Restant"
+    timeout: 8000
+
+# ── Nettoyage : terminer la sortie pour laisser un état propre ───────────────
+- tapOn:
+    id: "outing-finish"
+- tapOn: "Terminer la sortie"
+- runFlow:
+    when:
+      visible:
+        id: "recap-screen"
+    commands:
+      - tapOn:
+          id: "recap-close"
+
+# Post-traitement (hors Maestro) :
+#   for f in store/*.png; do sips -z 2778 1284 "$f" --out "$f" >/dev/null; done
+#   xcrun simctl status_bar booted clear
