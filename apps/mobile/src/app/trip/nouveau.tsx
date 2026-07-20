@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { computeStages, pointAtM, suggestCuts } from '@epa/core';
 import { DateField } from '@/components/date-field';
 import { CutPicker } from '@/components/cut-picker';
-import { TentIcon } from '@/components/icons';
+import { CampIcon, TentIcon, WaterIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailMap, MapMarker } from '@/components/trail-map';
@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
-import { toPolyline, useBivouacSpots, useTrail } from '@/features/trails/api';
+import { toPolyline, useBivouacSpots, useTrail, useTrailPois } from '@/features/trails/api';
 import { createTrip } from '@/features/trips/api';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
@@ -33,6 +33,7 @@ export default function NewTripScreen() {
   const sessionStatus = useSession((s) => s.status);
   const { data: trail } = useTrail(slug);
   const spots = useBivouacSpots(slug);
+  const pois = useTrailPois(slug);
 
   const [days, setDays] = useState(2);
   const [people, setPeople] = useState(1);
@@ -152,6 +153,28 @@ export default function NewTripScreen() {
             <View style={styles.mapFrame}>
               <TrailMap line={line}>
                 <>
+                  {/* POI eau/camp le long du tracé — mêmes marqueurs que la
+                      fiche sentier, pour caler les coupures sur les points
+                      d'eau. Dessinés avant les coupures pour rester dessous. */}
+                  {(pois.data ?? []).map((poi, i) => (
+                    <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
+                      <View
+                        style={
+                          poi.kind === 'camp'
+                            ? styles.campMarker
+                            : poi.potable
+                              ? styles.waterMarker
+                              : styles.waterMarkerUntreated
+                        }>
+                        {poi.kind === 'camp' ? (
+                          <CampIcon size={15} color="#ffffff" /* fixe : icône sur marqueur carte */ />
+                        ) : (
+                          // fixe : couleurs de marqueur carte (blanc sur pastille pleine, bleu sur eau non traitée)
+                          <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+                        )}
+                      </View>
+                    </MapMarker>
+                  ))}
                   {cuts.map((cut, i) => {
                     const p = pointAtM(line, cut);
                     if (!p) return null;
@@ -315,6 +338,39 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#ffffff',
     backgroundColor: '#2e7d46',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // fixe : marqueurs POI carte, identiques à la fiche sentier
+  waterMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#208AEF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // fixe : marqueur carte, source sans garantie de potabilité (contour bleu, fond clair)
+  waterMarkerUntreated: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#208AEF',
+    backgroundColor: '#f6f3ea',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // fixe : marqueur bivouac autorisé (camp) sur la carte
+  campMarker: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    backgroundColor: '#b26a00',
     alignItems: 'center',
     justifyContent: 'center',
   },
