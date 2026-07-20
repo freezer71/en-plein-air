@@ -17,6 +17,8 @@ export interface Loadable<T> {
  * Chargement API avec repli hors-ligne : quand `cacheKey` est fourni, toute
  * réponse est écrite sur disque et resservie (marquée `stale`) si le réseau
  * manque — les données consultées restent accessibles en pleine montagne.
+ * `reload()` est non destructeur : il revalide en arrière-plan (stale-while-
+ * revalidate) sans blanchir la donnée déjà affichée.
  */
 export function useLoadable<T>(
   load: () => Promise<T | null>,
@@ -30,17 +32,25 @@ export function useLoadable<T>(
   const [storedAt, setStoredAt] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
 
+  // Reset d'identité : on ne blanchit la donnée (ni `stale`/`storedAt`) que
+  // lorsque l'identité de la ressource change (`id`/`slug`/`enabled`…), pour ne
+  // jamais exposer la donnée d'une autre entité si le chargement suivant échoue
+  // sans cache. Un simple `reload()` ne relance pas cet effet.
   useEffect(() => {
-    let cancelled = false;
-    // Réinitialisation synchrone assumée : un nouveau chargement démarre.
-    // On repart d'un état vierge pour ne jamais exposer la donnée (ni le
-    // `stale`/`storedAt`) d'une autre entité si ce chargement échoue sans cache.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
-    setError(false);
     setData(null);
     setStale(false);
     setStoredAt(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  // Fetch (re)lancé sur changement d'identité ou via `reload()` : revalide sans
+  // blanchir la donnée déjà affichée (stale-while-revalidate), seul `loading` cycle.
+  useEffect(() => {
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true);
+    setError(false);
 
     const fallbackToCache = (): boolean => {
       if (!cacheKey) return false;
