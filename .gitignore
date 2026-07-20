@@ -39,3 +39,11 @@ apps/mobile/android/
 /eas.json
 /ios/
 /android/
+
+# Binaires produits par `eas build --local` (28 Mo chacun) : artefacts de build,
+# jamais versionnés. Envoyés à TestFlight via scripts/release-testflight.sh.
+apps/mobile/build-*.ipa
+
+# Captures de vérification ad hoc à la racine (scratch). Les captures de
+# référence Maestro versionnées vivent dans apps/mobile/maestro/shots/.
+/shots/
