@@ -3,7 +3,7 @@
 import type { BivouacSpot, TrailDetail, TrailPoi } from "@epa/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { defaultEntitlements, formatDurationMin, hasFeature } from "@epa/core";
 
@@ -44,6 +44,34 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
 
   const isOwner = user?.id != null && user.id === trail.ownerId;
   const slug = trail.slug;
+
+  // Enrichissement serveur (eau, bivouacs) encore en cours après un import :
+  // la fiche se met à jour toute seule par polling borné du détail, jusqu'au
+  // statut final ("done"/"failed") — ou au timeout, où l'on rend la main au
+  // bouton « Relancer la recherche ».
+  const [enrichTimedOut, setEnrichTimedOut] = useState(false);
+  const enriching =
+    isOwner && trail.enrichmentStatus === "pending" && !enrichTimedOut;
+  useEffect(() => {
+    if (!enriching) return;
+    const interval = setInterval(() => {
+      void (async () => {
+        const res = await api.GET("/me/trails/{trailId}", {
+          params: { path: { trailId: trail.id } },
+        });
+        if (!res.error && res.data) {
+          setTrail(res.data);
+          setSpots(res.data.bivouacSpots);
+          setPois(res.data.pois);
+        }
+      })();
+    }, 4000);
+    const timeout = setTimeout(() => setEnrichTimedOut(true), 60_000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
+  }, [enriching, trail.id]);
 
   const recompute = useCallback(async () => {
     setBusy("recompute");
@@ -247,9 +275,17 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
               l&apos;eau en montagne.
             </p>
           )}
-          {isOwner && pois.length === 0 && (
+          {isOwner && enriching && (
+            <p className="flex items-center gap-2" data-testid="trail-enriching">
+              <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-contour border-t-blaze" />
+              Recherche des points d&apos;eau et bivouacs le long de la trace…
+            </p>
+          )}
+          {isOwner && !enriching && pois.length === 0 && (
             <p>
-              Aucun point d&apos;eau ni aire de bivouac trouvé le long du tracé.{" "}
+              {trail.enrichmentStatus === "failed"
+                ? "La recherche des points d'eau a échoué (sources OpenStreetMap indisponibles)."
+                : "Aucun point d'eau ni aire de bivouac trouvé le long du tracé."}{" "}
               <button
                 onClick={() => void recompute()}
                 disabled={busy === "recompute"}

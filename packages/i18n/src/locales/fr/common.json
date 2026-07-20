@@ -261,7 +261,9 @@
     "publicHint": "Cette trace est visible de tous dans le catalogue.",
     "privateHint": "Cette trace n'est visible que de vous.",
     "recompute": "Recalculer eau & bivouac",
-    "recomputeHint": "Points d'eau ou bivouacs manquants ? Les sources OpenStreetMap étaient peut-être indisponibles à l'import."
+    "recomputeHint": "Points d'eau ou bivouacs manquants ? Les sources OpenStreetMap étaient peut-être indisponibles à l'import.",
+    "enriching": "Recherche des points d'eau et bivouacs le long de la trace…",
+    "enrichFailed": "La recherche des points d'eau a échoué (sources OpenStreetMap indisponibles)."
   },
   "trail": {
     "distance": "Distance",

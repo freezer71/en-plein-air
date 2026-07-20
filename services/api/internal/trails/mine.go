@@ -18,9 +18,13 @@ import (
 )
 
 // enrichTimeout borne le temps passé sur les appels Overpass (bivouac + POI)
-// pour rester sous le timeout de requête global (30 s) : au-delà, on renvoie un
-// enrichissement partiel plutôt que d'échouer, et l'utilisateur peut recalculer.
+// du recalcul synchrone, pour rester sous le timeout de requête global (30 s) :
+// au-delà, on renvoie un enrichissement partiel plutôt que d'échouer.
 const enrichTimeout = 25 * time.Second
+
+// enrichBackgroundTimeout : budget Overpass de l'enrichissement en tâche de
+// fond après un import — plus généreux, aucune requête HTTP n'attend dessus.
+const enrichBackgroundTimeout = 60 * time.Second
 
 // gpxMax borne la taille du corps d'une importation GPX (5 Mo) : une trace
 // de rando reste bien en deçà, mais on refuse une charge abusive.
@@ -37,6 +41,9 @@ type MineHandler struct {
 	elevations ElevationFetcher
 	waterways  WaterwayFetcher
 	pois       PoiFetcher
+	// enrichDone, si renseigné (tests), est appelé à la fin de l'enrichissement
+	// en tâche de fond — permet de s'y synchroniser sans polling ni sleep.
+	enrichDone func(slug string)
 }
 
 func NewMineHandler(store *PgStore, elevations ElevationFetcher, waterways WaterwayFetcher) *MineHandler {
@@ -142,14 +149,15 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 	name := trailName(req.Name, req.GPX)
 	enriched := enrich(points, elevations)
 	detail, err := h.store.InsertManual(r.Context(), ManualTrail{
-		Name:        name,
-		Ref:         strings.TrimSpace(req.Ref),
-		Description: strings.TrimSpace(req.Description),
-		Slug:        adminSlug(name),
-		Points:      points,
-		Enrichment:  enriched,
-		OwnerID:     &userID,
-		Visibility:  "private",
+		Name:             name,
+		Ref:              strings.TrimSpace(req.Ref),
+		Description:      strings.TrimSpace(req.Description),
+		Slug:             adminSlug(name),
+		Points:           points,
+		Enrichment:       enriched,
+		OwnerID:          &userID,
+		Visibility:       "private",
+		EnrichmentStatus: "pending",
 	})
 	if err != nil {
 		slog.Error("import GPX : insertion impossible", "nom", name, "err", err)
@@ -165,38 +173,65 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 	for i, d := range sampleDists {
 		sampleElevs[i] = seed.ElevationAt(enriched.Profile, d)
 	}
-	// Trace neuve : rien à préserver, on écrit les listes telles quelles
-	// (vides si Overpass a échoué — le bouton « Recalculer » les remplira).
-	spots, pois, _ := h.computeEnrichment(r.Context(), detail.Slug, samples, sampleDists, sampleElevs)
-	if err := h.store.ReplaceBivouacSpots(r.Context(), detail.ID, spots); err != nil {
-		slog.Error("import GPX : spots bivouac non enregistrés", "slug", detail.Slug, "err", err)
-	}
-	if err := h.store.ReplacePois(r.Context(), detail.ID, pois); err != nil {
-		slog.Error("import GPX : POI non enregistrés", "slug", detail.Slug, "err", err)
-	}
+	// Enrichissement en tâche de fond : les miroirs Overpass publics mettent
+	// parfois 10-30 s à répondre, voire échouent — bloquer la requête d'import
+	// là-dessus rendait l'upload interminable. On répond 201 tout de suite
+	// (enrichmentStatus "pending"), la fiche suit l'avancement par polling.
+	go h.enrichInBackground(detail.ID, detail.Slug, samples, sampleDists, sampleElevs)
 
 	slog.Info("import GPX : trace créée",
 		"slug", detail.Slug, "points", len(points), "altitudesGPX", hasGPXElevations,
-		"spots", len(spots), "pois", len(pois),
 		"durée", time.Since(start).Round(time.Millisecond))
 
 	// Réponse composée des données déjà en main : relire la base juste après
 	// l'écriture a produit des 500 en prod alors que la trace était bien créée
 	// (l'utilisateur réessayait et créait des doublons).
-	writeJSON(w, http.StatusCreated, MineDetail{Detail: detail, BivouacSpots: spots, Pois: pois})
+	writeJSON(w, http.StatusCreated, MineDetail{Detail: detail, BivouacSpots: []BivouacSpot{}, Pois: []TrailPoi{}})
+}
+
+// enrichInBackground calcule spots bivouac et POI eau/camp d'une trace tout
+// juste importée, hors du chemin de la requête, puis pose le statut final.
+// Le contexte est détaché (la réponse 201 est déjà partie) et dépasse le
+// budget Overpass pour que les écritures DB ne soient jamais coupées.
+func (h *MineHandler) enrichInBackground(trailID, slug string, points []seed.Point, dists, elevations []float64) {
+	ctx, cancel := context.WithTimeout(context.Background(), enrichBackgroundTimeout+10*time.Second)
+	defer cancel()
+
+	// Trace neuve : rien à préserver, on écrit les listes telles quelles
+	// (vides si Overpass a échoué — statut "failed", la fiche proposera
+	// « Recalculer »).
+	spots, pois, poiErr := h.computeEnrichment(ctx, slug, points, dists, elevations, enrichBackgroundTimeout)
+	if err := h.store.ReplaceBivouacSpots(ctx, trailID, spots); err != nil {
+		slog.Error("import GPX : spots bivouac non enregistrés", "slug", slug, "err", err)
+	}
+	if err := h.store.ReplacePois(ctx, trailID, pois); err != nil {
+		slog.Error("import GPX : POI non enregistrés", "slug", slug, "err", err)
+	}
+	status := "done"
+	if poiErr != nil {
+		status = "failed"
+	}
+	if err := h.store.SetEnrichmentStatus(ctx, trailID, status); err != nil {
+		slog.Error("import GPX : statut d'enrichissement non enregistré", "slug", slug, "err", err)
+	}
+	slog.Info("import GPX : enrichissement terminé",
+		"slug", slug, "statut", status, "spots", len(spots), "pois", len(pois))
+	if h.enrichDone != nil {
+		h.enrichDone(slug)
+	}
 }
 
 // computeEnrichment lance en parallèle les deux requêtes Overpass (cours
-// d'eau pour les bivouacs, POI eau/camp), bornées ensemble par enrichTimeout :
+// d'eau pour les bivouacs, POI eau/camp), bornées ensemble par budget :
 // en séquence, la première pouvait épuiser le budget et priver la seconde
 // (points d'eau vides en prod). Best effort — les échecs sont loggués et
 // laissent des listes vides, jamais d'erreur bloquante. poiErr distingue
 // « fetch POI en échec » (l'appelant peut préserver les POI stockés) d'un
 // résultat réellement vide. Les listes renvoyées ne sont jamais nulles.
 func (h *MineHandler) computeEnrichment(ctx context.Context, slug string,
-	points []seed.Point, dists, elevations []float64) (spots []BivouacSpot, pois []TrailPoi, poiErr error) {
+	points []seed.Point, dists, elevations []float64, budget time.Duration) (spots []BivouacSpot, pois []TrailPoi, poiErr error) {
 
-	enrichCtx, cancel := context.WithTimeout(ctx, enrichTimeout)
+	enrichCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 
 	var wg sync.WaitGroup
@@ -367,7 +402,7 @@ func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 	}
 	// L'écriture DB utilise le contexte de requête (non annulé) pour ne pas
 	// échouer si Overpass a épuisé le budget de computeEnrichment.
-	spots, pois, poiErr := h.computeEnrichment(r.Context(), trail.Slug, points, dists, elevations)
+	spots, pois, poiErr := h.computeEnrichment(r.Context(), trail.Slug, points, dists, elevations, enrichTimeout)
 	if err := h.store.ReplaceBivouacSpots(r.Context(), trail.ID, spots); err != nil {
 		slog.Error("recalcul : spots bivouac non enregistrés", "slug", trail.Slug, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "recalcul impossible")
@@ -385,6 +420,17 @@ func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 		// et on renvoie l'état réel à l'app.
 		pois = stored
 	}
+
+	// Statut final : "failed" seulement si le fetch POI a échoué — la fiche
+	// garde alors le bouton « Recalculer » en évidence.
+	status := "done"
+	if poiErr != nil {
+		status = "failed"
+	}
+	if err := h.store.SetEnrichmentStatus(r.Context(), trail.ID, status); err != nil {
+		slog.Error("recalcul : statut d'enrichissement non enregistré", "slug", trail.Slug, "err", err)
+	}
+	trail.EnrichmentStatus = status
 
 	// Réponse composée des données déjà en main (voir create).
 	writeJSON(w, http.StatusOK, MineDetail{Detail: trail, BivouacSpots: spots, Pois: pois})

@@ -1150,6 +1150,14 @@ components:
                 type: array
                 items:
                   type: number
+            enrichmentStatus:
+              type: string
+              enum: [pending, done, failed]
+              description: >-
+                Statut de l'enrichissement Overpass (points d'eau, bivouacs) :
+                « pending » le temps du calcul en tâche de fond après un
+                import, puis « done » ou « failed » (la fiche propose alors
+                « Recalculer »).
     CheckpointKind:
       type: string
       enum: [bivouac, eau, ravitaillement, repos, vue, autre]

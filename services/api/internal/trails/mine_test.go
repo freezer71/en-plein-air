@@ -16,8 +16,9 @@ import (
 // newMineTestRouter monte les routes /me/trails avec des fetchers factices
 // (aucun appel réseau : Overpass échoue silencieusement, POI vides ; le GPX de
 // test porte ses altitudes donc Open-Meteo n'est pas sollicité) et renvoie les
-// jetons de deux utilisateurs distincts.
-func newMineTestRouter(t *testing.T) (http.Handler, string, string) {
+// jetons de deux utilisateurs distincts, plus le canal signalant la fin de
+// chaque enrichissement en tâche de fond (voir awaitEnrichment).
+func newMineTestRouter(t *testing.T) (http.Handler, string, string, <-chan string) {
 	t.Helper()
 	store, pool := newTestStore(t)
 
@@ -27,6 +28,8 @@ func newMineTestRouter(t *testing.T) (http.Handler, string, string) {
 
 	mine := NewMineHandler(store, nil, failingWaterways{})
 	mine.pois = &fakePoiFetcher{} // POI vides, pas d'appel Overpass réel
+	enriched := make(chan string, 8)
+	mine.enrichDone = func(slug string) { enriched <- slug }
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
@@ -41,7 +44,19 @@ func newMineTestRouter(t *testing.T) (http.Handler, string, string) {
 	if err != nil {
 		t.Fatalf("Register bob : %v", err)
 	}
-	return r, alice.AccessToken, bob.AccessToken
+	return r, alice.AccessToken, bob.AccessToken, enriched
+}
+
+// awaitEnrichment attend la fin de l'enrichissement en tâche de fond d'un
+// import — indispensable avant toute assertion sur les POI/spots, et avant la
+// fin du test (sinon la goroutine peut toucher un pool déjà fermé).
+func awaitEnrichment(t *testing.T, ch <-chan string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal("enrichissement en tâche de fond jamais terminé")
+	}
 }
 
 func importBody(t *testing.T, name string) string {
@@ -54,7 +69,7 @@ func importBody(t *testing.T, name string) string {
 }
 
 func TestImportMyTrailAndIsolation(t *testing.T) {
-	h, alice, bob := newMineTestRouter(t)
+	h, alice, bob, enriched := newMineTestRouter(t)
 
 	// Anonyme → 401.
 	rec, _ := adminJSON(t, h, http.MethodPost, "/v1/me/trails", importBody(t, "Ma trace"), "")
@@ -62,7 +77,7 @@ func TestImportMyTrailAndIsolation(t *testing.T) {
 		t.Fatalf("anonyme : code = %d, attendu 401", rec.Code)
 	}
 
-	// Alice importe → 201, trace enrichie.
+	// Alice importe → 201 immédiat, enrichissement lancé en tâche de fond.
 	rec, body := adminJSON(t, h, http.MethodPost, "/v1/me/trails", importBody(t, "Ma trace"), alice)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("import : code = %d : %v", rec.Code, body)
@@ -80,6 +95,10 @@ func TestImportMyTrailAndIsolation(t *testing.T) {
 	if _, ok := body["pois"].([]any); !ok {
 		t.Fatalf("pois absent : %v", body["pois"])
 	}
+	if body["enrichmentStatus"] != "pending" {
+		t.Fatalf("enrichmentStatus = %v, attendu pending", body["enrichmentStatus"])
+	}
+	awaitEnrichment(t, enriched)
 
 	// Alice liste : sa trace y est.
 	rec, list := adminJSON(t, h, http.MethodGet, "/v1/me/trails", "", alice)
@@ -140,6 +159,8 @@ func TestRecomputeMyTrail(t *testing.T) {
 
 	mine := NewMineHandler(store, nil, failingWaterways{})
 	mine.pois = &fakePoiFetcher{} // aucun POI à l'import
+	enriched := make(chan string, 1)
+	mine.enrichDone = func(slug string) { enriched <- slug }
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
@@ -161,6 +182,7 @@ func TestRecomputeMyTrail(t *testing.T) {
 	if pois, _ := body["pois"].([]any); len(pois) != 0 {
 		t.Fatalf("import : pois = %v, attendu 0", body["pois"])
 	}
+	awaitEnrichment(t, enriched)
 
 	// Overpass « revient » : un point d'eau sur le tracé (2e point du GPX).
 	potable := true
@@ -182,11 +204,14 @@ func TestRecomputeMyTrail(t *testing.T) {
 	if len(pois) < 1 {
 		t.Fatalf("recompute : pois = %v, attendu au moins 1 point d'eau", recomputed["pois"])
 	}
+	if recomputed["enrichmentStatus"] != "done" {
+		t.Fatalf("enrichmentStatus après recompute = %v, attendu done", recomputed["enrichmentStatus"])
+	}
 }
 
-// L'import calcule et renvoie directement les POI eau trouvés près du tracé :
-// la réponse 201 est composée des données calculées (pas d'une relecture qui
-// pourrait échouer après coup — cause du 500 vu en prod).
+// L'import répond 201 immédiatement (enrichmentStatus "pending", listes
+// vides) puis l'enrichissement en tâche de fond trouve et stocke les POI eau :
+// la fiche les voit apparaître au polling, statut "done".
 func TestImportComputesPois(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
@@ -198,6 +223,8 @@ func TestImportComputesPois(t *testing.T) {
 	mine.pois = &fakePoiFetcher{items: []OsmPoi{
 		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
 	}}
+	enriched := make(chan string, 1)
+	mine.enrichDone = func(slug string) { enriched <- slug }
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
@@ -211,20 +238,37 @@ func TestImportComputesPois(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("import : code = %d : %v", rec.Code, body)
 	}
-	pois, _ := body["pois"].([]any)
+	if body["enrichmentStatus"] != "pending" {
+		t.Fatalf("enrichmentStatus à l'import = %v, attendu pending", body["enrichmentStatus"])
+	}
+	if pois, _ := body["pois"].([]any); len(pois) != 0 {
+		t.Fatalf("import : pois = %v, attendu 0 (calcul en fond)", body["pois"])
+	}
+	id, _ := body["id"].(string)
+
+	awaitEnrichment(t, enriched)
+
+	rec, detail := adminJSON(t, r, http.MethodGet, "/v1/me/trails/"+id, "", alice.AccessToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get : code = %d", rec.Code)
+	}
+	if detail["enrichmentStatus"] != "done" {
+		t.Fatalf("enrichmentStatus après enrichissement = %v, attendu done", detail["enrichmentStatus"])
+	}
+	pois, _ := detail["pois"].([]any)
 	if len(pois) != 1 {
-		t.Fatalf("import : pois = %v, attendu la fontaine", body["pois"])
+		t.Fatalf("pois = %v, attendu la fontaine", detail["pois"])
 	}
 	poi, _ := pois[0].(map[string]any)
 	if poi["kind"] != "water" || poi["name"] != "Fontaine" {
 		t.Fatalf("poi inattendu : %v", poi)
 	}
-	// bivouacSpots présent dans la réponse composée (vide ici : le tracé de
-	// test, rééchantillonné à 100 m, est raide de bout en bout — la pente
-	// réelle interpolée dépasse le seuil, contrairement à l'ancien calcul sur
-	// points bruts clairsemés où la pente locale ressortait à 0).
-	if _, ok := body["bivouacSpots"].([]any); !ok {
-		t.Fatalf("bivouacSpots absent : %v", body["bivouacSpots"])
+	// bivouacSpots présent (vide ici : le tracé de test, rééchantillonné à
+	// 100 m, est raide de bout en bout — la pente réelle interpolée dépasse le
+	// seuil, contrairement à l'ancien calcul sur points bruts clairsemés où la
+	// pente locale ressortait à 0).
+	if _, ok := detail["bivouacSpots"].([]any); !ok {
+		t.Fatalf("bivouacSpots absent : %v", detail["bivouacSpots"])
 	}
 }
 
@@ -241,6 +285,8 @@ func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 	mine.pois = &fakePoiFetcher{items: []OsmPoi{
 		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
 	}}
+	enriched := make(chan string, 1)
+	mine.enrichDone = func(slug string) { enriched <- slug }
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
@@ -255,8 +301,13 @@ func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 		t.Fatalf("import : code = %d : %v", rec.Code, body)
 	}
 	id, _ := body["id"].(string)
-	if pois, _ := body["pois"].([]any); len(pois) != 1 {
-		t.Fatalf("import : pois = %v, attendu la fontaine", body["pois"])
+	awaitEnrichment(t, enriched)
+	rec, imported := adminJSON(t, r, http.MethodGet, "/v1/me/trails/"+id, "", alice.AccessToken)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get après import : code = %d", rec.Code)
+	}
+	if pois, _ := imported["pois"].([]any); len(pois) != 1 {
+		t.Fatalf("import : pois = %v, attendu la fontaine", imported["pois"])
 	}
 
 	// Overpass tombe : le recalcul ne doit pas effacer la fontaine.
@@ -267,6 +318,9 @@ func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 	}
 	if pois, _ := recomputed["pois"].([]any); len(pois) != 1 {
 		t.Fatalf("recompute : pois = %v, attendu la fontaine conservée", recomputed["pois"])
+	}
+	if recomputed["enrichmentStatus"] != "failed" {
+		t.Fatalf("enrichmentStatus après recompute en échec = %v, attendu failed", recomputed["enrichmentStatus"])
 	}
 	// Et en base aussi (pas seulement dans la réponse).
 	rec, detail := adminJSON(t, r, http.MethodGet, "/v1/me/trails/"+id, "", alice.AccessToken)
@@ -280,7 +334,7 @@ func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 
 // Sans nom fourni, la trace hérite du <trk><name> du GPX.
 func TestImportMyTrailNameFallback(t *testing.T) {
-	h, alice, _ := newMineTestRouter(t)
+	h, alice, _, enriched := newMineTestRouter(t)
 	rec, body := adminJSON(t, h, http.MethodPost, "/v1/me/trails", importBody(t, "  "), alice)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("import : code = %d : %v", rec.Code, body)
@@ -288,4 +342,5 @@ func TestImportMyTrailNameFallback(t *testing.T) {
 	if body["name"] != "Montée test" {
 		t.Fatalf("nom = %v, attendu le nom du GPX « Montée test »", body["name"])
 	}
+	awaitEnrichment(t, enriched)
 }

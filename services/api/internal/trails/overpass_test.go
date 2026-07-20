@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Un 429 (rate-limit) transitoire est réessayé, puis réussit.
@@ -50,6 +51,37 @@ func TestOverpassPostFallsBackToNextMirror(t *testing.T) {
 	body, err := overpassPost(context.Background(), &http.Client{}, "", "q", "ua")
 	if err != nil || string(body) != `{"ok":true}` {
 		t.Fatalf("body = %s, err = %v", body, err)
+	}
+}
+
+// Un miroir lent ne bloque pas la course : le suivant est lancé après
+// overpassHedgeDelay et sa réponse 200 gagne sans attendre le timeout du lent.
+func TestOverpassPostHedgesSlowMirror(t *testing.T) {
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done(): // annulé dès que le rapide a gagné
+		case <-time.After(2 * time.Second):
+		}
+		w.WriteHeader(http.StatusGatewayTimeout)
+	}))
+	defer slow.Close()
+	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer fast.Close()
+
+	origMirrors, origDelay := overpassMirrors, overpassHedgeDelay
+	overpassMirrors = []string{slow.URL, fast.URL}
+	overpassHedgeDelay = 50 * time.Millisecond
+	defer func() { overpassMirrors, overpassHedgeDelay = origMirrors, origDelay }()
+
+	t0 := time.Now()
+	body, err := overpassPost(context.Background(), &http.Client{}, "", "q", "ua")
+	if err != nil || string(body) != `{"ok":true}` {
+		t.Fatalf("body = %s, err = %v", body, err)
+	}
+	if d := time.Since(t0); d > time.Second {
+		t.Fatalf("course en %v : le miroir rapide aurait dû gagner bien avant", d)
 	}
 }
 

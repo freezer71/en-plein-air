@@ -1,7 +1,7 @@
 import * as FileSystem from 'expo-file-system';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -124,6 +124,31 @@ export default function TrailDetailScreen() {
   const checkpoints = useCheckpoints(slug, signedIn);
   const waterCount = pois.data?.filter((p) => p.kind === 'water').length ?? 0;
   const campCount = pois.data?.filter((p) => p.kind === 'camp').length ?? 0;
+
+  // Enrichissement serveur (eau, bivouacs) encore en cours après un import :
+  // la fiche se met à jour toute seule — polling borné, puis les marqueurs
+  // sont rechargés dès que le statut quitte « pending ».
+  const [enrichTimedOut, setEnrichTimedOut] = useState(false);
+  const enriching = isOwner && trail?.enrichmentStatus === 'pending' && !enrichTimedOut;
+  useEffect(() => {
+    if (!enriching) return;
+    const interval = setInterval(reloadTrail, 4000);
+    const timeout = setTimeout(() => setEnrichTimedOut(true), 60_000);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timeout);
+    };
+  }, [enriching, reloadTrail]);
+  const prevEnrichStatus = useRef(trail?.enrichmentStatus);
+  useEffect(() => {
+    const status = trail?.enrichmentStatus;
+    if (prevEnrichStatus.current === 'pending' && status != null && status !== 'pending') {
+      spots.reload();
+      pois.reload();
+    }
+    prevEnrichStatus.current = status;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trail?.enrichmentStatus]);
   const [draft, setDraft] = useState<{ lat: number; lng: number } | null>(null);
   const [draftKind, setDraftKind] = useState<CheckpointKind>('bivouac');
   const [draftName, setDraftName] = useState('');
@@ -464,18 +489,29 @@ export default function TrailDetailScreen() {
                 </>
               )}
               {/* Absence d'eau explicite (POI chargés, zéro point d'eau) :
-                  info de sécurité, pas un simple vide. */}
-              {pois.data != null && waterCount === 0 && (
+                  info de sécurité, pas un simple vide — tue tant que la
+                  recherche tourne encore côté serveur. */}
+              {pois.data != null && waterCount === 0 && !enriching && (
                 <ThemedText type="small" themeColor="textSecondary" testID="poi-no-water">
                   {t('trail.noWater')}
                 </ThemedText>
               )}
-              {/* Trace importée : le propriétaire peut relancer le calcul
-                  eau/bivouac (Overpass parfois muet à l'import). */}
-              {isOwner && (
+              {/* Trace importée : recherche eau/bivouac en cours (import
+                  récent), sinon le propriétaire peut relancer le calcul. */}
+              {isOwner && enriching && (
+                <View style={styles.enrichingRow} testID="trail-enriching">
+                  <ActivityIndicator size="small" />
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.flexText}>
+                    {t('userTrails.enriching')}
+                  </ThemedText>
+                </View>
+              )}
+              {isOwner && !enriching && (
                 <>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {t('userTrails.recomputeHint')}
+                    {trail.enrichmentStatus === 'failed'
+                      ? t('userTrails.enrichFailed')
+                      : t('userTrails.recomputeHint')}
                   </ThemedText>
                   <Button
                     label={t('userTrails.recompute')}
@@ -981,6 +1017,11 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  enrichingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
   },
   poiRow: {

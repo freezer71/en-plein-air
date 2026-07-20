@@ -76,14 +76,14 @@ func (s *PgStore) GetMine(ctx context.Context, ownerID, id string) (Detail, erro
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 			t.duration_est_min, t.effort_level, t.visibility, t.owner_id,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
-			ST_AsGeoJSON(t.geom), t.elevation_profile
+			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
 		FROM trails t
 		WHERE t.id = $1 AND t.owner_id = $2 AND t.deleted_at IS NULL`,
 		id, ownerID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
 		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
-		&geo, &profile)
+		&geo, &profile, &d.EnrichmentStatus)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {
 		return Detail{}, ErrNotFound
 	}
@@ -116,6 +116,15 @@ func (s *PgStore) SoftDeleteMine(ctx context.Context, ownerID, id string) error 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetEnrichmentStatus pose le statut de l'enrichissement en tâche de fond
+// ("pending" → "done"/"failed"). Best effort côté appelant : la trace a pu
+// être supprimée entre-temps, ce n'est pas une erreur.
+func (s *PgStore) SetEnrichmentStatus(ctx context.Context, trailID, status string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE trails SET enrichment_status = $2 WHERE id = $1`, trailID, status)
+	return err
 }
 
 // UpdateMine applique une mise à jour partielle à une trace du propriétaire

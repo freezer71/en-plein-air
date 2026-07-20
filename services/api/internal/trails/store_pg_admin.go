@@ -25,6 +25,9 @@ type ManualTrail struct {
 	OwnerID *string
 	// Visibility "public" (défaut) ou "private". Vide ⇒ "public".
 	Visibility string
+	// EnrichmentStatus "pending" quand l'enrichissement (eau, bivouacs) part
+	// en tâche de fond après l'import. Vide ⇒ "done" (admin : synchrone).
+	EnrichmentStatus string
 }
 
 func (s *PgStore) InsertManual(ctx context.Context, t ManualTrail) (Detail, error) {
@@ -47,21 +50,27 @@ func (s *PgStore) InsertManual(ctx context.Context, t ManualTrail) (Detail, erro
 	if visibility == "" {
 		visibility = "public"
 	}
+	enrichmentStatus := t.EnrichmentStatus
+	if enrichmentStatus == "" {
+		enrichmentStatus = "done"
+	}
 
 	var id string
 	err = s.pool.QueryRow(ctx, `
 		INSERT INTO trails (slug, name, ref, description, geom, geom_simplified,
 			length_m, ascent_m, descent_m, duration_est_min, effort_level,
-			technicity_level, risk_level, elevation_profile, owner_id, visibility)
+			technicity_level, risk_level, elevation_profile, owner_id, visibility,
+			enrichment_status)
 		VALUES ($1, $2, NULLIF($3, ''), $4,
 			ST_GeomFromText($5, 4326),
 			ST_SimplifyPreserveTopology(ST_GeomFromText($5, 4326), 0.00005),
-			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id`,
 		t.Slug, t.Name, t.Ref, t.Description, wkt.String(),
 		t.Enrichment.LengthM, t.Enrichment.AscentM, t.Enrichment.DescentM,
 		t.Enrichment.DurationMin, t.Enrichment.EffortLevel,
 		t.TechnicityLevel, t.RiskLevel, profileJSON, t.OwnerID, visibility,
+		enrichmentStatus,
 	).Scan(&id)
 	if err != nil {
 		return Detail{}, fmt.Errorf("insertion : %w", err)

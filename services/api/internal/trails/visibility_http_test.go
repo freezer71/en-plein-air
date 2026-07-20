@@ -23,6 +23,8 @@ func TestTrailVisibilityAndOptionalAuth(t *testing.T) {
 
 	mine := NewMineHandler(store, nil, failingWaterways{})
 	mine.pois = &fakePoiFetcher{}
+	enriched := make(chan string, 1)
+	mine.enrichDone = func(slug string) { enriched <- slug }
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
@@ -52,6 +54,7 @@ func TestTrailVisibilityAndOptionalAuth(t *testing.T) {
 	if body["visibility"] != "private" {
 		t.Fatalf("visibilité à l'import = %v, attendu private", body["visibility"])
 	}
+	awaitEnrichment(t, enriched)
 
 	trailURL := "/v1/trails/" + slug
 
