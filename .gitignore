@@ -16,8 +16,6 @@ services/api/bin/
 .env
 .env.*
 !.env*.example
-# .env de l'app mobile : committé (URL API publique) pour être embarqué dans les builds EAS cloud.
-!apps/mobile/.env
 
 # Données volumineuses du pipeline (PBF, MNT, tuiles)
 tooling/osm-pipeline/data/
