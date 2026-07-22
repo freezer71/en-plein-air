@@ -1,0 +1,68 @@
+# .easignore — lu par EAS Build À LA PLACE de .gitignore pour décider quoi
+# uploader vers le build cloud (il le REMPLACE, ne s'y ajoute pas).
+#
+# But : garder apps/mobile/.env gitignoré (absent de Git/GitHub) tout en
+# l'embarquant quand même dans les builds EAS cloud. La ré-inclusion
+# `!apps/mobile/.env` DOIT rester en toute dernière ligne pour l'emporter.
+#
+# ⚠️ À garder synchronisé avec .gitignore (racine + apps/mobile/.gitignore) :
+# comme ce fichier remplace .gitignore, tout ce qui n'est pas listé ici est
+# uploadé. Si .gitignore change, répercuter ici.
+
+# --- Dépendances / builds ---
+node_modules/
+dist/
+.next/
+.expo/
+.turbo/
+web-build/
+*.tsbuildinfo
+expo-env.d.ts
+
+# --- Go ---
+services/api/bin/
+*.test
+
+# --- Worktrees & artefacts de l'agent (copies complètes du repo : NE JAMAIS uploader) ---
+.claude/
+
+# --- Environnements (tout ignoré ; l'exception .env mobile est en fin de fichier) ---
+.env
+.env.*
+!.env*.example
+
+# --- Secrets de signature mobile (issus de apps/mobile/.gitignore) ---
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.orig.*
+.metro-health-check*
+
+# --- Données volumineuses du pipeline (PBF, MNT, tuiles) ---
+tooling/osm-pipeline/data/
+
+# --- Sorties prebuild Expo (CNG) ---
+apps/mobile/ios/
+apps/mobile/android/
+
+# --- Artefacts Expo/EAS parasites à la racine ---
+/app.json
+/eas.json
+/ios/
+/android/
+
+# --- Binaires eas build --local & captures scratch ---
+apps/mobile/build-*.ipa
+/shots/
+
+# --- Divers ---
+.claude/scheduled_tasks.lock
+.DS_Store
+*.log
+coverage/
+
+# --- RÉ-INCLUSION : doit rester la DERNIÈRE ligne ---
+!apps/mobile/.env
