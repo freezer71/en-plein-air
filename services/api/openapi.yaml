@@ -34,12 +34,22 @@ paths:
                 displayName:
                   type: string
       responses:
-        "201":
-          description: Compte créé, session ouverte
+        "202":
+          description: >-
+            Compte créé. Un code de vérification a été envoyé par email ; AUCUN
+            token n'est délivré tant que l'email n'est pas vérifié (voir
+            /auth/verify-email).
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TokenPair"
+                type: object
+                required: [email, verificationRequired]
+                properties:
+                  email:
+                    type: string
+                    format: email
+                  verificationRequired:
+                    type: boolean
         "400":
           $ref: "#/components/responses/Error"
           description: >-
@@ -48,6 +58,62 @@ paths:
             malformed_json — corps JSON illisible)
         "409":
           $ref: "#/components/responses/Error"
+  /auth/verify-email:
+    post:
+      operationId: verifyEmail
+      summary: Vérifier l'email avec le code reçu et ouvrir la session
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  description: Code à 6 chiffres reçu par email
+      responses:
+        "200":
+          description: Email vérifié, session ouverte
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "Code invalide ou expiré (code : invalid_code)"
+        "429":
+          $ref: "#/components/responses/Error"
+          description: "Trop de tentatives (code : too_many_attempts)"
+  /auth/resend-verification:
+    post:
+      operationId: resendVerification
+      summary: Renvoyer un code de vérification
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "204":
+          description: >-
+            Traité. Réponse neutre quel que soit le résultat (compte inconnu ou
+            déjà vérifié inclus) pour ne pas révéler l'existence d'un compte.
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "Corps JSON illisible (code : malformed_json)"
   /auth/login:
     post:
       operationId: login
@@ -75,6 +141,9 @@ paths:
                 $ref: "#/components/schemas/TokenPair"
         "401":
           $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+          description: "Email non vérifié (code : email_not_verified)"
   /auth/oauth/{provider}:
     post:
       operationId: oauthLogin
@@ -179,20 +248,85 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [id, email, displayName, role]
-                properties:
-                  id:
-                    type: string
-                    format: uuid
-                  email:
-                    type: string
-                    format: email
-                  displayName:
-                    type: string
-                  role:
-                    type: string
-                    enum: [user, admin]
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateMe
+      summary: Modifier son profil (nom d'affichage)
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName:
+                  type: string
+      responses:
+        "200":
+          description: Profil mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "Nom invalide (code : invalid_display_name)"
+        "401":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMe
+      summary: Supprimer définitivement son compte (droit à l'effacement RGPD)
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: >-
+            Compte et toutes les données associées effacés (cascade : traces,
+            sorties, favoris, sessions).
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/password:
+    put:
+      operationId: changePassword
+      summary: Changer son mot de passe (révoque les autres sessions)
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 12
+      responses:
+        "200":
+          description: >-
+            Mot de passe changé. Les autres sessions sont révoquées ; une
+            nouvelle paire de tokens est renvoyée pour la session courante.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "400":
+          $ref: "#/components/responses/Error"
+          description: >-
+            Requête invalide (codes : invalid_current_password — mot de passe
+            actuel incorrect, weak_password — nouveau mot de passe trop court,
+            no_password_set — compte sans mot de passe (OAuth))
         "401":
           $ref: "#/components/responses/Error"
   /trails:
@@ -1058,6 +1192,26 @@ components:
         expiresIn:
           type: integer
           description: Durée de vie de l'access token en secondes
+    Profile:
+      type: object
+      required: [id, email, displayName, role, hasPassword]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          type: string
+          enum: [user, admin]
+        hasPassword:
+          type: boolean
+          description: >-
+            false pour un compte OAuth-only (sans mot de passe) : les fronts
+            masquent alors le changement de mot de passe.
     Place:
       type: object
       required: [label, lat, lng]

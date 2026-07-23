@@ -12,6 +12,7 @@ func clearEnv(t *testing.T) {
 		"EPA_ENV", "PORT", "DATABASE_URL", "EPA_JWT_SECRET",
 		"EPA_APPLE_CLIENT_ID", "EPA_GOOGLE_CLIENT_ID",
 		"EPA_WEATHER_URL", "EPA_GEOCODE_URL", "EPA_CORS_ORIGINS",
+		"EPA_RESEND_API_KEY", "EPA_EMAIL_FROM", "EPA_RESEND_URL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -95,11 +96,23 @@ func TestLoadAcceptsDatabaseWithRealSecret(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("DATABASE_URL", "postgres://epa:epa@localhost:5432/epa")
 	t.Setenv("EPA_JWT_SECRET", "un-secret-de-production-suffisamment-long")
+	t.Setenv("EPA_RESEND_API_KEY", "re_test_key")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("base + vrai secret doit réussir : %v", err)
 	}
 	if cfg.JWTSecret == devJWTSecret {
 		t.Fatal("le vrai secret ne doit pas être remplacé par celui de dev")
+	}
+}
+
+func TestLoadRejectsProdWithoutResendKey(t *testing.T) {
+	clearEnv(t)
+	// Tout est fourni sauf la clé Resend : hors dev, Load doit échouer (la
+	// vérification d'email étant bloquante, un signup sans envoi serait cassé).
+	t.Setenv("DATABASE_URL", "postgres://epa:epa@localhost:5432/epa")
+	t.Setenv("EPA_JWT_SECRET", "un-secret-de-production-suffisamment-long")
+	if _, err := Load(); err == nil {
+		t.Fatal("hors dev, EPA_RESEND_API_KEY est obligatoire")
 	}
 }

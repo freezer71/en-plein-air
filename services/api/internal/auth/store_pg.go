@@ -53,27 +53,39 @@ func (s *PgStore) UserWithCredentialsByEmail(ctx context.Context, email string) 
 	var u User
 	var hash string
 	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.email, u.display_name, u.role, c.password_hash
+		`SELECT u.id, u.email, u.display_name, u.role, u.email_verified, c.password_hash
 		 FROM users u JOIN credentials c ON c.user_id = u.id
 		 WHERE u.email = $1 AND u.deleted_at IS NULL`,
 		email,
-	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &hash)
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.EmailVerified, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, "", ErrNotFound
 	}
 	if err != nil {
 		return User{}, "", err
 	}
+	u.HasPassword = true
 	return u, hash, nil
 }
 
 func (s *PgStore) UserByID(ctx context.Context, id string) (User, error) {
+	return s.scanUser(ctx, `WHERE u.id = $1 AND u.deleted_at IS NULL`, id)
+}
+
+func (s *PgStore) UserByEmail(ctx context.Context, email string) (User, error) {
+	return s.scanUser(ctx, `WHERE u.email = $1 AND u.deleted_at IS NULL`, email)
+}
+
+// scanUser lit un utilisateur enrichi (email_verified + has_password via le
+// LEFT JOIN sur credentials) selon la clause WHERE et l'argument donnés.
+func (s *PgStore) scanUser(ctx context.Context, where string, arg any) (User, error) {
 	var u User
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, display_name, role FROM users
-		 WHERE id = $1 AND deleted_at IS NULL`,
-		id,
-	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
+		`SELECT u.id, u.email, u.display_name, u.role, u.email_verified,
+		        (c.user_id IS NOT NULL) AS has_password
+		 FROM users u LEFT JOIN credentials c ON c.user_id = u.id `+where,
+		arg,
+	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.EmailVerified, &u.HasPassword)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -125,8 +137,10 @@ func (s *PgStore) FindOrCreateOAuthUser(ctx context.Context, provider, subject, 
 		email,
 	).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
 	if errors.Is(err, pgx.ErrNoRows) {
+		// Compte créé via OAuth : l'email est déjà vérifié par le fournisseur.
 		err = tx.QueryRow(ctx,
-			`INSERT INTO users (email) VALUES ($1) RETURNING id, email, display_name, role`,
+			`INSERT INTO users (email, email_verified) VALUES ($1, true)
+			 RETURNING id, email, display_name, role`,
 			email,
 		).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
 	}
@@ -230,6 +244,136 @@ func (s *PgStore) PurgeExpiredRefreshTokens(ctx context.Context) error {
 		`DELETE FROM refresh_tokens WHERE expires_at < now()`,
 	)
 	return err
+}
+
+// --- Gestion du compte ---
+
+func (s *PgStore) UpdateDisplayName(ctx context.Context, userID, displayName string) (User, error) {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE users SET display_name = $2 WHERE id = $1 AND deleted_at IS NULL`,
+		userID, displayName,
+	)
+	if err != nil {
+		return User{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.UserByID(ctx, userID)
+}
+
+func (s *PgStore) CredentialsByUserID(ctx context.Context, userID string) (string, error) {
+	var hash string
+	err := s.pool.QueryRow(ctx,
+		`SELECT password_hash FROM credentials WHERE user_id = $1`,
+		userID,
+	).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return hash, err
+}
+
+func (s *PgStore) UpdatePassword(ctx context.Context, userID, passwordHash string) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE credentials SET password_hash = $2, updated_at = now() WHERE user_id = $1`,
+		userID, passwordHash,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteUser efface le compte (droit à l'effacement RGPD). Le ON DELETE CASCADE
+// de toutes les tables liées à users purge credentials, refresh tokens, traces,
+// sorties, favoris, codes de vérification…
+func (s *PgStore) DeleteUser(ctx context.Context, userID string) error {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// --- Vérification d'email ---
+
+func (s *PgStore) SetEmailVerified(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE users SET email_verified = true WHERE id = $1`, userID,
+	)
+	return err
+}
+
+// InsertVerificationCode invalide les codes actifs existants du user (un seul
+// code valide à la fois) puis insère le nouveau, de façon atomique.
+func (s *PgStore) InsertVerificationCode(ctx context.Context, userID string, codeHash []byte, expiresAt time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM email_verification_codes WHERE user_id = $1`, userID,
+	); err != nil {
+		return fmt.Errorf("purge des anciens codes : %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO email_verification_codes (user_id, code_hash, expires_at)
+		 VALUES ($1, $2, $3)`,
+		userID, codeHash, expiresAt,
+	); err != nil {
+		return fmt.Errorf("insertion du code : %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *PgStore) LatestVerificationCode(ctx context.Context, userID string) (VerificationCodeRecord, error) {
+	var rec VerificationCodeRecord
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, user_id, code_hash, attempts, expires_at, consumed_at
+		 FROM email_verification_codes
+		 WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+		userID,
+	).Scan(&rec.ID, &rec.UserID, &rec.CodeHash, &rec.Attempts, &rec.ExpiresAt, &rec.ConsumedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return VerificationCodeRecord{}, ErrNotFound
+	}
+	return rec, err
+}
+
+// ConsumeVerificationCode marque le code consommé de façon atomique : 0 ligne
+// affectée signifie qu'il l'était déjà (course), traité comme code invalide.
+func (s *PgStore) ConsumeVerificationCode(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE email_verification_codes SET consumed_at = now()
+		 WHERE id = $1 AND consumed_at IS NULL`,
+		id,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidCode
+	}
+	return nil
+}
+
+func (s *PgStore) IncrementVerificationAttempts(ctx context.Context, id string) (int, error) {
+	var attempts int
+	err := s.pool.QueryRow(ctx,
+		`UPDATE email_verification_codes SET attempts = attempts + 1
+		 WHERE id = $1 RETURNING attempts`,
+		id,
+	).Scan(&attempts)
+	return attempts, err
 }
 
 func isUniqueViolation(err error) bool {

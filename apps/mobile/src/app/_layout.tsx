@@ -115,6 +115,14 @@ export default function RootLayout() {
           options={{ title: t('auth.register'), presentation: 'modal' }}
         />
         <Stack.Screen
+          name="verifier-email"
+          options={{ title: t('verifyEmail.title'), presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="compte"
+          options={{ title: t('account.title'), presentation: 'modal' }}
+        />
+        <Stack.Screen
           name="bienvenue"
           options={{ headerShown: false, presentation: 'modal' }}
         />

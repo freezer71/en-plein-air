@@ -12,21 +12,23 @@ import (
 // service. Elle reproduit les contrats (unicité d'email, rotation atomique)
 // sans base de données.
 type fakeStore struct {
-	users         map[string]User   // id → user
-	emails        map[string]string // email → id
-	passwords     map[string]string // user id → hash
-	oauth         map[string]string // provider|subject → user id
-	refreshTokens map[string]*RefreshTokenRecord
-	nextID        int
+	users             map[string]User   // id → user
+	emails            map[string]string // email → id
+	passwords         map[string]string // user id → hash
+	oauth             map[string]string // provider|subject → user id
+	refreshTokens     map[string]*RefreshTokenRecord
+	verificationCodes map[string]*VerificationCodeRecord // id → rec (au plus un par user)
+	nextID            int
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		users:         map[string]User{},
-		emails:        map[string]string{},
-		passwords:     map[string]string{},
-		oauth:         map[string]string{},
-		refreshTokens: map[string]*RefreshTokenRecord{},
+		users:             map[string]User{},
+		emails:            map[string]string{},
+		passwords:         map[string]string{},
+		oauth:             map[string]string{},
+		refreshTokens:     map[string]*RefreshTokenRecord{},
+		verificationCodes: map[string]*VerificationCodeRecord{},
 	}
 }
 
@@ -39,7 +41,7 @@ func (f *fakeStore) CreateUserWithPassword(_ context.Context, email, passwordHas
 	if _, taken := f.emails[email]; taken {
 		return User{}, ErrEmailTaken
 	}
-	u := User{ID: f.newID(), Email: email, DisplayName: displayName, Role: "user"}
+	u := User{ID: f.newID(), Email: email, DisplayName: displayName, Role: "user", HasPassword: true}
 	f.users[u.ID] = u
 	f.emails[email] = u.ID
 	f.passwords[u.ID] = passwordHash
@@ -80,7 +82,8 @@ func (f *fakeStore) FindOrCreateOAuthUser(_ context.Context, provider, subject, 
 		f.oauth[key] = id
 		return f.users[id], nil
 	}
-	u := User{ID: f.newID(), Email: email, Role: "user"}
+	// Compte créé via OAuth : email vérifié par le fournisseur, pas de mot de passe.
+	u := User{ID: f.newID(), Email: email, Role: "user", EmailVerified: true}
 	f.users[u.ID] = u
 	f.emails[email] = u.ID
 	f.oauth[key] = u.ID
@@ -153,6 +156,118 @@ func (f *fakeStore) PurgeExpiredRefreshTokens(_ context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (f *fakeStore) UserByEmail(_ context.Context, email string) (User, error) {
+	id, ok := f.emails[email]
+	if !ok {
+		return User{}, ErrNotFound
+	}
+	return f.users[id], nil
+}
+
+func (f *fakeStore) UpdateDisplayName(_ context.Context, userID, displayName string) (User, error) {
+	u, ok := f.users[userID]
+	if !ok {
+		return User{}, ErrNotFound
+	}
+	u.DisplayName = displayName
+	f.users[userID] = u
+	return u, nil
+}
+
+func (f *fakeStore) CredentialsByUserID(_ context.Context, userID string) (string, error) {
+	hash, ok := f.passwords[userID]
+	if !ok {
+		return "", ErrNotFound
+	}
+	return hash, nil
+}
+
+func (f *fakeStore) UpdatePassword(_ context.Context, userID, passwordHash string) error {
+	if _, ok := f.passwords[userID]; !ok {
+		return ErrNotFound
+	}
+	f.passwords[userID] = passwordHash
+	return nil
+}
+
+func (f *fakeStore) DeleteUser(_ context.Context, userID string) error {
+	u, ok := f.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	delete(f.users, userID)
+	delete(f.emails, u.Email)
+	delete(f.passwords, userID)
+	for k, id := range f.oauth {
+		if id == userID {
+			delete(f.oauth, k)
+		}
+	}
+	for k, rec := range f.refreshTokens {
+		if rec.UserID == userID {
+			delete(f.refreshTokens, k)
+		}
+	}
+	for k, rec := range f.verificationCodes {
+		if rec.UserID == userID {
+			delete(f.verificationCodes, k)
+		}
+	}
+	return nil
+}
+
+func (f *fakeStore) SetEmailVerified(_ context.Context, userID string) error {
+	u, ok := f.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	u.EmailVerified = true
+	f.users[userID] = u
+	return nil
+}
+
+func (f *fakeStore) InsertVerificationCode(_ context.Context, userID string, codeHash []byte, expiresAt time.Time) error {
+	// Invalide les codes actifs existants du user (un seul valide à la fois).
+	for id, rec := range f.verificationCodes {
+		if rec.UserID == userID {
+			delete(f.verificationCodes, id)
+		}
+	}
+	id := f.newID()
+	f.verificationCodes[id] = &VerificationCodeRecord{
+		ID: id, UserID: userID, CodeHash: codeHash, ExpiresAt: expiresAt,
+	}
+	return nil
+}
+
+func (f *fakeStore) LatestVerificationCode(_ context.Context, userID string) (VerificationCodeRecord, error) {
+	for _, rec := range f.verificationCodes {
+		if rec.UserID == userID {
+			return *rec, nil
+		}
+	}
+	return VerificationCodeRecord{}, ErrNotFound
+}
+
+func (f *fakeStore) ConsumeVerificationCode(_ context.Context, id string) error {
+	rec, ok := f.verificationCodes[id]
+	if !ok || rec.ConsumedAt != nil {
+		return ErrInvalidCode
+	}
+	now := time.Now()
+	rec.ConsumedAt = &now
+	return nil
+}
+
+func (f *fakeStore) IncrementVerificationAttempts(_ context.Context, id string) (int, error) {
+	rec, ok := f.verificationCodes[id]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	rec.Attempts++
+	return rec.Attempts, nil
 }
 
 // fakeVerifier simule la vérification des identity tokens Apple/Google :

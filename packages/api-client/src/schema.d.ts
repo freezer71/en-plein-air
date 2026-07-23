@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Vérifier l'email avec le code reçu et ouvrir la session */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renvoyer un code de vérification */
+        post: operations["resendVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -102,6 +136,25 @@ export interface paths {
         /** Profil de l'utilisateur authentifié */
         get: operations["me"];
         put?: never;
+        post?: never;
+        /** Supprimer définitivement son compte (droit à l'effacement RGPD) */
+        delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        /** Modifier son profil (nom d'affichage) */
+        patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changer son mot de passe (révoque les autres sessions) */
+        put: operations["changePassword"];
         post?: never;
         delete?: never;
         options?: never;
@@ -463,6 +516,17 @@ export interface components {
             /** @description Durée de vie de l'access token en secondes */
             expiresIn: number;
         };
+        Profile: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            displayName: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+            /** @description false pour un compte OAuth-only (sans mot de passe) : les fronts masquent alors le changement de mot de passe. */
+            hasPassword: boolean;
+        };
         Place: {
             /** @description Nom du lieu (commune, lieu-dit, POI) */
             label: string;
@@ -675,8 +739,44 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Compte créé, session ouverte */
-            201: {
+            /** @description Compte créé. Un code de vérification a été envoyé par email ; AUCUN token n'est délivré tant que l'email n'est pas vérifié (voir /auth/verify-email). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        verificationRequired: boolean;
+                    };
+                };
+            };
+            /** @description Requête invalide (codes : invalid_email — email mal formé, weak_password — mot de passe de moins de 12 caractères, malformed_json — corps JSON illisible) */
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** @description Code à 6 chiffres reçu par email */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Email vérifié, session ouverte */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -684,9 +784,37 @@ export interface operations {
                     "application/json": components["schemas"]["TokenPair"];
                 };
             };
-            /** @description Requête invalide (codes : invalid_email — email mal formé, weak_password — mot de passe de moins de 12 caractères, malformed_json — corps JSON illisible) */
+            /** @description Code invalide ou expiré (code : invalid_code) */
             400: components["responses"]["Error"];
-            409: components["responses"]["Error"];
+            /** @description Trop de tentatives (code : too_many_attempts) */
+            429: components["responses"]["Error"];
+        };
+    };
+    resendVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Traité. Réponse neutre quel que soit le résultat (compte inconnu ou déjà vérifié inclus) pour ne pas révéler l'existence d'un compte. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Corps JSON illisible (code : malformed_json) */
+            400: components["responses"]["Error"];
         };
     };
     login: {
@@ -716,6 +844,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            /** @description Email non vérifié (code : email_not_verified) */
+            403: components["responses"]["Error"];
         };
     };
     oauthLogin: {
@@ -819,17 +949,87 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        /** Format: email */
-                        email: string;
-                        displayName: string;
-                        /** @enum {string} */
-                        role: "user" | "admin";
-                    };
+                    "application/json": components["schemas"]["Profile"];
                 };
             };
+            401: components["responses"]["Error"];
+        };
+    };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compte et toutes les données associées effacés (cascade : traces, sorties, favoris, sessions). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    displayName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Profil mis à jour */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Nom invalide (code : invalid_display_name) */
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword: string;
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Mot de passe changé. Les autres sessions sont révoquées ; une nouvelle paire de tokens est renvoyée pour la session courante. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Requête invalide (codes : invalid_current_password — mot de passe actuel incorrect, weak_password — nouveau mot de passe trop court, no_password_set — compte sans mot de passe (OAuth)) */
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

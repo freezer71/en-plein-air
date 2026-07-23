@@ -20,7 +20,7 @@ func newTestRouterWithPool(t *testing.T) (http.Handler, *auth.Service, *pgxpool.
 	t.Helper()
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
@@ -57,7 +57,7 @@ func TestCheckpointsRequireAuth(t *testing.T) {
 
 func TestCheckpointsLifecycle(t *testing.T) {
 	h, authSvc := newTestRouter(t)
-	me, err := authSvc.Register(t.Context(), "marie@example.org", "un mot de passe solide", "")
+	me, err := authSvc.RegisterVerified(t.Context(), "marie@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register : %v", err)
 	}
@@ -109,7 +109,7 @@ func TestCheckpointsLifecycle(t *testing.T) {
 	}
 
 	// Un autre utilisateur ne voit pas mes checkpoints et ne peut pas les supprimer.
-	other, err := authSvc.Register(t.Context(), "paul@example.org", "un mot de passe solide", "")
+	other, err := authSvc.RegisterVerified(t.Context(), "paul@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register (2) : %v", err)
 	}

@@ -10,45 +10,40 @@ import { createClient } from "./index";
 const url = process.env.API_SMOKE_URL;
 
 describe.skipIf(!url)("contrat client ↔ API (auth)", () => {
-  it("register → me → refresh → détection de réutilisation → login", async () => {
+  it("register → vérification requise → login bloqué → resend", async () => {
     const api = createClient(url!);
     const email = `smoke-${Date.now()}@example.org`;
     const password = "un mot de passe solide";
 
-    // Inscription.
+    // Inscription : plus aucun token, un code de vérification est envoyé.
     const reg = await api.POST("/auth/register", {
       body: { email, password, displayName: "Smoke" },
     });
-    expect(reg.response.status).toBe(201);
-    expect(reg.data?.accessToken).toBeTruthy();
+    expect(reg.response.status).toBe(202);
+    expect(reg.data?.verificationRequired).toBe(true);
 
-    // Profil avec le Bearer.
-    const me = await api.GET("/me", {
-      headers: { Authorization: `Bearer ${reg.data!.accessToken}` },
+    // Un code erroné est rejeté (le vrai code arrive par email, hors de portée
+    // d'un test HTTP : la couverture complète du flux vérifié est côté Go).
+    const wrong = await api.POST("/auth/verify-email", {
+      body: { email, code: "000000" },
     });
-    expect(me.data?.email).toBe(email);
-    expect(me.data?.displayName).toBe("Smoke");
+    expect(wrong.response.status).toBe(400);
+    expect(wrong.error?.code).toBe("invalid_code");
 
-    // Rotation du refresh token.
-    const refreshed = await api.POST("/auth/refresh", {
-      body: { refreshToken: reg.data!.refreshToken },
-    });
-    expect(refreshed.response.status).toBe(200);
-    expect(refreshed.data?.refreshToken).not.toBe(reg.data!.refreshToken);
-
-    // Réutilisation de l'ancien token → rejeté.
-    const reuse = await api.POST("/auth/refresh", {
-      body: { refreshToken: reg.data!.refreshToken },
-    });
-    expect(reuse.response.status).toBe(401);
-
-    // Login classique.
+    // Connexion refusée tant que l'email n'est pas vérifié.
     const login = await api.POST("/auth/login", { body: { email, password } });
-    expect(login.response.status).toBe(200);
+    expect(login.response.status).toBe(403);
+    expect(login.error?.code).toBe("email_not_verified");
 
-    // Mauvais mot de passe → 401 sans fuite d'information.
+    // Renvoi de code : réponse neutre 204.
+    const resend = await api.POST("/auth/resend-verification", {
+      body: { email },
+    });
+    expect(resend.response.status).toBe(204);
+
+    // Identifiants inconnus → 401 sans fuite d'information.
     const bad = await api.POST("/auth/login", {
-      body: { email, password: "mauvais mot de passe" },
+      body: { email: `absent-${Date.now()}@example.org`, password },
     });
     expect(bad.response.status).toBe(401);
     expect(bad.error?.code).toBe("invalid_credentials");

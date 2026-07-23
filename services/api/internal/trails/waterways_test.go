@@ -47,7 +47,7 @@ const gpxFlat = `<?xml version="1.0" encoding="UTF-8"?>
 func TestAdminCreateComputesBivouacSpots(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	water := &stubWaterways{offsetM: 150}
@@ -58,7 +58,7 @@ func TestAdminCreateComputesBivouacSpots(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	pair, _ := authSvc.Register(ctx, "admin3@example.org", "un mot de passe solide", "")
+	pair, _ := authSvc.RegisterVerified(ctx, "admin3@example.org", "un mot de passe solide", "")
 	_, _ = pool.Exec(ctx, `UPDATE users SET role='admin' WHERE email='admin3@example.org'`)
 
 	payload, _ := json.Marshal(map[string]any{"name": "Replat de test", "gpx": gpxFlat})
@@ -105,7 +105,7 @@ func (failingWaterways) Waterways(context.Context, float64, float64, float64, fl
 func TestAdminCreateSurvivesWaterwaysFailure(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	r := chi.NewRouter()
@@ -115,7 +115,7 @@ func TestAdminCreateSurvivesWaterwaysFailure(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	pair, _ := authSvc.Register(ctx, "admin4@example.org", "un mot de passe solide", "")
+	pair, _ := authSvc.RegisterVerified(ctx, "admin4@example.org", "un mot de passe solide", "")
 	_, _ = pool.Exec(ctx, `UPDATE users SET role='admin' WHERE email='admin4@example.org'`)
 
 	payload, _ := json.Marshal(map[string]any{"name": "Sans rivières", "gpx": gpxFlat})

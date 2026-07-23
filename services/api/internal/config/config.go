@@ -35,6 +35,15 @@ type Config struct {
 	// (tests, bascule de fournisseur) ; vide = endpoint public.
 	GeocodeBaseURL string
 
+	// ResendAPIKey authentifie l'envoi d'emails (vérification de compte) via
+	// Resend. Obligatoire hors dev ; en dev, vide = LogSender (emails journalisés).
+	ResendAPIKey string
+	// EmailFrom est l'adresse expéditrice des emails transactionnels ; elle doit
+	// appartenir à un domaine vérifié dans Resend.
+	EmailFrom string
+	// ResendBaseURL surcharge l'endpoint Resend (tests) ; vide = endpoint par défaut.
+	ResendBaseURL string
+
 	// CORSOrigins liste les origines web autorisées (EPA_CORS_ORIGINS,
 	// séparées par des virgules). En dev, localhost est toujours accepté.
 	CORSOrigins []string
@@ -57,6 +66,9 @@ func Load() (Config, error) {
 		GoogleClientID: os.Getenv("EPA_GOOGLE_CLIENT_ID"),
 		WeatherBaseURL: os.Getenv("EPA_WEATHER_URL"),
 		GeocodeBaseURL: os.Getenv("EPA_GEOCODE_URL"),
+		ResendAPIKey:   os.Getenv("EPA_RESEND_API_KEY"),
+		EmailFrom:      getenv("EPA_EMAIL_FROM", "En Plein Air <verification@enpleinair.koumalabs.org>"),
+		ResendBaseURL:  os.Getenv("EPA_RESEND_URL"),
 	}
 	if raw := os.Getenv("EPA_CORS_ORIGINS"); raw != "" {
 		for _, origin := range strings.Split(raw, ",") {
@@ -81,6 +93,12 @@ func Load() (Config, error) {
 	}
 	if cfg.JWTSecret == "" || cfg.JWTSecret == devJWTSecret {
 		return Config{}, errors.New("EPA_JWT_SECRET est obligatoire hors dev et doit différer du secret de dev ; il ne doit jamais signer de tokens sur des données réelles")
+	}
+	// La vérification d'email étant bloquante à l'inscription, une clé Resend
+	// absente en prod rendrait tout nouveau compte inutilisable (aucun code
+	// envoyé) : on échoue au démarrage plutôt que d'accepter des signups cassés.
+	if cfg.ResendAPIKey == "" {
+		return Config{}, fmt.Errorf("EPA_RESEND_API_KEY est obligatoire hors dev (EPA_ENV=%s) : l'envoi du code de vérification en dépend", cfg.Env)
 	}
 	return cfg, nil
 }

@@ -54,7 +54,7 @@ func newAdminTestRouter(t *testing.T) (http.Handler, string, string, *pgxpool.Po
 	store, pool := newTestStore(t)
 
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	r := chi.NewRouter()
@@ -64,14 +64,14 @@ func newAdminTestRouter(t *testing.T) (http.Handler, string, string, *pgxpool.Po
 	})
 
 	ctx := context.Background()
-	adminPair, err := authSvc.Register(ctx, "admin@example.org", "un mot de passe solide", "")
+	adminPair, err := authSvc.RegisterVerified(ctx, "admin@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register admin : %v", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE users SET role='admin' WHERE email='admin@example.org'`); err != nil {
 		t.Fatalf("promotion : %v", err)
 	}
-	userPair, err := authSvc.Register(ctx, "user@example.org", "un mot de passe solide", "")
+	userPair, err := authSvc.RegisterVerified(ctx, "user@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register user : %v", err)
 	}
@@ -251,7 +251,7 @@ func (s *stubElevations) Elevations(_ context.Context, pts []seed.Point) ([]floa
 func TestAdminCreateFetchesElevationsWhenMissing(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	stub := &stubElevations{}
@@ -261,7 +261,7 @@ func TestAdminCreateFetchesElevationsWhenMissing(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	pair, _ := authSvc.Register(ctx, "admin2@example.org", "un mot de passe solide", "")
+	pair, _ := authSvc.RegisterVerified(ctx, "admin2@example.org", "un mot de passe solide", "")
 	_, _ = pool.Exec(ctx, `UPDATE users SET role='admin' WHERE email='admin2@example.org'`)
 
 	gpxSansEle := strings.ReplaceAll(gpxFixture, "<ele>1000</ele>", "")

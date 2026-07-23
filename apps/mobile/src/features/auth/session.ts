@@ -94,6 +94,8 @@ export interface SessionUser {
   id: string;
   email: string;
   displayName: string;
+  /** false pour un compte OAuth-only : on masque alors le changement de mot de passe. */
+  hasPassword: boolean;
 }
 
 interface SessionState {
@@ -101,16 +103,30 @@ interface SessionState {
   user: SessionUser | null;
   /** Code d'erreur API (clé i18n auth.errors.*) de la dernière action. */
   errorCode: string | null;
+  /**
+   * Email en attente de vérification : posé par `register` (202) ou par un
+   * `login` refusé en `email_not_verified`, consommé par l'écran de vérification.
+   */
+  pendingEmail: string | null;
   bootstrap: () => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<boolean>;
   login: (email: string, password: string) => Promise<boolean>;
+  verifyEmail: (email: string, code: string) => Promise<boolean>;
+  resendVerification: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  /** Met à jour le nom d'affichage. Retourne un code d'erreur i18n, ou null si OK. */
+  updateProfile: (displayName: string) => Promise<string | null>;
+  /** Change le mot de passe et adopte la nouvelle paire de tokens. Code d'erreur i18n ou null. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
+  /** Supprime définitivement le compte (RGPD) puis repasse signedOut. */
+  deleteAccount: () => Promise<boolean>;
 }
 
 export const useSession = create<SessionState>((set) => ({
   status: 'loading',
   user: null,
   errorCode: null,
+  pendingEmail: null,
 
   bootstrap: async () => {
     accessToken = await SecureStore.getItemAsync(ACCESS_KEY);
@@ -158,8 +174,10 @@ export const useSession = create<SessionState>((set) => ({
         set({ errorCode: res.error.code ?? 'unknown' });
         return false;
       }
-      await saveTokens(res.data);
-      return await loadUser(set);
+      // 202 : aucun token n'est délivré tant que l'email n'est pas vérifié.
+      // On mémorise l'email pour l'écran de vérification et on reste signedOut.
+      set({ pendingEmail: res.data.email });
+      return true;
     } catch {
       set({ errorCode: 'network' });
       return false;
@@ -171,13 +189,43 @@ export const useSession = create<SessionState>((set) => ({
     try {
       const res = await api.POST('/auth/login', { body: { email, password } });
       if (res.error) {
-        set({ errorCode: res.error.code ?? 'unknown' });
+        const code = res.error.code ?? 'unknown';
+        // Email non vérifié : on mémorise l'email pour rediriger l'utilisateur
+        // vers l'écran de vérification depuis le formulaire.
+        set(code === 'email_not_verified' ? { errorCode: code, pendingEmail: email } : { errorCode: code });
         return false;
       }
       await saveTokens(res.data);
       return await loadUser(set);
     } catch {
       set({ errorCode: 'network' });
+      return false;
+    }
+  },
+
+  verifyEmail: async (email, code) => {
+    set({ errorCode: null });
+    try {
+      const res = await api.POST('/auth/verify-email', { body: { email, code } });
+      if (res.error) {
+        set({ errorCode: res.error.code ?? 'unknown' });
+        return false;
+      }
+      await saveTokens(res.data);
+      const ok = await loadUser(set);
+      if (ok) set({ pendingEmail: null });
+      return ok;
+    } catch {
+      set({ errorCode: 'network' });
+      return false;
+    }
+  },
+
+  resendVerification: async (email) => {
+    try {
+      const res = await api.POST('/auth/resend-verification', { body: { email } });
+      return !res.error;
+    } catch {
       return false;
     }
   },
@@ -199,7 +247,49 @@ export const useSession = create<SessionState>((set) => ({
     // changement de compte sur l'appareil.
     clearAllCache();
     await clearTokens();
-    set({ status: 'signedOut', user: null, errorCode: null });
+    set({ status: 'signedOut', user: null, errorCode: null, pendingEmail: null });
+  },
+
+  updateProfile: async (displayName) => {
+    try {
+      const res = await api.PATCH('/me', { body: { displayName } });
+      if (res.error) return res.error.code ?? 'unknown';
+      set({ user: res.data });
+      writeApiCache('me', res.data);
+      return null;
+    } catch {
+      return 'network';
+    }
+  },
+
+  changePassword: async (currentPassword, newPassword) => {
+    try {
+      const res = await api.PUT('/me/password', {
+        body: { currentPassword, newPassword },
+      });
+      if (res.error) return res.error.code ?? 'unknown';
+      // Le serveur révoque les autres sessions et renvoie une NOUVELLE paire
+      // pour la session courante : on l'adopte pour ne pas s'auto-déconnecter.
+      await saveTokens(res.data);
+      return null;
+    } catch {
+      return 'network';
+    }
+  },
+
+  deleteAccount: async () => {
+    try {
+      const res = await api.DELETE('/me');
+      if (res.error) return false;
+    } catch {
+      return false;
+    }
+    // Même nettoyage local que `logout`, sans l'appel /auth/logout : le compte
+    // (et ses sessions) est déjà effacé côté serveur.
+    clearAllCache();
+    await clearTokens();
+    set({ status: 'signedOut', user: null, errorCode: null, pendingEmail: null });
+    return true;
   },
 }));
 

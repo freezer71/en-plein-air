@@ -54,9 +54,11 @@ export function SiteHeader() {
           )}
           {status === "signedIn" && user ? (
             <span className="flex items-center gap-3">
-              <span className="hidden text-ink-soft sm:inline">
+              <Link
+                href="/compte"
+                className="hidden text-ink-soft underline-offset-4 hover:text-blaze hover:underline sm:inline">
                 {user.displayName || user.email}
-              </span>
+              </Link>
               <button
                 onClick={logout}
                 className="text-ink-faint underline-offset-4 hover:underline">

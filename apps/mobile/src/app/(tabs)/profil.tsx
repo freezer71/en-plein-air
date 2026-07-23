@@ -85,13 +85,22 @@ export default function ProfilScreen() {
               {t('auth.signedInAs')}
             </ThemedText>
             <ThemedText type="subtitle">{user.displayName || user.email}</ThemedText>
-            <Button
-              label={t('auth.logout')}
-              variant="danger"
-              size="sm"
-              onPress={() => void logout()}
-              testID="home-logout"
-            />
+            <View style={styles.profileActions}>
+              <Button
+                label={t('account.open')}
+                variant="secondary"
+                size="sm"
+                onPress={() => router.push('/compte')}
+                testID="home-account"
+              />
+              <Button
+                label={t('auth.logout')}
+                variant="danger"
+                size="sm"
+                onPress={() => void logout()}
+                testID="home-logout"
+              />
+            </View>
           </View>
         )}
 
@@ -213,6 +222,11 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     marginBottom: Spacing.three,
     alignItems: 'flex-start',
+  },
+  profileActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
   },
   appearanceCard: {
     borderRadius: Radii.card,

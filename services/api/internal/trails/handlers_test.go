@@ -18,7 +18,7 @@ func newTestRouter(t *testing.T) (http.Handler, *auth.Service) {
 	store, pool := newTestStore(t)
 
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	r := chi.NewRouter()
@@ -201,7 +201,7 @@ func TestSavedTrailsEndpointsRequireAuthAndWork(t *testing.T) {
 	}
 
 	// Avec un compte : sauvegarder, lister, retirer.
-	pair, err := authSvc.Register(t.Context(), "marie@example.org", "un mot de passe solide", "")
+	pair, err := authSvc.RegisterVerified(t.Context(), "marie@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register : %v", err)
 	}

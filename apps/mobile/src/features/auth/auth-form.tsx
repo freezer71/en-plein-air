@@ -66,7 +66,21 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         ? await login(email.trim(), password)
         : await register(email.trim(), password, displayName.trim());
     setBusy(false);
-    if (ok) router.dismissTo('/');
+    if (ok) {
+      // Inscription : le compte n'est pas encore ouvert (202, email à vérifier),
+      // on enchaîne sur l'écran de saisie du code plutôt que de fermer la modale.
+      if (mode === 'register') {
+        router.push('/verifier-email');
+      } else {
+        router.dismissTo('/');
+      }
+      return;
+    }
+    // Connexion refusée pour email non vérifié : on redirige vers la vérification
+    // (le store a mémorisé `pendingEmail`). On relit l'état frais post-action.
+    if (mode === 'login' && useSession.getState().errorCode === 'email_not_verified') {
+      router.push('/verifier-email');
+    }
   };
 
   const inputStyle = [

@@ -32,7 +32,20 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         ? await login(email.trim(), password)
         : await register(email.trim(), password, displayName.trim());
     setBusy(false);
-    if (ok) router.push("/sentiers");
+    if (ok) {
+      // L'inscription n'ouvre plus la session : on passe par la vérification
+      // d'email avant d'atteindre le catalogue.
+      router.push(mode === "register" ? "/verifier-email" : "/sentiers");
+      return;
+    }
+    // Login refusé pour email non vérifié : on redirige vers la vérification
+    // (le store a mémorisé l'email dans pendingEmail).
+    if (
+      mode === "login" &&
+      useSession.getState().errorCode === "email_not_verified"
+    ) {
+      router.push("/verifier-email");
+    }
   };
 
   const inputClass =

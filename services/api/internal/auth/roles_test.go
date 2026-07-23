@@ -13,8 +13,8 @@ import (
 )
 
 func TestMeIncludesRole(t *testing.T) {
-	h := newTestRouter()
-	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	reg := registerAndVerify(t, h, sender, registerBody)
 	access, _ := reg["accessToken"].(string)
 
 	_, body := doJSON(t, h, http.MethodGet, "/v1/me", "", access)
@@ -24,7 +24,7 @@ func TestMeIncludesRole(t *testing.T) {
 }
 
 func TestRequireAdminRejectsNonAdmin(t *testing.T) {
-	svc, store := newTestService()
+	svc, store, sender := newTestService()
 	handler := NewHandler(svc)
 
 	r := chi.NewRouter()
@@ -35,11 +35,7 @@ func TestRequireAdminRejectsNonAdmin(t *testing.T) {
 		})
 	})
 
-	ctx := context.Background()
-	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
-	if err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	pair := registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 
 	// Utilisateur standard → 403.
 	req := httptest.NewRequest(http.MethodGet, "/v1/admin/ping", nil)
@@ -102,8 +98,8 @@ func TestPgStoreRolesRoundtrip(t *testing.T) {
 
 // Vérifie que /me sérialise bien le rôle depuis le vrai routeur (JSON brut).
 func TestMeJSONShape(t *testing.T) {
-	h := newTestRouter()
-	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	reg := registerAndVerify(t, h, sender, registerBody)
 	access, _ := reg["accessToken"].(string)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/me", nil)

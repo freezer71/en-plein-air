@@ -4,19 +4,38 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 )
 
-func newTestRouter() http.Handler {
-	svc, _ := newTestService()
+func newTestRouter() (http.Handler, *recordingSender) {
+	svc, _, sender := newTestService()
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
 		NewHandler(svc).Mount(r)
 	})
-	return r
+	return r, sender
+}
+
+// registerAndVerify inscrit un utilisateur via l'API puis vérifie son email
+// avec le code capturé, et retourne le corps (tokens) de /auth/verify-email.
+func registerAndVerify(t *testing.T, h http.Handler, sender *recordingSender, body string) map[string]any {
+	t.Helper()
+	rec, out := doJSON(t, h, http.MethodPost, "/v1/auth/register", body, "")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("register : code = %d, attendu 202 ; corps : %v", rec.Code, out)
+	}
+	code := sender.lastCode(t)
+	to := sender.messages[len(sender.messages)-1].To
+	rec, out = doJSON(t, h, http.MethodPost, "/v1/auth/verify-email",
+		`{"email":`+strconv.Quote(to)+`,"code":`+strconv.Quote(code)+`}`, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("verify-email : code = %d ; corps : %v", rec.Code, out)
+	}
+	return out
 }
 
 func doJSON(t *testing.T, h http.Handler, method, path, body, bearer string) (*httptest.ResponseRecorder, map[string]any) {
@@ -39,21 +58,45 @@ func doJSON(t *testing.T, h http.Handler, method, path, body, bearer string) (*h
 
 const registerBody = `{"email":"marie@example.org","password":"un mot de passe solide","displayName":"Marie"}`
 
-func TestRegisterEndpointReturns201WithTokenPair(t *testing.T) {
-	h := newTestRouter()
+func TestRegisterEndpointReturns202VerificationRequired(t *testing.T) {
+	h, _ := newTestRouter()
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("code = %d, attendu 201 ; corps : %v", rec.Code, body)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("code = %d, attendu 202 ; corps : %v", rec.Code, body)
 	}
-	for _, k := range []string{"accessToken", "refreshToken", "expiresIn"} {
-		if _, ok := body[k]; !ok {
-			t.Fatalf("champ %q absent de la réponse : %v", k, body)
+	if body["verificationRequired"] != true {
+		t.Fatalf("verificationRequired attendu true : %v", body)
+	}
+	// L'inscription ne délivre AUCUN token tant que l'email n'est pas vérifié.
+	for _, k := range []string{"accessToken", "refreshToken"} {
+		if _, ok := body[k]; ok {
+			t.Fatalf("aucun token ne doit être délivré à l'inscription, or %q présent : %v", k, body)
 		}
 	}
 }
 
+func TestVerifyEmailReturnsTokens(t *testing.T) {
+	h, sender := newTestRouter()
+	body := registerAndVerify(t, h, sender, registerBody)
+	for _, k := range []string{"accessToken", "refreshToken", "expiresIn"} {
+		if _, ok := body[k]; !ok {
+			t.Fatalf("champ %q absent de la réponse verify-email : %v", k, body)
+		}
+	}
+}
+
+func TestVerifyEmailRejectsWrongCode(t *testing.T) {
+	h, _ := newTestRouter()
+	doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/verify-email",
+		`{"email":"marie@example.org","code":"000000"}`, "")
+	if rec.Code != http.StatusBadRequest || body["code"] != "invalid_code" {
+		t.Fatalf("code faux : code = %d, corps = %v (attendu 400 invalid_code)", rec.Code, body)
+	}
+}
+
 func TestRegisterEndpointRejectsWeakPassword(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/register",
 		`{"email":"marie@example.org","password":"court"}`, "")
 	if rec.Code != http.StatusBadRequest {
@@ -65,7 +108,7 @@ func TestRegisterEndpointRejectsWeakPassword(t *testing.T) {
 }
 
 func TestRegisterEndpointRejectsDuplicate(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
 	if rec.Code != http.StatusConflict {
@@ -74,7 +117,7 @@ func TestRegisterEndpointRejectsDuplicate(t *testing.T) {
 }
 
 func TestRegisterEndpointRejectsMalformedJSON(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	rec, _ := doJSON(t, h, http.MethodPost, "/v1/auth/register", `{"email":`, "")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("code = %d, attendu 400", rec.Code)
@@ -82,8 +125,8 @@ func TestRegisterEndpointRejectsMalformedJSON(t *testing.T) {
 }
 
 func TestLoginEndpoint(t *testing.T) {
-	h := newTestRouter()
-	doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	registerAndVerify(t, h, sender, registerBody)
 
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/login",
 		`{"email":"marie@example.org","password":"un mot de passe solide"}`, "")
@@ -98,9 +141,19 @@ func TestLoginEndpoint(t *testing.T) {
 	}
 }
 
+func TestLoginEndpointRejectsUnverifiedEmail(t *testing.T) {
+	h, _ := newTestRouter()
+	doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/login",
+		`{"email":"marie@example.org","password":"un mot de passe solide"}`, "")
+	if rec.Code != http.StatusForbidden || body["code"] != "email_not_verified" {
+		t.Fatalf("login non vérifié : code = %d, corps = %v (attendu 403 email_not_verified)", rec.Code, body)
+	}
+}
+
 func TestRefreshEndpointRotatesAndDetectsReuse(t *testing.T) {
-	h := newTestRouter()
-	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	reg := registerAndVerify(t, h, sender, registerBody)
 	refresh1, _ := reg["refreshToken"].(string)
 
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/refresh",
@@ -118,7 +171,7 @@ func TestRefreshEndpointRotatesAndDetectsReuse(t *testing.T) {
 }
 
 func TestOAuthEndpoint(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/oauth/apple",
 		`{"identityToken":"apple:sub-1:m@icloud.example"}`, "")
 	if rec.Code != http.StatusOK {
@@ -132,8 +185,8 @@ func TestOAuthEndpoint(t *testing.T) {
 }
 
 func TestLogoutEndpointRevokesAndIsIdempotent(t *testing.T) {
-	h := newTestRouter()
-	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	reg := registerAndVerify(t, h, sender, registerBody)
 	refresh, _ := reg["refreshToken"].(string)
 
 	// Déconnexion → 204.
@@ -163,7 +216,7 @@ func TestLogoutEndpointRevokesAndIsIdempotent(t *testing.T) {
 }
 
 func TestOAuthEndpointRejectsUnknownProvider(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	rec, body := doJSON(t, h, http.MethodPost, "/v1/auth/oauth/github",
 		`{"identityToken":"peu-importe"}`, "")
 	if rec.Code != http.StatusBadRequest {
@@ -175,7 +228,7 @@ func TestOAuthEndpointRejectsUnknownProvider(t *testing.T) {
 }
 
 func TestAuthRejectsOversizedBody(t *testing.T) {
-	h := newTestRouter()
+	h, _ := newTestRouter()
 	huge := `{"email":"marie@example.org","password":"un mot de passe solide","displayName":"` +
 		strings.Repeat("x", 70*1024) + `"}`
 	rec, _ := doJSON(t, h, http.MethodPost, "/v1/auth/register", huge, "")
@@ -185,8 +238,8 @@ func TestAuthRejectsOversizedBody(t *testing.T) {
 }
 
 func TestMeEndpointRequiresValidBearer(t *testing.T) {
-	h := newTestRouter()
-	_, reg := doJSON(t, h, http.MethodPost, "/v1/auth/register", registerBody, "")
+	h, sender := newTestRouter()
+	reg := registerAndVerify(t, h, sender, registerBody)
 	access, _ := reg["accessToken"].(string)
 
 	rec, body := doJSON(t, h, http.MethodGet, "/v1/me", "", access)
@@ -195,6 +248,9 @@ func TestMeEndpointRequiresValidBearer(t *testing.T) {
 	}
 	if body["email"] != "marie@example.org" || body["displayName"] != "Marie" {
 		t.Fatalf("profil inattendu : %v", body)
+	}
+	if body["hasPassword"] != true {
+		t.Fatalf("hasPassword attendu true : %v", body)
 	}
 
 	rec, _ = doJSON(t, h, http.MethodGet, "/v1/me", "", "")

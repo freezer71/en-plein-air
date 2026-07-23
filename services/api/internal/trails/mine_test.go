@@ -23,7 +23,7 @@ func newMineTestRouter(t *testing.T) (http.Handler, string, string, <-chan strin
 	store, pool := newTestStore(t)
 
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	mine := NewMineHandler(store, nil, failingWaterways{})
@@ -36,11 +36,11 @@ func newMineTestRouter(t *testing.T) (http.Handler, string, string, <-chan strin
 		mine.Mount(r, authHandler.RequireAuth)
 	})
 
-	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	alice, err := authSvc.RegisterVerified(t.Context(), "alice@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register alice : %v", err)
 	}
-	bob, err := authSvc.Register(t.Context(), "bob@example.org", "un mot de passe solide", "")
+	bob, err := authSvc.RegisterVerified(t.Context(), "bob@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register bob : %v", err)
 	}
@@ -154,7 +154,7 @@ func TestImportMyTrailAndIsolation(t *testing.T) {
 func TestRecomputeMyTrail(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	mine := NewMineHandler(store, nil, failingWaterways{})
@@ -165,11 +165,11 @@ func TestRecomputeMyTrail(t *testing.T) {
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
 
-	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	alice, err := authSvc.RegisterVerified(t.Context(), "alice@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register alice : %v", err)
 	}
-	bob, err := authSvc.Register(t.Context(), "bob@example.org", "un mot de passe solide", "")
+	bob, err := authSvc.RegisterVerified(t.Context(), "bob@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register bob : %v", err)
 	}
@@ -215,7 +215,7 @@ func TestRecomputeMyTrail(t *testing.T) {
 func TestImportComputesPois(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	potable := true
@@ -229,7 +229,7 @@ func TestImportComputesPois(t *testing.T) {
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
 
-	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	alice, err := authSvc.RegisterVerified(t.Context(), "alice@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register alice : %v", err)
 	}
@@ -277,7 +277,7 @@ func TestImportComputesPois(t *testing.T) {
 func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
-	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, time.Hour)
+	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
 	potable := true
@@ -291,7 +291,7 @@ func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) { mine.Mount(r, authHandler.RequireAuth) })
 
-	alice, err := authSvc.Register(t.Context(), "alice@example.org", "un mot de passe solide", "")
+	alice, err := authSvc.RegisterVerified(t.Context(), "alice@example.org", "un mot de passe solide", "")
 	if err != nil {
 		t.Fatalf("Register alice : %v", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"enpleinair/api/internal/auth"
 	"enpleinair/api/internal/config"
 	"enpleinair/api/internal/db"
+	"enpleinair/api/internal/email"
 	"enpleinair/api/internal/httpserver"
 )
 
@@ -43,7 +44,16 @@ func main() {
 
 		issuer := auth.NewTokenIssuer([]byte(cfg.JWTSecret), cfg.AccessTTL, nil)
 		verifier := auth.NewOIDCVerifier(cfg.AppleClientID, cfg.GoogleClientID)
-		authSvc = auth.NewService(auth.NewPgStore(pool), issuer, verifier, cfg.RefreshTTL)
+		var sender email.Sender
+		if cfg.ResendAPIKey != "" {
+			sender = email.NewResend(cfg.ResendAPIKey, cfg.EmailFrom, cfg.ResendBaseURL)
+		} else {
+			// Dev sans clé Resend : les emails (dont le code de vérification) sont
+			// journalisés au lieu d'être envoyés.
+			sender = email.LogSender{}
+			logger.Warn("EPA_RESEND_API_KEY absente : emails journalisés (LogSender de dev)")
+		}
+		authSvc = auth.NewService(auth.NewPgStore(pool), issuer, verifier, sender, cfg.RefreshTTL)
 	} else {
 		logger.Warn("DATABASE_URL absente : API démarrée sans base ni auth (dev)")
 	}

@@ -53,16 +53,26 @@ export interface SessionUser {
   email: string;
   displayName: string;
   role: "user" | "admin";
+  hasPassword: boolean;
 }
 
 interface SessionState {
   status: "loading" | "signedOut" | "signedIn";
   user: SessionUser | null;
   errorCode: string | null;
+  // Email en attente de vérification (après une inscription ou un login refusé
+  // pour email non vérifié) — sert à pré-remplir l'écran /verifier-email.
+  // En mémoire seulement : un rechargement de page le perd (volontaire).
+  pendingEmail: string | null;
   bootstrap: () => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<boolean>;
+  verifyEmail: (email: string, code: string) => Promise<boolean>;
+  resendVerification: (email: string) => Promise<boolean>;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  updateDisplayName: (displayName: string) => Promise<boolean>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
+  deleteAccount: () => Promise<boolean>;
   clearError: () => void;
 }
 
@@ -119,6 +129,7 @@ export const useSession = create<SessionState>((set) => ({
   status: "loading",
   user: null,
   errorCode: null,
+  pendingEmail: null,
 
   bootstrap: async () => {
     accessToken = storage.get(ACCESS_KEY);
@@ -145,10 +156,39 @@ export const useSession = create<SessionState>((set) => ({
         set({ errorCode: res.error.code ?? "unknown" });
         return false;
       }
-      saveTokens(res.data);
-      return await loadUser(set);
+      // L'inscription ne délivre plus de tokens : l'email doit d'abord être
+      // vérifié. On reste signedOut et on mémorise l'email pour /verifier-email.
+      set({ pendingEmail: email, status: "signedOut", errorCode: null });
+      return true;
     } catch {
       set({ errorCode: "network" });
+      return false;
+    }
+  },
+
+  verifyEmail: async (email, code) => {
+    set({ errorCode: null });
+    try {
+      const res = await api.POST("/auth/verify-email", { body: { email, code } });
+      if (res.error) {
+        set({ errorCode: res.error.code ?? "unknown" });
+        return false;
+      }
+      saveTokens(res.data);
+      const ok = await loadUser(set);
+      if (ok) set({ pendingEmail: null });
+      return ok;
+    } catch {
+      set({ errorCode: "network" });
+      return false;
+    }
+  },
+
+  resendVerification: async (email) => {
+    try {
+      const res = await api.POST("/auth/resend-verification", { body: { email } });
+      return !res.error;
+    } catch {
       return false;
     }
   },
@@ -158,7 +198,13 @@ export const useSession = create<SessionState>((set) => ({
     try {
       const res = await api.POST("/auth/login", { body: { email, password } });
       if (res.error) {
-        set({ errorCode: res.error.code ?? "unknown" });
+        const code = res.error.code ?? "unknown";
+        // Email non vérifié : on mémorise l'email pour rediriger vers la
+        // vérification depuis le formulaire de connexion.
+        set({
+          errorCode: code,
+          ...(code === "email_not_verified" ? { pendingEmail: email } : {}),
+        });
         return false;
       }
       saveTokens(res.data);
@@ -183,6 +229,59 @@ export const useSession = create<SessionState>((set) => ({
     }
     clearTokens();
     set({ status: "signedOut", user: null, errorCode: null });
+  },
+
+  updateDisplayName: async (displayName) => {
+    set({ errorCode: null });
+    try {
+      const res = await api.PATCH("/me", { body: { displayName } });
+      if (res.error) {
+        set({ errorCode: res.error.code ?? "unknown" });
+        return false;
+      }
+      set({ user: res.data as SessionUser });
+      return true;
+    } catch {
+      set({ errorCode: "network" });
+      return false;
+    }
+  },
+
+  changePassword: async (currentPassword, newPassword) => {
+    set({ errorCode: null });
+    try {
+      const res = await api.PUT("/me/password", {
+        body: { currentPassword, newPassword },
+      });
+      if (res.error) {
+        set({ errorCode: res.error.code ?? "unknown" });
+        return false;
+      }
+      // Le serveur révoque les autres sessions et renvoie une NOUVELLE paire :
+      // il faut l'adopter, sinon le prochain refresh échouerait (déconnexion).
+      saveTokens(res.data);
+      return true;
+    } catch {
+      set({ errorCode: "network" });
+      return false;
+    }
+  },
+
+  deleteAccount: async () => {
+    set({ errorCode: null });
+    try {
+      const res = await api.DELETE("/me");
+      if (res.error) {
+        set({ errorCode: res.error.code ?? "unknown" });
+        return false;
+      }
+      clearTokens();
+      set({ status: "signedOut", user: null, pendingEmail: null, errorCode: null });
+      return true;
+    } catch {
+      set({ errorCode: "network" });
+      return false;
+    }
   },
 
   // Purge l'erreur (globale au store) : sans ça, une erreur de connexion
@@ -225,6 +324,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   email_taken: "Un compte existe déjà avec cet email.",
   weak_password: "Le mot de passe doit contenir au moins 12 caractères.",
   invalid_email: "Cette adresse email est invalide.",
+  email_not_verified: "Votre email n'est pas encore vérifié.",
+  invalid_code: "Code invalide ou expiré.",
+  too_many_attempts: "Trop de tentatives. Demandez un nouveau code.",
+  invalid_current_password: "Mot de passe actuel incorrect.",
+  no_password_set: "Ce compte n'a pas de mot de passe (connexion via Apple ou Google).",
+  invalid_display_name: "Ce nom est trop long.",
   network: "Connexion au serveur impossible. Réessayez.",
   unknown: "Une erreur est survenue. Réessayez.",
 };

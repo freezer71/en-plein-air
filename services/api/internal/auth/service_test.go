@@ -3,28 +3,67 @@ package auth
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	mailer "enpleinair/api/internal/email"
 )
 
-func newTestService() (*Service, *fakeStore) {
+// recordingSender capture les emails envoyés pour que les tests lisent le code
+// de vérification (le code en clair n'existe que dans l'email envoyé).
+type recordingSender struct{ messages []mailer.Message }
+
+func (r *recordingSender) Send(_ context.Context, msg mailer.Message) error {
+	r.messages = append(r.messages, msg)
+	return nil
+}
+
+var sixDigits = regexp.MustCompile(`\d{6}`)
+
+func (r *recordingSender) lastCode(t *testing.T) string {
+	t.Helper()
+	if len(r.messages) == 0 {
+		t.Fatal("aucun email de vérification envoyé")
+	}
+	last := r.messages[len(r.messages)-1]
+	code := sixDigits.FindString(last.Text)
+	if code == "" {
+		t.Fatalf("aucun code à 6 chiffres dans l'email : %q", last.Text)
+	}
+	return code
+}
+
+func newTestService() (*Service, *fakeStore, *recordingSender) {
 	store := newFakeStore()
 	issuer := NewTokenIssuer([]byte("test-secret"), 15*time.Minute, nil)
-	svc := NewService(store, issuer, fakeVerifier{}, 60*24*time.Hour)
-	return svc, store
+	sender := &recordingSender{}
+	svc := NewService(store, issuer, fakeVerifier{}, sender, 60*24*time.Hour)
+	return svc, store, sender
+}
+
+// registerVerified inscrit un utilisateur puis valide son email via le code
+// capturé, et retourne la paire de tokens délivrée à la vérification.
+func registerVerified(t *testing.T, svc *Service, sender *recordingSender, email, password, displayName string) TokenPair {
+	t.Helper()
+	if err := svc.Register(context.Background(), email, password, displayName); err != nil {
+		t.Fatalf("Register : %v", err)
+	}
+	pair, err := svc.VerifyEmail(context.Background(), email, sender.lastCode(t))
+	if err != nil {
+		t.Fatalf("VerifyEmail : %v", err)
+	}
+	return pair
 }
 
 const validPassword = "un mot de passe solide"
 
-func TestRegisterReturnsWorkingTokenPair(t *testing.T) {
-	svc, _ := newTestService()
+func TestRegisterThenVerifyReturnsWorkingTokenPair(t *testing.T) {
+	svc, _, sender := newTestService()
 	ctx := context.Background()
 
-	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "Marie")
-	if err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	pair := registerVerified(t, svc, sender, "marie@example.org", validPassword, "Marie")
 	if pair.ExpiresIn != int(15*time.Minute/time.Second) {
 		t.Fatalf("ExpiresIn = %d, attendu 900", pair.ExpiresIn)
 	}
@@ -47,34 +86,32 @@ func TestRegisterReturnsWorkingTokenPair(t *testing.T) {
 }
 
 func TestRegisterRejectsDuplicateEmail(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, _ := newTestService()
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
+	if err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
 		t.Fatalf("premier Register : %v", err)
 	}
-	_, err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	err := svc.Register(ctx, "marie@example.org", validPassword, "")
 	if !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("err = %v, attendu ErrEmailTaken", err)
 	}
 }
 
 func TestRegisterValidatesInput(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, _ := newTestService()
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "pas-un-email", validPassword, ""); !errors.Is(err, ErrInvalidEmail) {
+	if err := svc.Register(ctx, "pas-un-email", validPassword, ""); !errors.Is(err, ErrInvalidEmail) {
 		t.Fatalf("email invalide : err = %v, attendu ErrInvalidEmail", err)
 	}
-	if _, err := svc.Register(ctx, "ok@example.org", "court", ""); !errors.Is(err, ErrWeakPassword) {
+	if err := svc.Register(ctx, "ok@example.org", "court", ""); !errors.Is(err, ErrWeakPassword) {
 		t.Fatalf("mot de passe court : err = %v, attendu ErrWeakPassword", err)
 	}
 }
 
 func TestLoginSucceedsWithCorrectPassword(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, sender := newTestService()
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 	pair, err := svc.Login(ctx, "marie@example.org", validPassword)
 	if err != nil {
 		t.Fatalf("Login : %v", err)
@@ -85,11 +122,9 @@ func TestLoginSucceedsWithCorrectPassword(t *testing.T) {
 }
 
 func TestLoginRejectsBadCredentialsUniformly(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, sender := newTestService()
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 	// Mauvais mot de passe et email inconnu doivent retourner LA MÊME erreur
 	// (pas d'énumération de comptes).
 	_, errWrongPass := svc.Login(ctx, "marie@example.org", "mauvais mot de passe !")
@@ -103,12 +138,9 @@ func TestLoginRejectsBadCredentialsUniformly(t *testing.T) {
 }
 
 func TestRefreshRotatesToken(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, sender := newTestService()
 	ctx := context.Background()
-	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
-	if err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	pair := registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 
 	pair2, err := svc.Refresh(ctx, pair.RefreshToken)
 	if err != nil {
@@ -124,7 +156,7 @@ func TestRefreshRotatesToken(t *testing.T) {
 }
 
 func TestRefreshRejectsUnknownToken(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, _ := newTestService()
 	_, err := svc.Refresh(context.Background(), "token-jamais-emis")
 	if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("err = %v, attendu ErrInvalidToken", err)
@@ -135,24 +167,19 @@ func TestRefreshRejectsExpiredToken(t *testing.T) {
 	store := newFakeStore()
 	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
 	// TTL de refresh négatif : tout token émis est déjà expiré.
-	svc := NewService(store, issuer, fakeVerifier{}, -time.Hour)
+	sender := &recordingSender{}
+	svc := NewService(store, issuer, fakeVerifier{}, sender, -time.Hour)
 	ctx := context.Background()
-	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
-	if err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	pair := registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 	if _, err := svc.Refresh(ctx, pair.RefreshToken); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("err = %v, attendu ErrInvalidToken (expiré)", err)
 	}
 }
 
 func TestRefreshReuseRevokesAllTokens(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, sender := newTestService()
 	ctx := context.Background()
-	pair, err := svc.Register(ctx, "marie@example.org", validPassword, "")
-	if err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	pair := registerVerified(t, svc, sender, "marie@example.org", validPassword, "")
 	pair2, err := svc.Refresh(ctx, pair.RefreshToken)
 	if err != nil {
 		t.Fatalf("Refresh : %v", err)
@@ -169,7 +196,7 @@ func TestRefreshReuseRevokesAllTokens(t *testing.T) {
 }
 
 func TestOAuthLoginCreatesThenReusesAccount(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, _ := newTestService()
 	ctx := context.Background()
 
 	pair1, err := svc.OAuthLogin(ctx, "apple", "apple:sub-42:marie@icloud.example")
@@ -196,7 +223,7 @@ func TestOAuthLoginCreatesThenReusesAccount(t *testing.T) {
 }
 
 func TestOAuthLoginRejectsInvalidIdentityToken(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, _ := newTestService()
 	_, err := svc.OAuthLogin(context.Background(), "apple", "google:sub:autre@example.org")
 	if !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("err = %v, attendu ErrInvalidToken", err)
@@ -204,11 +231,9 @@ func TestOAuthLoginRejectsInvalidIdentityToken(t *testing.T) {
 }
 
 func TestLoginNormalizesEmail(t *testing.T) {
-	svc, _ := newTestService()
+	svc, _, sender := newTestService()
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "Marie@Example.ORG", validPassword, ""); err != nil {
-		t.Fatalf("Register : %v", err)
-	}
+	registerVerified(t, svc, sender, "Marie@Example.ORG", validPassword, "")
 	// Connexion avec casse et espaces différents → même compte.
 	if _, err := svc.Login(ctx, "  marie@example.org ", validPassword); err != nil {
 		t.Fatalf("l'email doit être normalisé (casse/espaces) : %v", err)
@@ -242,7 +267,7 @@ func (s *flakyStore) RefreshTokenByHash(ctx context.Context, tokenHash []byte) (
 func TestLoginPropagatesInfraError(t *testing.T) {
 	store := &flakyStore{fakeStore: newFakeStore(), failCreds: true}
 	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
-	svc := NewService(store, issuer, fakeVerifier{}, time.Hour)
+	svc := NewService(store, issuer, fakeVerifier{}, &recordingSender{}, time.Hour)
 	_, err := svc.Login(context.Background(), "marie@example.org", validPassword)
 	if !errors.Is(err, errInfra) {
 		t.Fatalf("une panne d'infra doit remonter telle quelle (pas ErrInvalidCredentials) : %v", err)
@@ -252,7 +277,7 @@ func TestLoginPropagatesInfraError(t *testing.T) {
 func TestRefreshPropagatesInfraError(t *testing.T) {
 	store := &flakyStore{fakeStore: newFakeStore(), failRefresh: true}
 	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
-	svc := NewService(store, issuer, fakeVerifier{}, time.Hour)
+	svc := NewService(store, issuer, fakeVerifier{}, &recordingSender{}, time.Hour)
 	_, err := svc.Refresh(context.Background(), "peu-importe")
 	if !errors.Is(err, errInfra) {
 		t.Fatalf("une panne d'infra doit remonter telle quelle (pas ErrInvalidToken) : %v", err)
@@ -273,7 +298,7 @@ func (unverifiedVerifier) Verify(_ context.Context, provider, identityToken stri
 func TestOAuthLoginRejectsUnverifiedEmail(t *testing.T) {
 	store := newFakeStore()
 	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
-	svc := NewService(store, issuer, unverifiedVerifier{}, time.Hour)
+	svc := NewService(store, issuer, unverifiedVerifier{}, &recordingSender{}, time.Hour)
 	_, err := svc.OAuthLogin(context.Background(), "apple", "apple:sub-1:marie@icloud.example")
 	if !errors.Is(err, ErrOAuthEmailNotVerified) {
 		t.Fatalf("email non vérifié : err = %v, attendu ErrOAuthEmailNotVerified", err)
@@ -289,7 +314,7 @@ func (notConfiguredVerifier) Verify(context.Context, string, string) (Identity, 
 func TestOAuthLoginPropagatesNotConfigured(t *testing.T) {
 	store := newFakeStore()
 	issuer := NewTokenIssuer([]byte("s"), 15*time.Minute, nil)
-	svc := NewService(store, issuer, notConfiguredVerifier{}, time.Hour)
+	svc := NewService(store, issuer, notConfiguredVerifier{}, &recordingSender{}, time.Hour)
 	_, err := svc.OAuthLogin(context.Background(), "apple", "peu-importe")
 	if !errors.Is(err, ErrOAuthNotConfigured) {
 		t.Fatalf("err = %v, attendu ErrOAuthNotConfigured (pas un 401 trompeur)", err)

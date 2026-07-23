@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -73,5 +74,23 @@ func NewRefreshToken() (string, error) {
 // jamais le token en clair, qui est stockée et recherchée en base.
 func HashRefreshToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+// NewVerificationCode génère un code numérique à 6 chiffres (crypto/rand).
+// L'entropie est faible par nature : la protection réelle vient de la durée de
+// vie courte du code et du plafond de tentatives (voir service).
+func NewVerificationCode() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", fmt.Errorf("génération du code de vérification : %w", err)
+	}
+	return fmt.Sprintf("%06d", n.Int64()), nil
+}
+
+// HashCode retourne le SHA-256 du code : seule cette empreinte est stockée,
+// jamais le code en clair.
+func HashCode(code string) []byte {
+	sum := sha256.Sum256([]byte(code))
 	return sum[:]
 }

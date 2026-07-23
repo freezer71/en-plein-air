@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
+
+	mailer "enpleinair/api/internal/email"
 )
 
 const (
@@ -15,6 +18,15 @@ const (
 	// maxPasswordLength borne le coût du hachage argon2id : un mot de passe
 	// démesuré est un vecteur de déni de service (temps CPU/mémoire).
 	maxPasswordLength = 512
+	// maxDisplayNameLength borne le nom d'affichage.
+	maxDisplayNameLength = 100
+
+	// Vérification d'email : TTL court + plafond de tentatives compensent la
+	// faible entropie d'un code à 6 chiffres.
+	verifyCodeTTL     = 15 * time.Minute
+	maxVerifyAttempts = 5
+	// resendThrottle limite le renvoi d'un code (anti-spam).
+	resendThrottle = 60 * time.Second
 )
 
 // dummyPasswordHash sert à égaliser le temps de réponse du login lorsque
@@ -55,15 +67,17 @@ type Service struct {
 	store      Store
 	issuer     *TokenIssuer
 	verifier   IdentityVerifier
+	sender     mailer.Sender
 	refreshTTL time.Duration
 	now        func() time.Time
 }
 
-func NewService(store Store, issuer *TokenIssuer, verifier IdentityVerifier, refreshTTL time.Duration) *Service {
+func NewService(store Store, issuer *TokenIssuer, verifier IdentityVerifier, sender mailer.Sender, refreshTTL time.Duration) *Service {
 	return &Service{
 		store:      store,
 		issuer:     issuer,
 		verifier:   verifier,
+		sender:     sender,
 		refreshTTL: refreshTTL,
 		now:        time.Now,
 	}
@@ -75,7 +89,33 @@ func (s *Service) User(ctx context.Context, id string) (User, error) {
 	return s.store.UserByID(ctx, id)
 }
 
-func (s *Service) Register(ctx context.Context, email, password, displayName string) (TokenPair, error) {
+// Register crée le compte (email non vérifié) et envoie un code de vérification
+// par email. Il ne délivre PAS de tokens : la connexion n'est possible qu'après
+// vérification via VerifyEmail (modèle bloquant).
+func (s *Service) Register(ctx context.Context, email, password, displayName string) error {
+	normEmail, err := normalizeEmail(email)
+	if err != nil {
+		return ErrInvalidEmail
+	}
+	if len(password) < minPasswordLength || len(password) > maxPasswordLength {
+		return ErrWeakPassword
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return fmt.Errorf("hachage : %w", err)
+	}
+	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName)
+	if err != nil {
+		return err
+	}
+	return s.sendVerificationCode(ctx, user.ID, user.Email)
+}
+
+// RegisterVerified crée un compte DÉJÀ vérifié et retourne directement une
+// paire de tokens, sans envoi d'email. Réservé aux tests d'intégration des
+// autres domaines (trails, trips) qui ont besoin d'un utilisateur authentifié
+// sans rejouer le flux de vérification par code. Aucun endpoint ne l'expose.
+func (s *Service) RegisterVerified(ctx context.Context, email, password, displayName string) (TokenPair, error) {
 	normEmail, err := normalizeEmail(email)
 	if err != nil {
 		return TokenPair{}, ErrInvalidEmail
@@ -89,6 +129,9 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	}
 	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName)
 	if err != nil {
+		return TokenPair{}, err
+	}
+	if err := s.store.SetEmailVerified(ctx, user.ID); err != nil {
 		return TokenPair{}, err
 	}
 	return s.issuePair(ctx, user.ID)
@@ -117,6 +160,12 @@ func (s *Service) Login(ctx context.Context, email, password string) (TokenPair,
 	ok, err := VerifyPassword(password, hash)
 	if err != nil || !ok {
 		return TokenPair{}, ErrInvalidCredentials
+	}
+	// La connexion est refusée tant que l'email n'est pas vérifié. Ce signal
+	// n'est renvoyé qu'après un mot de passe correct : seul le propriétaire du
+	// compte l'observe, donc pas d'énumération.
+	if !user.EmailVerified {
+		return TokenPair{}, ErrEmailNotVerified
 	}
 	s.purgeExpiredTokens(ctx)
 	return s.issuePair(ctx, user.ID)
@@ -236,4 +285,162 @@ func (s *Service) issuePair(ctx context.Context, userID string) (TokenPair, erro
 		RefreshToken: refresh,
 		ExpiresIn:    int(s.issuer.AccessTTL() / time.Second),
 	}, nil
+}
+
+// sendVerificationCode génère un code, le persiste (haché) et l'envoie par email.
+func (s *Service) sendVerificationCode(ctx context.Context, userID, toEmail string) error {
+	code, err := NewVerificationCode()
+	if err != nil {
+		return err
+	}
+	if err := s.store.InsertVerificationCode(ctx, userID, HashCode(code), s.now().Add(verifyCodeTTL)); err != nil {
+		return fmt.Errorf("persistance du code de vérification : %w", err)
+	}
+	subject, html, text := verificationEmailContent(code)
+	if err := s.sender.Send(ctx, mailer.Message{To: toEmail, Subject: subject, HTML: html, Text: text}); err != nil {
+		return fmt.Errorf("envoi du code de vérification : %w", err)
+	}
+	return nil
+}
+
+func verificationEmailContent(code string) (subject, html, text string) {
+	subject = "Votre code de vérification En Plein Air"
+	text = fmt.Sprintf(
+		"Bienvenue sur En Plein Air !\n\nVotre code de vérification est : %s\n\nIl expire dans 15 minutes. Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.",
+		code,
+	)
+	html = fmt.Sprintf(
+		`<p>Bienvenue sur <strong>En Plein Air</strong>&nbsp;!</p>`+
+			`<p>Votre code de vérification est&nbsp;:</p>`+
+			`<p style="font-size:28px;font-weight:700;letter-spacing:6px">%s</p>`+
+			`<p>Il expire dans 15&nbsp;minutes. Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.</p>`,
+		code,
+	)
+	return subject, html, text
+}
+
+// VerifyEmail valide le code reçu par email : succès ⇒ email marqué vérifié et
+// nouvelle paire de tokens (l'utilisateur est connecté). Endpoint public : les
+// erreurs restent neutres pour ne pas révéler l'existence d'un compte.
+func (s *Service) VerifyEmail(ctx context.Context, email, code string) (TokenPair, error) {
+	normEmail, err := normalizeEmail(email)
+	if err != nil {
+		return TokenPair{}, ErrInvalidCode
+	}
+	user, err := s.store.UserByEmail(ctx, normEmail)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return TokenPair{}, ErrInvalidCode
+		}
+		return TokenPair{}, err
+	}
+	if user.EmailVerified {
+		// Déjà vérifié : on ne délivre pas de tokens sans code valide (le compte
+		// peut simplement se connecter).
+		return TokenPair{}, ErrInvalidCode
+	}
+	rec, err := s.store.LatestVerificationCode(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return TokenPair{}, ErrInvalidCode
+		}
+		return TokenPair{}, err
+	}
+	if rec.Attempts >= maxVerifyAttempts {
+		return TokenPair{}, ErrTooManyAttempts
+	}
+	if rec.ConsumedAt != nil || s.now().After(rec.ExpiresAt) {
+		return TokenPair{}, ErrInvalidCode
+	}
+	if subtle.ConstantTimeCompare(rec.CodeHash, HashCode(code)) != 1 {
+		attempts, _ := s.store.IncrementVerificationAttempts(ctx, rec.ID)
+		if attempts >= maxVerifyAttempts {
+			return TokenPair{}, ErrTooManyAttempts
+		}
+		return TokenPair{}, ErrInvalidCode
+	}
+	if err := s.store.ConsumeVerificationCode(ctx, rec.ID); err != nil {
+		// 0 ligne ⇒ code déjà consommé (course) : traité comme invalide par le store.
+		return TokenPair{}, err
+	}
+	if err := s.store.SetEmailVerified(ctx, user.ID); err != nil {
+		return TokenPair{}, err
+	}
+	return s.issuePair(ctx, user.ID)
+}
+
+// ResendVerification renvoie un code à un compte non encore vérifié. Réponse
+// toujours neutre (pas d'énumération) : un email inconnu ou déjà vérifié ne
+// produit rien mais n'est pas une erreur.
+func (s *Service) ResendVerification(ctx context.Context, email string) error {
+	normEmail, err := normalizeEmail(email)
+	if err != nil {
+		return nil
+	}
+	user, err := s.store.UserByEmail(ctx, normEmail)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if user.EmailVerified {
+		return nil
+	}
+	// Anti-spam : si un code a été émis très récemment, ne pas en renvoyer.
+	// created ≈ expires - TTL (on ne stocke pas created_at séparément).
+	if rec, err := s.store.LatestVerificationCode(ctx, user.ID); err == nil {
+		created := rec.ExpiresAt.Add(-verifyCodeTTL)
+		if s.now().Sub(created) < resendThrottle {
+			return nil
+		}
+	}
+	return s.sendVerificationCode(ctx, user.ID, user.Email)
+}
+
+// UpdateProfile met à jour le nom d'affichage de l'utilisateur.
+func (s *Service) UpdateProfile(ctx context.Context, userID, displayName string) (User, error) {
+	displayName = strings.TrimSpace(displayName)
+	if len([]rune(displayName)) > maxDisplayNameLength {
+		return User{}, ErrInvalidDisplayName
+	}
+	return s.store.UpdateDisplayName(ctx, userID, displayName)
+}
+
+// ChangePassword vérifie le mot de passe actuel, applique le nouveau, révoque
+// toutes les sessions (autres appareils inclus) puis délivre une nouvelle paire
+// de tokens à la session courante.
+func (s *Service) ChangePassword(ctx context.Context, userID, current, newPwd string) (TokenPair, error) {
+	hash, err := s.store.CredentialsByUserID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return TokenPair{}, ErrNoPassword
+		}
+		return TokenPair{}, err
+	}
+	ok, err := VerifyPassword(current, hash)
+	if err != nil || !ok {
+		return TokenPair{}, ErrWrongPassword
+	}
+	if len(newPwd) < minPasswordLength || len(newPwd) > maxPasswordLength {
+		return TokenPair{}, ErrWeakPassword
+	}
+	newHash, err := HashPassword(newPwd)
+	if err != nil {
+		return TokenPair{}, fmt.Errorf("hachage : %w", err)
+	}
+	if err := s.store.UpdatePassword(ctx, userID, newHash); err != nil {
+		return TokenPair{}, err
+	}
+	if err := s.store.RevokeAllRefreshTokens(ctx, userID); err != nil {
+		return TokenPair{}, err
+	}
+	return s.issuePair(ctx, userID)
+}
+
+// DeleteAccount efface définitivement le compte (droit à l'effacement RGPD).
+// Le DELETE cascade sur toutes les données liées (credentials, refresh tokens,
+// traces GPS, sorties, favoris…).
+func (s *Service) DeleteAccount(ctx context.Context, userID string) error {
+	return s.store.DeleteUser(ctx, userID)
 }

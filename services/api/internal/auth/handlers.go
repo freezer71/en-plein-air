@@ -25,10 +25,15 @@ func (h *Handler) Mount(r chi.Router) {
 	r.Post("/auth/refresh", h.refresh)
 	r.Post("/auth/logout", h.logout)
 	r.Post("/auth/oauth/{provider}", h.oauth)
+	r.Post("/auth/verify-email", h.verifyEmail)
+	r.Post("/auth/resend-verification", h.resendVerification)
 
 	r.Group(func(r chi.Router) {
 		r.Use(h.RequireAuth)
 		r.Get("/me", h.me)
+		r.Patch("/me", h.updateMe)
+		r.Put("/me/password", h.changePassword)
+		r.Delete("/me", h.deleteMe)
 	})
 }
 
@@ -52,12 +57,47 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	pair, err := h.svc.Register(r.Context(), req.Email, req.Password, req.DisplayName)
+	// L'inscription ne connecte plus : elle envoie un code de vérification. Les
+	// tokens sont délivrés par /auth/verify-email une fois l'email confirmé.
+	if err := h.svc.Register(r.Context(), req.Email, req.Password, req.DisplayName); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"email":                req.Email,
+		"verificationRequired": true,
+	})
+}
+
+func (h *Handler) verifyEmail(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+		Code  string `json:"code"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	pair, err := h.svc.VerifyEmail(r.Context(), req.Email, req.Code)
 	if err != nil {
 		writeAuthError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, toResponse(pair))
+	writeJSON(w, http.StatusOK, toResponse(pair))
+}
+
+func (h *Handler) resendVerification(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// Réponse neutre (204) quel que soit le résultat : pas d'énumération.
+	if err := h.svc.ResendVerification(r.Context(), req.Email); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +165,25 @@ func (h *Handler) oauth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toResponse(pair))
 }
 
+// profileResponse est le corps de GET /me et PATCH /me.
+type profileResponse struct {
+	ID          string `json:"id"`
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Role        string `json:"role"`
+	HasPassword bool   `json:"hasPassword"`
+}
+
+func toProfile(u User) profileResponse {
+	return profileResponse{
+		ID:          u.ID,
+		Email:       u.Email,
+		DisplayName: u.DisplayName,
+		Role:        u.Role,
+		HasPassword: u.HasPassword,
+	}
+}
+
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	userID, _ := UserIDFromContext(r.Context())
 	user, err := h.svc.User(r.Context(), userID)
@@ -136,12 +195,49 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Code: "internal", Message: "erreur interne"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
-		"id":          user.ID,
-		"email":       user.Email,
-		"displayName": user.DisplayName,
-		"role":        user.Role,
-	})
+	writeJSON(w, http.StatusOK, toProfile(user))
+}
+
+func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
+	userID, _ := UserIDFromContext(r.Context())
+	var req struct {
+		DisplayName string `json:"displayName"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	user, err := h.svc.UpdateProfile(r.Context(), userID, req.DisplayName)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toProfile(user))
+}
+
+func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	userID, _ := UserIDFromContext(r.Context())
+	var req struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	pair, err := h.svc.ChangePassword(r.Context(), userID, req.CurrentPassword, req.NewPassword)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toResponse(pair))
+}
+
+func (h *Handler) deleteMe(w http.ResponseWriter, r *http.Request) {
+	userID, _ := UserIDFromContext(r.Context())
+	if err := h.svc.DeleteAccount(r.Context(), userID); err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type contextKey struct{}
@@ -240,6 +336,20 @@ func writeAuthError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "weak_password", Message: "12 caractères minimum"})
 	case errors.Is(err, ErrInvalidCredentials):
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_credentials", Message: "identifiants invalides"})
+	case errors.Is(err, ErrEmailNotVerified):
+		writeJSON(w, http.StatusForbidden, errorResponse{Code: "email_not_verified", Message: "email non vérifié"})
+	case errors.Is(err, ErrInvalidCode):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_code", Message: "code de vérification invalide ou expiré"})
+	case errors.Is(err, ErrTooManyAttempts):
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Code: "too_many_attempts", Message: "trop de tentatives, demandez un nouveau code"})
+	case errors.Is(err, ErrWrongPassword):
+		// 400 volontaire (pas 401) : un 401 déclencherait le refresh transparent
+		// des fronts et masquerait l'erreur réelle.
+		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_current_password", Message: "mot de passe actuel incorrect"})
+	case errors.Is(err, ErrNoPassword):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "no_password_set", Message: "aucun mot de passe défini sur ce compte"})
+	case errors.Is(err, ErrInvalidDisplayName):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_display_name", Message: "nom d'affichage trop long"})
 	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrTokenReused):
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_token", Message: "token invalide ou révoqué"})
 	case errors.Is(err, ErrOAuthEmailRequired):
