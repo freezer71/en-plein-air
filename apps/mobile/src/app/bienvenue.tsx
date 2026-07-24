@@ -12,14 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Spacing } from '@/constants/theme';
 import { markWelcomeSeen } from '@/features/onboarding/first-launch';
 import { useTheme } from '@/hooks/use-theme';
-import { requestLocationPermission } from '@/hooks/use-user-location';
 import { t } from '@/lib/i18n';
 
 /**
  * Onboarding un écran, présenté en modale au tout premier lancement : promesse
- * de l'app en trois lignes, puis trois portes de sortie — explorer la vallée
- * pilote, autoriser la géoloc (moment de priming), ou passer. Toutes marquent
- * l'onboarding comme vu : il ne se represente plus.
+ * de l'app en trois lignes, puis un bouton unique pour entrer dans la vallée
+ * pilote. La géoloc n'est jamais demandée ici — elle l'est en contexte, au tap
+ * sur « Autour de moi » sur la carte. Dismiss marque l'onboarding comme vu : il
+ * ne se represente plus.
  */
 export default function BienvenueScreen() {
   const theme = useTheme();
@@ -27,12 +27,6 @@ export default function BienvenueScreen() {
   const dismiss = () => {
     markWelcomeSeen();
     router.back();
-  };
-
-  const locate = async () => {
-    // Priming : la permission n'est demandée qu'ici, sur un geste explicite.
-    await requestLocationPermission();
-    dismiss();
   };
 
   return (
@@ -70,20 +64,6 @@ export default function BienvenueScreen() {
             fullWidth
             onPress={dismiss}
             testID="welcome-explore"
-          />
-          <Button
-            label={t('welcome.locate')}
-            variant="secondary"
-            fullWidth
-            onPress={() => void locate()}
-            testID="welcome-locate"
-          />
-          <Button
-            label={t('welcome.skip')}
-            variant="ghost"
-            fullWidth
-            onPress={dismiss}
-            testID="welcome-skip"
           />
         </View>
       </SafeAreaView>

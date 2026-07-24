@@ -12,7 +12,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 # Purger une éventuelle sortie active (la reprise auto rouvre le guidage).
 - waitForAnimationToEnd:
     timeout: 6000

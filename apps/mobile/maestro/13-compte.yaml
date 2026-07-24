@@ -1,0 +1,142 @@
+# Suppression de compte (RGPD + Apple 5.1.1(v)) : connexion avec un compte
+# DÉJÀ VÉRIFIÉ, puis suppression définitive via Profil → Mon compte → Zone de
+# danger, avec confirmation par saisie du mot « SUPPRIMER ». Sert de répétition
+# au parcours filmé pour la review Apple (la vidéo elle-même se capture sur
+# device physique, hors Maestro).
+#
+# La vérification d'email étant bloquante et son code inaccessible depuis
+# Maestro, ce flow part d'un compte vérifié fourni — il ne l'inscrit pas :
+#   maestro test -e EMAIL=... -e PASSWORD=... 13-compte.yaml
+# Le flow SUPPRIME le compte : re-semer un compte vérifié avant chaque passage.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-explore"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000
+- tapOn: "Profil"
+- waitForAnimationToEnd:
+    timeout: 3000
+# Repartir déconnecté : les jetons vivent en keychain et survivent au
+# clearState — se déconnecter d'abord si une session traîne d'un run précédent.
+- runFlow:
+    when:
+      visible: "Se déconnecter"
+    commands:
+      - tapOn: "Se déconnecter"
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible: "Se connecter"
+    timeout: 10000
+
+# Connexion avec le compte vérifié fourni.
+- tapOn:
+    id: "home-login"
+- extendedWaitUntil:
+    visible:
+      id: "auth-email"
+    timeout: 10000
+- tapOn:
+    id: "auth-email"
+- inputText: ${EMAIL}
+# Simulateur iOS 26 : un champ `secureTextEntry` avale le focus des taps
+# synthétiques — on affiche le mot de passe (toggle) le temps de la saisie.
+- tapOn:
+    id: "auth-toggle-password"
+- tapOn:
+    id: "auth-password"
+- inputText: ${PASSWORD}
+- tapOn:
+    id: "auth-toggle-password"
+- tapOn:
+    id: "auth-submit"
+# Le prompt trousseau iOS (« Enregistrer le mot de passe ? ») est hors de
+# l'arbre d'accessibilité : tap aveugle sur « Plus tard ». Il apparaît quelques
+# secondes après le login réussi — attendre large pour qu'il soit présent au tap
+# (sinon il se glisse après et masque le reste de l'écran).
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn:
+    point: 32%,64%
+- waitForAnimationToEnd:
+    timeout: 2500
+
+# Session ouverte : revenir au Profil et ouvrir « Mon compte ».
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Connecté en tant que"
+    timeout: 15000
+- takeScreenshot: shots/compte-connecte
+- tapOn:
+    id: "home-account"
+- extendedWaitUntil:
+    visible: "Mon compte"
+    timeout: 10000
+# La zone de danger est en bas de l'écran (sous infos + mot de passe) :
+# scrollUntilVisible descend jusqu'au champ de confirmation.
+- scrollUntilVisible:
+    element:
+      id: "account-delete-input"
+    direction: DOWN
+    timeout: 12000
+- assertVisible: "Zone de danger"
+- takeScreenshot: shots/compte-zone-danger
+
+# Confirmation par saisie du mot « SUPPRIMER ».
+- tapOn:
+    id: "account-delete-input"
+- inputText: "SUPPRIMER"
+# La saisie ouvre le clavier, qui masque le bouton de confirmation : un tap sur
+# le titre (non-interactif, keyboardShouldPersistTaps="handled") referme le
+# clavier et dégage le bouton avant de le presser.
+- tapOn: "Zone de danger"
+- scrollUntilVisible:
+    element:
+      id: "account-delete-confirm"
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: "account-delete-confirm"
+# La suppression déconnecte et referme le compte : retour à l'Explorer.
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 15000
+# Depuis le Profil, la session est bien fermée : « Se connecter » réapparaît.
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Se connecter"
+    timeout: 10000
+- takeScreenshot: shots/compte-supprime
+
+# Preuve que le compte est bien effacé : une reconnexion échoue.
+- tapOn:
+    id: "home-login"
+- extendedWaitUntil:
+    visible:
+      id: "auth-email"
+    timeout: 10000
+- tapOn:
+    id: "auth-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "auth-toggle-password"
+- tapOn:
+    id: "auth-password"
+- inputText: ${PASSWORD}
+- tapOn:
+    id: "auth-toggle-password"
+- tapOn:
+    id: "auth-submit"
+- extendedWaitUntil:
+    visible: "Email ou mot de passe incorrect."
+    timeout: 10000
+- takeScreenshot: shots/compte-reconnexion-refusee

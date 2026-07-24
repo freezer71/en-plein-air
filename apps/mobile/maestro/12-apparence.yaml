@@ -11,7 +11,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
@@ -33,7 +33,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000

@@ -10,7 +10,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 - openLink: enpleinair://sentier/col-de-tricot-5332686
 - repeat:
     while:

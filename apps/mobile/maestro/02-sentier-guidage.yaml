@@ -11,7 +11,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 # Purger une éventuelle sortie active : la reprise automatique rouvre le
 # guidage au lancement. On la termine (Terminer → confirmation → récap →
 # fermeture) pour partir d'un état propre.

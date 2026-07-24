@@ -11,7 +11,7 @@ appId: app.koumalabs.enpleinair
         id: "welcome-screen"
     commands:
       - tapOn:
-          id: "welcome-skip"
+          id: "welcome-explore"
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:

@@ -599,9 +599,7 @@
     "promiseTrails": "Des sentiers balisés, au départ de chaque randonnée.",
     "promiseOffline": "Le guidage GPS reste lisible même sans réseau.",
     "promiseWeather": "La météo d'altitude, au point exact du sentier.",
-    "explore": "Explorer la vallée de Chamonix",
-    "locate": "Utiliser ma position",
-    "skip": "Passer"
+    "explore": "Explorer la vallée de Chamonix"
   },
   "settings": {
     "appearance": "Apparence",

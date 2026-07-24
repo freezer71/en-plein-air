@@ -1,6 +1,8 @@
 # Onboarding du tout premier lancement : après un clearState (marqueur
-# « bienvenue vue » effacé), l'écran de bienvenue s'affiche. « Explorer la
-# vallée de Chamonix » le ferme et ramène sur l'Explorer.
+# « bienvenue vue » effacé), l'écran de bienvenue s'affiche. Un bouton unique,
+# « Explorer la vallée de Chamonix », le ferme et ramène sur l'Explorer — sans
+# jamais déclencher la demande de permission de localisation (conforme Apple
+# 5.1.1(iv) : la géoloc n'est demandée qu'en contexte, au tap « Autour de moi »).
 appId: app.koumalabs.enpleinair
 ---
 - launchApp:
@@ -41,11 +43,13 @@ appId: app.koumalabs.enpleinair
     timeout: 30000
 - assertVisible:
     id: "welcome-screen"
+# Bouton d'entrée unique. La géoloc n'est jamais proposée ici : plus de
+# « Utiliser ma position » ni de « Passer » (retirés pour Apple 5.1.1(iv)).
 - assertVisible:
     id: "welcome-explore"
-- assertVisible:
+- assertNotVisible:
     id: "welcome-locate"
-- assertVisible:
+- assertNotVisible:
     id: "welcome-skip"
 - takeScreenshot: shots/onboarding-bienvenue
 # « Explorer la vallée de Chamonix » ferme l'onboarding et ramène sur l'Explorer.
@@ -54,4 +58,7 @@ appId: app.koumalabs.enpleinair
 - extendedWaitUntil:
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 20000
+# Aucune boîte de dialogue système de localisation ne doit s'être invitée au
+# démarrage : l'Explorer est directement accessible.
+- assertVisible: "Rechercher un sentier ou un lieu…"
 - takeScreenshot: shots/onboarding-explorer
