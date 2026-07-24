@@ -29,6 +29,15 @@ const (
 	resendThrottle = 60 * time.Second
 )
 
+// ConsentTerms : type de consentement stocké dans la table `consents`.
+const ConsentTerms = "terms_of_service"
+
+// TermsVersion identifie la version des CGU acceptée à l'inscription. À tenir
+// synchronisée avec `LEGAL.lastUpdated` du site (apps/web/src/lib/legal.ts) :
+// une révision des CGU doit changer cette date pour que les preuves de
+// consentement restent interprétables.
+const TermsVersion = "2026-07-25"
+
 // dummyPasswordHash sert à égaliser le temps de réponse du login lorsque
 // l'email est inconnu : on exécute une vérification argon2id factice pour ne
 // pas révéler l'existence d'un compte par le timing. Calculé une fois au
@@ -92,7 +101,13 @@ func (s *Service) User(ctx context.Context, id string) (User, error) {
 // Register crée le compte (email non vérifié) et envoie un code de vérification
 // par email. Il ne délivre PAS de tokens : la connexion n'est possible qu'après
 // vérification via VerifyEmail (modèle bloquant).
-func (s *Service) Register(ctx context.Context, email, password, displayName string) error {
+//
+// termsAccepted enregistre la preuve d'acceptation des CGU (RGPD art. 7, et
+// exigence App Store 1.2 pour le contenu publié). Le champ est optionnel côté
+// serveur à dessein : les builds mobiles déjà en review ne l'envoient pas et ne
+// doivent pas se retrouver incapables d'inscrire. Ce sont les formulaires qui
+// le rendent obligatoire.
+func (s *Service) Register(ctx context.Context, email, password, displayName string, termsAccepted bool) error {
 	normEmail, err := normalizeEmail(email)
 	if err != nil {
 		return ErrInvalidEmail
@@ -104,7 +119,11 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	if err != nil {
 		return fmt.Errorf("hachage : %w", err)
 	}
-	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName)
+	consentVersion := ""
+	if termsAccepted {
+		consentVersion = TermsVersion
+	}
+	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName, consentVersion)
 	if err != nil {
 		return err
 	}
@@ -127,7 +146,7 @@ func (s *Service) RegisterVerified(ctx context.Context, email, password, display
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("hachage : %w", err)
 	}
-	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName)
+	user, err := s.store.CreateUserWithPassword(ctx, normEmail, hash, displayName, "")
 	if err != nil {
 		return TokenPair{}, err
 	}

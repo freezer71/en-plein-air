@@ -59,7 +59,7 @@ func newAdminTestRouter(t *testing.T) (http.Handler, string, string, *pgxpool.Po
 
 	r := chi.NewRouter()
 	r.Route("/v1", func(r chi.Router) {
-		NewHandler(store).Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
+		NewHandler(store, "sel-de-test").Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 		NewAdminHandler(store, nil, failingWaterways{}).Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 	})
 

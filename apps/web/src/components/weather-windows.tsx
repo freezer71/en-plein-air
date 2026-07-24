@@ -156,6 +156,10 @@ export function WeatherWindows({ lat, lng, elevation, durationEstMin }: Props) {
               : `${capitalize(selectedDayWord)} : trop long pour finir de jour.`}
           </p>
         )}
+        {/* Attribution imposée par la licence CC BY 4.0 d'Open-Meteo. */}
+        <p className="mt-3 text-xs text-ink-soft">
+          Données météo Open-Meteo.com · Météo-France (AROME/ARPEGE) — CC BY 4.0
+        </p>
       </div>
     </section>
     </>

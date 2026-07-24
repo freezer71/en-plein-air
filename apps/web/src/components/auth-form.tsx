@@ -15,6 +15,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // errorCode est global au store : on le purge à l'arrivée sur le formulaire
@@ -99,6 +100,29 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           )}
         </div>
 
+        {/* Acceptation explicite des CGU : preuve de consentement (RGPD art. 7)
+            et engagement sur les règles de contenu, comme dans l'app mobile. */}
+        {mode === "register" && (
+          <label className="mt-4 flex items-start gap-2 text-sm text-ink-soft">
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+              className="mt-1 accent-blaze"
+              aria-label={`${t("auth.termsAccept")} ${t("auth.termsLink")}`}
+            />
+            <span>
+              {t("auth.termsAccept")}{" "}
+              <Link
+                href="/cgu"
+                target="_blank"
+                className="text-blaze underline underline-offset-4">
+                {t("auth.termsLink")}
+              </Link>
+            </span>
+          </label>
+        )}
+
         {errorCode && (
           <p className="mt-4 text-sm font-medium text-blaze">
             {ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.unknown}
@@ -107,7 +131,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         <button
           type="submit"
-          disabled={busy || !email || !password}
+          disabled={busy || !email || !password || (mode === "register" && !termsAccepted)}
           className="mt-6 w-full rounded-full bg-blaze py-2.5 font-semibold text-white transition-opacity disabled:opacity-50">
           {busy
             ? "…"

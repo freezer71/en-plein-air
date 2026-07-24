@@ -184,6 +184,12 @@ export default function OutingScreen() {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
+
+  // Rappel de responsabilité au début du guidage : visible tant qu'on attend le
+  // GPS, puis quelques secondes une fois le premier point reçu. Non bloquant —
+  // rien à acquitter, il s'efface tout seul (le tick du chrono suffit).
+  const outingStartedAtRef = useRef(nowMs);
+  const showSafetyDisclaimer = !guidance || nowMs - outingStartedAtRef.current < 15_000;
   const togglePause = () => {
     const next = paused ? resumeTimer(timer, Date.now()) : pauseTimer(timer, Date.now());
     setTimer(next);
@@ -706,6 +712,15 @@ export default function OutingScreen() {
               <ActivityIndicator />
               <ThemedText>{t('outing.gpsWaiting')}</ThemedText>
             </View>
+          )}
+
+          {showSafetyDisclaimer && (
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              testID="outing-safety-disclaimer">
+              {t('safety.disclaimer')}
+            </ThemedText>
           )}
 
           {guidance && (

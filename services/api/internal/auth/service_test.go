@@ -47,7 +47,7 @@ func newTestService() (*Service, *fakeStore, *recordingSender) {
 // capturé, et retourne la paire de tokens délivrée à la vérification.
 func registerVerified(t *testing.T, svc *Service, sender *recordingSender, email, password, displayName string) TokenPair {
 	t.Helper()
-	if err := svc.Register(context.Background(), email, password, displayName); err != nil {
+	if err := svc.Register(context.Background(), email, password, displayName, true); err != nil {
 		t.Fatalf("Register : %v", err)
 	}
 	pair, err := svc.VerifyEmail(context.Background(), email, sender.lastCode(t))
@@ -88,10 +88,10 @@ func TestRegisterThenVerifyReturnsWorkingTokenPair(t *testing.T) {
 func TestRegisterRejectsDuplicateEmail(t *testing.T) {
 	svc, _, _ := newTestService()
 	ctx := context.Background()
-	if err := svc.Register(ctx, "marie@example.org", validPassword, ""); err != nil {
+	if err := svc.Register(ctx, "marie@example.org", validPassword, "", true); err != nil {
 		t.Fatalf("premier Register : %v", err)
 	}
-	err := svc.Register(ctx, "marie@example.org", validPassword, "")
+	err := svc.Register(ctx, "marie@example.org", validPassword, "", true)
 	if !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("err = %v, attendu ErrEmailTaken", err)
 	}
@@ -100,10 +100,10 @@ func TestRegisterRejectsDuplicateEmail(t *testing.T) {
 func TestRegisterValidatesInput(t *testing.T) {
 	svc, _, _ := newTestService()
 	ctx := context.Background()
-	if err := svc.Register(ctx, "pas-un-email", validPassword, ""); !errors.Is(err, ErrInvalidEmail) {
+	if err := svc.Register(ctx, "pas-un-email", validPassword, "", true); !errors.Is(err, ErrInvalidEmail) {
 		t.Fatalf("email invalide : err = %v, attendu ErrInvalidEmail", err)
 	}
-	if err := svc.Register(ctx, "ok@example.org", "court", ""); !errors.Is(err, ErrWeakPassword) {
+	if err := svc.Register(ctx, "ok@example.org", "court", "", true); !errors.Is(err, ErrWeakPassword) {
 		t.Fatalf("mot de passe court : err = %v, attendu ErrWeakPassword", err)
 	}
 }

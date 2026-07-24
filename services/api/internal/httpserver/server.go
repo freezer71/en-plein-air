@@ -44,7 +44,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 			authHandler.Mount(r)
 			if pool != nil {
 				trailStore := trails.NewPgStore(pool)
-				trails.NewHandler(trailStore).Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
+				// Le secret JWT sert aussi de clé au HMAC qui anonymise l'IP
+				// des signalements envoyés sans compte.
+				trails.NewHandler(trailStore, cfg.JWTSecret).
+					Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 				trails.NewMineHandler(trailStore, nil, nil).Mount(r, authHandler.RequireAuth)
 				trails.NewAdminHandler(trailStore, nil, nil).
 					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)

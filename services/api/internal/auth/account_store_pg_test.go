@@ -12,7 +12,7 @@ func TestPgUserVerificationFlags(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
 
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "hash", "Marie")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "hash", "Marie", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -51,7 +51,7 @@ func TestPgUserVerificationFlags(t *testing.T) {
 func TestPgVerificationCodeLifecycle(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -105,7 +105,7 @@ func TestPgVerificationCodeLifecycle(t *testing.T) {
 func TestPgAccountUpdates(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "vieux-hash", "Marie")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "vieux-hash", "Marie", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -139,7 +139,7 @@ func TestPgAccountUpdates(t *testing.T) {
 func TestPgDeleteUserCascades(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}

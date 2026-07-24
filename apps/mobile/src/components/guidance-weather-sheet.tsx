@@ -270,6 +270,12 @@ export const GuidanceWeatherSheet = forwardRef<GuidanceWeatherSheetHandle, Props
                   {t('safety.weatherAge', { hours: weatherAgeH })}
                 </ThemedText>
               )}
+
+              {/* Attribution Open-Meteo : la licence CC BY 4.0 l'impose partout
+                  où la donnée est affichée, pas seulement sur le site. */}
+              <ThemedText type="small" themeColor="textSecondary">
+                {t('weather.attribution')}
+              </ThemedText>
             </View>
           </Animated.View>
         </GestureDetector>

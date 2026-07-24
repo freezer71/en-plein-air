@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { openBrowserAsync } from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -23,6 +24,9 @@ import { t } from '@/lib/i18n';
 /** Format email basique : présence d'un « @ » et d'un point dans le domaine. */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** CGU consultables sans quitter l'app (navigateur in-app), comme en profil. */
+const TERMS_URL = 'https://enpleinair.koumalabs.org/cgu';
+
 /** Formulaire commun aux écrans de connexion et d'inscription — même carte que le site. */
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const theme = useTheme();
@@ -33,9 +37,14 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   // Erreurs de validation client, sous le champ concerné (les erreurs API
   // restent gérées par `errorCode` → auth.errors.*).
-  const [fieldErrors, setFieldErrors] = useState<{ email?: boolean; password?: boolean }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: boolean;
+    password?: boolean;
+    terms?: boolean;
+  }>({});
 
   // Chaînage clavier : « suivant » descend d'un champ, « valider » soumet.
   const emailRef = useRef<TextInput>(null);
@@ -55,8 +64,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     // validation serveur, qui reste la référence en cas de succès local.
     const emailValid = EMAIL_RE.test(email.trim());
     const passwordValid = mode === 'login' || password.length >= 12;
-    if (!emailValid || !passwordValid) {
-      setFieldErrors({ email: !emailValid, password: !passwordValid });
+    const termsValid = mode === 'login' || termsAccepted;
+    if (!emailValid || !passwordValid || !termsValid) {
+      setFieldErrors({
+        email: !emailValid,
+        password: !passwordValid,
+        terms: !termsValid,
+      });
       return;
     }
     setFieldErrors({});
@@ -212,6 +226,54 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
               )}
             </View>
 
+            {/* Acceptation explicite des CGU : preuve de consentement (RGPD
+                art. 7) et engagement sur les règles de contenu exigé par
+                l'App Store pour tout service qui publie du contenu. */}
+            {mode === 'register' && (
+              <View style={styles.terms}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: termsAccepted }}
+                  accessibilityLabel={`${t('auth.termsAccept')} ${t('auth.termsLink')}`}
+                  onPress={() => setTermsAccepted((v) => !v)}
+                  hitSlop={8}
+                  testID="auth-terms"
+                  style={styles.termsRow}>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      {
+                        borderColor: termsAccepted ? theme.blaze : theme.contour,
+                        backgroundColor: termsAccepted ? theme.blaze : 'transparent',
+                      },
+                    ]}>
+                    {termsAccepted && <ThemedText style={styles.checkmark}>✓</ThemedText>}
+                  </View>
+                  <ThemedText type="small" style={styles.termsText}>
+                    {t('auth.termsAccept')} {t('auth.termsLink')}
+                  </ThemedText>
+                </Pressable>
+                {/* Lien à part, hors de la zone qui coche : un tap destiné à
+                    lire les CGU ne doit pas cocher la case par accident. */}
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => void openBrowserAsync(TERMS_URL)}
+                  hitSlop={8}
+                  testID="auth-terms-link">
+                  <ThemedText
+                    type="small"
+                    style={[styles.termsLink, { color: theme.blaze }]}>
+                    {t('auth.termsRead')}
+                  </ThemedText>
+                </Pressable>
+                {fieldErrors.terms && (
+                  <ThemedText type="small" style={{ color: theme.blaze }}>
+                    {t('auth.validation.terms')}
+                  </ThemedText>
+                )}
+              </View>
+            )}
+
             {errorCode && (
               <ThemedText type="smallBold" style={{ color: theme.blaze }}>
                 {t(`auth.errors.${errorCode}`, {
@@ -224,7 +286,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
               label={t(mode === 'login' ? 'auth.login' : 'auth.register')}
               onPress={() => void submit()}
               loading={busy}
-              disabled={!email || !password}
+              disabled={!email || !password || (mode === 'register' && !termsAccepted)}
               fullWidth
               testID="auth-submit"
             />
@@ -248,6 +310,34 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  terms: {
+    gap: Spacing.one,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderWidth: 1,
+    borderRadius: Radii.field,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  checkmark: {
+    color: '#ffffff',
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  termsText: {
+    flex: 1,
+  },
+  termsLink: {
+    textDecorationLine: 'underline',
   },
   avoider: {
     flex: 1,

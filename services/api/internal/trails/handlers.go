@@ -14,9 +14,13 @@ import (
 
 type Handler struct {
 	store *PgStore
+	// reportSalt : clé du HMAC qui anonymise l'IP d'un signalement anonyme.
+	reportSalt string
 }
 
-func NewHandler(store *PgStore) *Handler { return &Handler{store: store} }
+func NewHandler(store *PgStore, reportSalt string) *Handler {
+	return &Handler{store: store, reportSalt: reportSalt}
+}
 
 // Mount monte les routes du catalogue sous /v1. Les lectures passent par
 // optionalAuth : anonymes pour le public, mais elles révèlent en plus au
@@ -30,11 +34,17 @@ func (h *Handler) Mount(r chi.Router, requireAuth, optionalAuth func(http.Handle
 		r.Get("/trails/{slug}/gpx", h.exportGPX)
 		r.Get("/trails/{slug}/bivouac-spots", h.listBivouacSpots)
 		r.Get("/trails/{slug}/pois", h.listPois)
+		// Signalement sans compte : le catalogue se consulte sans compte, la
+		// voie de recours doit être ouverte aux mêmes personnes.
+		r.Post("/trails/{slug}/report", h.report)
 	})
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireAuth)
 		r.Get("/me/saved-trails", h.listSaved)
+		r.Get("/me/blocked-authors", h.listBlockedAuthors)
+		r.Put("/me/blocked-authors/{userID}", h.blockAuthor)
+		r.Delete("/me/blocked-authors/{userID}", h.unblockAuthor)
 		r.Put("/me/saved-trails/{trailID}", h.save)
 		r.Delete("/me/saved-trails/{trailID}", h.unsave)
 		r.Get("/trails/{slug}/checkpoints", h.listCheckpoints)
@@ -109,8 +119,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	viewerID, _ := auth.UserIDFromContext(r.Context())
 	params := ListParams{Near: near, RadiusM: radius, Q: q.Get("q"),
-		Efforts: efforts, Limit: limit, Offset: offset}.normalize()
+		Efforts: efforts, Limit: limit, Offset: offset, ViewerID: viewerID}.normalize()
 	list, err := h.store.List(r.Context(), params)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")

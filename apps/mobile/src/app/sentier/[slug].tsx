@@ -40,6 +40,7 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MapMarker, TrailMap } from '@/components/trail-map';
+import { TrailModeration } from '@/components/trail-moderation';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { WeatherChart } from '@/components/weather-chart';
@@ -586,6 +587,10 @@ export default function TrailDetailScreen() {
                       <WeatherTimeline hourly={weather!.hourly} />
                     </>
                   )}
+                  {/* Attribution Open-Meteo : imposée par la licence CC BY 4.0. */}
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('weather.attribution')}
+                  </ThemedText>
                 </ThemedView>
               )}
               {weather?.daily && (
@@ -643,6 +648,12 @@ export default function TrailDetailScreen() {
               onPress={() => void exportGpx()}
               testID="trail-export-gpx"
             />
+
+            {/* Trace publiée par quelqu'un d'autre : voie de recours (guideline
+                App Store 1.2). Le catalogue OSM/admin n'a pas d'ownerId. */}
+            {trail.visibility === 'public' && trail.ownerId != null && !isOwner && (
+              <TrailModeration slug={trail.slug} ownerId={trail.ownerId} />
+            )}
           </Animated.View>
 
           {isOwner && (

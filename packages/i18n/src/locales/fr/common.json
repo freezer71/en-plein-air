@@ -188,9 +188,13 @@
     "hide": "Masquer",
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
+    "termsAccept": "J'accepte les",
+    "termsLink": "conditions générales d'utilisation",
+    "termsRead": "Lire les conditions générales",
     "validation": {
       "email": "Adresse email invalide.",
-      "password": "Le mot de passe doit contenir au moins 12 caractères."
+      "password": "Le mot de passe doit contenir au moins 12 caractères.",
+      "terms": "Vous devez accepter les conditions générales pour créer un compte."
     },
     "errors": {
       "invalid_credentials": "Email ou mot de passe incorrect.",
@@ -239,7 +243,12 @@
     "deleteConfirm": "Supprimer définitivement",
     "deleting": "Suppression…",
     "cancel": "Annuler",
-    "open": "Mon compte"
+    "open": "Mon compte",
+    "blockedSection": "Auteurs masqués",
+    "blockedDescription": "Vous ne voyez plus les sentiers publiés par ces auteurs.",
+    "blockedEmpty": "Vous n'avez masqué aucun auteur.",
+    "blockedAt": "Masqué le {{date}}",
+    "unblock": "Réafficher"
   },
   "trails": {
     "title": "Sentiers",
@@ -577,7 +586,37 @@
     "disclaimer": "Les informations fournies ne remplacent ni votre jugement ni une préparation adaptée. Vous restez seul responsable de votre sécurité."
   },
   "weather": {
-    "chartA11y": "Évolution des températures et des précipitations sur les prochaines heures"
+    "chartA11y": "Évolution des températures et des précipitations sur les prochaines heures",
+    "attribution": "Données météo Open-Meteo.com · Météo-France (AROME/ARPEGE) — CC BY 4.0"
+  },
+  "report": {
+    "title": "Signaler ce sentier",
+    "intro": "Ce sentier a été publié par un autre utilisateur. Dites-nous ce qui ne va pas : nous examinons chaque signalement sous 24 heures.",
+    "reasonLabel": "Motif du signalement",
+    "reasons": {
+      "contenu_inapproprie": "Contenu inapproprié ou offensant",
+      "danger": "Informations dangereuses ou trompeuses",
+      "droits": "Atteinte aux droits (propriété, vie privée)",
+      "spam": "Spam ou publicité",
+      "autre": "Autre"
+    },
+    "commentLabel": "Précisions (facultatif)",
+    "commentPlaceholder": "Décrivez le problème…",
+    "submit": "Envoyer le signalement",
+    "cancel": "Annuler",
+    "sent": "Signalement envoyé. Merci !",
+    "error": "Envoi impossible. Réessayez plus tard.",
+    "blockAuthor": "Masquer les contenus de cet auteur",
+    "blockConfirmTitle": "Masquer cet auteur ?",
+    "blockConfirmMessage": "Vous ne verrez plus les sentiers publiés par cet auteur. Vous pourrez les réafficher depuis « Mon compte ».",
+    "blockConfirm": "Masquer",
+    "blockDone": "Contenus de l'auteur masqués",
+    "blockError": "Masquage impossible. Réessayez plus tard."
+  },
+  "errorScreen": {
+    "title": "Une erreur est survenue",
+    "message": "L'application a rencontré un problème inattendu. Vos sentiers et vos traces enregistrés sont intacts.",
+    "retry": "Réessayer"
   },
   "pagination": {
     "label": "Pagination",

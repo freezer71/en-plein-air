@@ -73,7 +73,7 @@ func TestPgStoreRolesRoundtrip(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
 
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}

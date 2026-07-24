@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -37,14 +38,15 @@ type Summary struct {
 	// Point de départ du tracé — alimente les marqueurs de la carte.
 	StartLat *float64 `json:"startLat,omitempty"`
 	StartLng *float64 `json:"startLng,omitempty"`
+	// Propriétaire de la trace (NULL pour le catalogue OSM/admin) — sert à
+	// afficher les commandes du propriétaire (publication, suppression) et à
+	// proposer signalement/masquage sur le contenu d'autrui.
+	OwnerID *string `json:"ownerId,omitempty"`
 }
 
 type Detail struct {
 	Summary
-	Description string `json:"description"`
-	// Propriétaire de la trace (NULL pour le catalogue OSM/admin) — sert à
-	// afficher les commandes du propriétaire (publication, suppression).
-	OwnerID          *string         `json:"ownerId,omitempty"`
+	Description      string          `json:"description"`
 	DescentM         *int            `json:"descentM,omitempty"`
 	TechnicityLevel  *int            `json:"technicityLevel,omitempty"`
 	RiskLevel        *int            `json:"riskLevel,omitempty"`
@@ -64,18 +66,34 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 const summaryColumns = `t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 	t.duration_est_min, t.effort_level,
 	ST_Y(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))),
-	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))), t.visibility`
+	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))), t.visibility, t.owner_id`
 
 func scanSummary(row pgx.Rows, withDistance bool) (Summary, error) {
 	var s Summary
 	dest := []any{&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM, &s.AscentM,
-		&s.DurationEstMin, &s.EffortLevel, &s.StartLat, &s.StartLng, &s.Visibility}
+		&s.DurationEstMin, &s.EffortLevel, &s.StartLat, &s.StartLng, &s.Visibility,
+		&s.OwnerID}
 	if withDistance {
 		dest = append(dest, &s.DistanceM)
 	}
 	err := row.Scan(dest...)
 	return s, err
 }
+
+// blockedAuthorFilter exclut les sentiers dont l'auteur a été masqué par le
+// lecteur, quand celui-ci peut être anonyme : NULLIF ramène la chaîne vide à
+// NULL, et le NOT EXISTS reste vrai. Un sentier du catalogue (owner_id NULL)
+// n'est jamais filtré. $%d reçoit l'identifiant du lecteur.
+const blockedAuthorFilter = `AND NOT EXISTS (
+		SELECT 1 FROM author_blocks ab
+		WHERE ab.user_id = NULLIF($%d, '')::uuid AND ab.blocked_owner_id = t.owner_id)`
+
+// blockedAuthorFilterAuthed : même filtre sur une route authentifiée, où le
+// paramètre est déjà un uuid. Passer par NULLIF(…, '') y provoquerait une
+// erreur de type — Postgres tenterait de convertir '' en uuid.
+const blockedAuthorFilterAuthed = `AND NOT EXISTS (
+		SELECT 1 FROM author_blocks ab
+		WHERE ab.user_id = $%d AND ab.blocked_owner_id = t.owner_id)`
 
 // Bornes du rayon de recherche : jamais toute la base même carte dézoomée
 // en mode monde, jamais un rayon plus petit qu'un village.
@@ -93,6 +111,8 @@ type ListParams struct {
 	Efforts []int
 	Limit   int
 	Offset  int
+	// ViewerID (vide = anonyme) sert à écarter les auteurs qu'il a masqués.
+	ViewerID string
 }
 
 // normalize applique défauts et bornes. Appelée par le handler (qui a besoin
@@ -133,9 +153,11 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 			  AND (COALESCE(cardinality($4::int[]), 0) = 0 OR t.effort_level = ANY($4::int[]))
 			  AND ($5 = 0 OR ST_DWithin(t.geom_simplified::geography,
 					ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $5))
+			  `+fmt.Sprintf(blockedAuthorFilter, 8)+`
 			ORDER BY t.geom_simplified <-> ST_SetSRID(ST_MakePoint($1, $2), 4326), t.id
 			LIMIT $6 OFFSET $7`,
-			p.Near.Lng, p.Near.Lat, p.Q, p.Efforts, p.RadiusM, p.Limit, p.Offset)
+			p.Near.Lng, p.Near.Lat, p.Q, p.Efforts, p.RadiusM, p.Limit, p.Offset,
+			p.ViewerID)
 	} else {
 		rows, err = s.pool.Query(ctx, `
 			SELECT `+summaryColumns+`
@@ -143,9 +165,10 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 			WHERE t.visibility = 'public' AND t.deleted_at IS NULL
 			  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%')
 			  AND (COALESCE(cardinality($2::int[]), 0) = 0 OR t.effort_level = ANY($2::int[]))
+			  `+fmt.Sprintf(blockedAuthorFilter, 5)+`
 			ORDER BY t.name, t.id
 			LIMIT $3 OFFSET $4`,
-			p.Q, p.Efforts, p.Limit, p.Offset)
+			p.Q, p.Efforts, p.Limit, p.Offset, p.ViewerID)
 	}
 	if err != nil {
 		return nil, err
@@ -176,7 +199,8 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
 		FROM trails t
 		WHERE t.slug = $1 AND t.deleted_at IS NULL
-		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)`,
+		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)
+		  `+fmt.Sprintf(blockedAuthorFilter, 2),
 		slug, viewerID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
 		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID,
@@ -256,6 +280,7 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 		FROM saved_trails st JOIN trails t ON t.id = st.trail_id
 		WHERE st.user_id = $1 AND t.deleted_at IS NULL
 		  AND (t.visibility = 'public' OR t.owner_id = $1)
+		  `+fmt.Sprintf(blockedAuthorFilterAuthed, 1)+`
 		ORDER BY st.saved_at DESC, t.id
 		LIMIT `+strconv.Itoa(savedTrailsMax),
 		userID)
@@ -269,7 +294,7 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 		var s Summary
 		if err := rows.Scan(&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM,
 			&s.AscentM, &s.DurationEstMin, &s.EffortLevel,
-			&s.StartLat, &s.StartLng, &s.Visibility, &s.SavedAt); err != nil {
+			&s.StartLat, &s.StartLng, &s.Visibility, &s.OwnerID, &s.SavedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

@@ -52,7 +52,7 @@ func TestPgCreateUserWithPasswordAndDuplicate(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
 
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "hash", "Marie")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "hash", "Marie", "")
 	if err != nil {
 		t.Fatalf("CreateUserWithPassword : %v", err)
 	}
@@ -60,7 +60,7 @@ func TestPgCreateUserWithPasswordAndDuplicate(t *testing.T) {
 		t.Fatalf("utilisateur inattendu : %+v", u)
 	}
 
-	if _, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h2", ""); !errors.Is(err, ErrEmailTaken) {
+	if _, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h2", "", ""); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("doublon : err = %v, attendu ErrEmailTaken", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestPgUserLookups(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
 
-	created, err := store.CreateUserWithPassword(ctx, "marie@example.org", "le-hash", "Marie")
+	created, err := store.CreateUserWithPassword(ctx, "marie@example.org", "le-hash", "Marie", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -113,7 +113,7 @@ func TestPgFindOrCreateOAuthUser(t *testing.T) {
 
 	// Même email déjà inscrit par mot de passe → l'identité est liée au
 	// compte existant, mais uniquement si l'email est vérifié par le fournisseur.
-	pw, err := store.CreateUserWithPassword(ctx, "paul@example.org", "h", "Paul")
+	pw, err := store.CreateUserWithPassword(ctx, "paul@example.org", "h", "Paul", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -138,7 +138,7 @@ func TestPgFindOrCreateOAuthUser(t *testing.T) {
 func TestPgRefreshTokenIgnoresSoftDeletedUser(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -158,7 +158,7 @@ func TestPgRefreshTokenIgnoresSoftDeletedUser(t *testing.T) {
 func TestPgRotateRejectsAlreadyRevoked(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -184,7 +184,7 @@ func TestPgRotateRejectsAlreadyRevoked(t *testing.T) {
 func TestPgPurgeExpiredRefreshTokens(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}
@@ -210,7 +210,7 @@ func TestPgPurgeExpiredRefreshTokens(t *testing.T) {
 func TestPgRefreshTokenLifecycle(t *testing.T) {
 	store := newTestPgStore(t)
 	ctx := context.Background()
-	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "")
+	u, err := store.CreateUserWithPassword(ctx, "marie@example.org", "h", "", "")
 	if err != nil {
 		t.Fatalf("création : %v", err)
 	}

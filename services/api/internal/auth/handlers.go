@@ -53,13 +53,17 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		Email       string `json:"email"`
 		Password    string `json:"password"`
 		DisplayName string `json:"displayName"`
+		// Optionnel : absent des clients antérieurs à la case CGU, qui doivent
+		// continuer à pouvoir inscrire (cf. Service.Register).
+		TermsAccepted bool `json:"termsAccepted"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 	// L'inscription ne connecte plus : elle envoie un code de vérification. Les
 	// tokens sont délivrés par /auth/verify-email une fois l'email confirmé.
-	if err := h.svc.Register(r.Context(), req.Email, req.Password, req.DisplayName); err != nil {
+	if err := h.svc.Register(r.Context(), req.Email, req.Password, req.DisplayName,
+		req.TermsAccepted); err != nil {
 		writeAuthError(w, err)
 		return
 	}

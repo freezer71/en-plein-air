@@ -18,6 +18,8 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
+import { unblockAuthor, useBlockedAuthors } from '@/features/moderation/api';
+import { useBlockedAuthorsStore } from '@/features/moderation/blocked-authors';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
@@ -40,6 +42,21 @@ export default function AccountScreen() {
   const updateProfile = useSession((s) => s.updateProfile);
   const changePassword = useSession((s) => s.changePassword);
   const deleteAccount = useSession((s) => s.deleteAccount);
+
+  // Auteurs masqués (guideline App Store 1.2) : la liste vient du serveur, le
+  // store local reflète le changement immédiatement dans les listes affichées.
+  const { data: blocked, reload: reloadBlocked } = useBlockedAuthors(user != null);
+  const blockedAuthors = blocked ?? [];
+  const forgetBlock = useBlockedAuthorsStore((s) => s.unblock);
+  const handleUnblock = async (ownerId: string) => {
+    const ok = await unblockAuthor(ownerId);
+    if (!ok) {
+      showToast(t('report.blockError'), 'error');
+      return;
+    }
+    forgetBlock(ownerId);
+    reloadBlocked();
+  };
 
   const inputStyle = [
     styles.input,
@@ -274,6 +291,37 @@ export default function AccountScreen() {
               </View>
             )}
 
+            {/* Auteurs masqués : le masquage doit rester réversible sans quoi
+                il enfermerait l'utilisateur dans sa propre décision. */}
+            <View style={cardStyle} testID="account-blocked-authors">
+              <ThemedText type="subtitle">{t('account.blockedSection')}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {t('account.blockedDescription')}
+              </ThemedText>
+              {blockedAuthors.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('account.blockedEmpty')}
+                </ThemedText>
+              ) : (
+                blockedAuthors.map((author) => (
+                  <View key={author.ownerId} style={styles.blockedRow}>
+                    <ThemedText type="small" style={styles.blockedLabel}>
+                      {t('account.blockedAt', {
+                        date: new Date(author.blockedAt).toLocaleDateString('fr-FR'),
+                      })}
+                    </ThemedText>
+                    <Button
+                      label={t('account.unblock')}
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => void handleUnblock(author.ownerId)}
+                      testID={`account-unblock-${author.ownerId}`}
+                    />
+                  </View>
+                ))
+              )}
+            </View>
+
             {/* Zone de danger — un simple bouton ouvre la modale de confirmation. */}
             <View style={[cardStyle, { borderColor: theme.blaze }]}>
               <ThemedText type="subtitle" style={{ color: theme.blaze }}>
@@ -393,6 +441,15 @@ const styles = StyleSheet.create({
   },
   inputDisabled: {
     opacity: 0.6,
+  },
+  blockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  blockedLabel: {
+    flex: 1,
   },
   modalOverlay: {
     flex: 1,

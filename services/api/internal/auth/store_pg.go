@@ -21,7 +21,11 @@ type PgStore struct {
 
 func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 
-func (s *PgStore) CreateUserWithPassword(ctx context.Context, email, passwordHash, displayName string) (User, error) {
+// CreateUserWithPassword crée le compte et ses identifiants en une transaction.
+// consentVersion non vide y ajoute la preuve d'acceptation des CGU : elle doit
+// être atomique avec la création du compte, sinon on garderait des comptes sans
+// trace du consentement en cas d'échec partiel.
+func (s *PgStore) CreateUserWithPassword(ctx context.Context, email, passwordHash, displayName, consentVersion string) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return User{}, err
@@ -45,6 +49,14 @@ func (s *PgStore) CreateUserWithPassword(ctx context.Context, email, passwordHas
 		u.ID, passwordHash,
 	); err != nil {
 		return User{}, fmt.Errorf("insertion credentials : %w", err)
+	}
+	if consentVersion != "" {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO consents (user_id, kind, version) VALUES ($1, $2, $3)`,
+			u.ID, ConsentTerms, consentVersion,
+		); err != nil {
+			return User{}, fmt.Errorf("insertion consentement : %w", err)
+		}
 	}
 	return u, tx.Commit(ctx)
 }

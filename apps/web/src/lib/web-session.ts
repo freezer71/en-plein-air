@@ -150,7 +150,9 @@ export const useSession = create<SessionState>((set) => ({
     set({ errorCode: null });
     try {
       const res = await api.POST("/auth/register", {
-        body: { email, password, displayName },
+        // termsAccepted : le formulaire n'autorise la soumission qu'une fois la
+        // case cochée, l'acceptation est donc toujours vraie ici.
+        body: { email, password, displayName, termsAccepted: true },
       });
       if (res.error) {
         set({ errorCode: res.error.code ?? "unknown" });

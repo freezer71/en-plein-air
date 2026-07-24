@@ -33,6 +33,13 @@ paths:
                   minLength: 12
                 displayName:
                   type: string
+                termsAccepted:
+                  type: boolean
+                  description: >-
+                    Acceptation des conditions générales. Optionnel pour ne pas
+                    casser les clients antérieurs à la case à cocher ; quand il
+                    vaut true, la preuve de consentement est enregistrée avec la
+                    version courante des CGU. Les formulaires, eux, l'exigent.
       responses:
         "202":
           description: >-
@@ -449,6 +456,133 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/TrailSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/report:
+    post:
+      operationId: reportTrail
+      summary: Signaler un sentier publié par un utilisateur (compte facultatif)
+      description: >-
+        Voie de recours exigée pour le contenu généré par les utilisateurs. Elle
+        est ouverte sans compte, comme la consultation du catalogue. La réponse
+        est neutre et idempotente : un second signalement du même sentier par le
+        même émetteur renvoie 202 sans créer de doublon.
+      tags: [trails]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [contenu_inapproprie, danger, droits, spam, autre]
+                comment:
+                  type: string
+                  maxLength: 500
+      responses:
+        "202":
+          description: Signalement pris en compte
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+          description: >-
+            Requête invalide (codes : invalid_reason — motif inconnu,
+            invalid_comment — commentaire de plus de 500 caractères,
+            malformed_json — corps JSON illisible)
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+          description: "Fenêtre anti-spam dépassée (code : too_many_reports)"
+  /me/blocked-authors:
+    get:
+      operationId: listBlockedAuthors
+      summary: Lister les auteurs dont les contenus sont masqués
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Auteurs masqués
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authors]
+                properties:
+                  authors:
+                    type: array
+                    items:
+                      type: object
+                      required: [ownerId, blockedAt]
+                      properties:
+                        ownerId:
+                          type: string
+                          format: uuid
+                        blockedAt:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Error"
+  /me/blocked-authors/{userId}:
+    put:
+      operationId: blockAuthor
+      summary: Masquer tous les contenus publiés par un auteur (idempotent)
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Auteur masqué
+        "400":
+          $ref: "#/components/responses/Error"
+          description: "Masquage de soi-même (code : cannot_block_self)"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unblockAuthor
+      summary: Réafficher les contenus d'un auteur masqué
+      tags: [trails]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Auteur réaffiché
         "401":
           $ref: "#/components/responses/Error"
   /me/saved-trails/{trailId}:
@@ -1159,6 +1293,98 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /admin/reports:
+    get:
+      operationId: adminListReports
+      summary: File de modération des signalements
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, resolved, rejected, all]
+            default: open
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Signalements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrailReport"
+                  nextOffset:
+                    type: integer
+                    nullable: true
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /admin/reports/{reportId}:
+    patch:
+      operationId: adminUpdateReport
+      summary: Clore un signalement (traité ou rejeté)
+      tags: [admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: reportId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [resolved, rejected]
+      responses:
+        "200":
+          description: Signalement clos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+          description: Signalement introuvable ou déjà clos
 components:
   securitySchemes:
     bearerAuth:
@@ -1270,6 +1496,13 @@ components:
         startLng:
           type: number
           description: Longitude du départ du tracé
+        ownerId:
+          type: string
+          format: uuid
+          description: >-
+            Auteur de la trace importée, absent pour le catalogue OSM/admin.
+            Identifiant opaque : l'app n'expose jamais l'identité d'un
+            contributeur, mais s'en sert pour proposer signalement et masquage.
     TrailDetail:
       allOf:
         - $ref: "#/components/schemas/TrailSummary"
@@ -1278,12 +1511,6 @@ components:
           properties:
             description:
               type: string
-            ownerId:
-              type: string
-              format: uuid
-              description: >-
-                Propriétaire de la trace importée (absent pour le catalogue
-                OSM/admin) — sert à afficher les commandes du propriétaire.
             descentM:
               type: integer
             technicityLevel:
@@ -1312,6 +1539,43 @@ components:
                 « pending » le temps du calcul en tâche de fond après un
                 import, puis « done » ou « failed » (la fiche propose alors
                 « Recalculer »).
+    TrailReport:
+      type: object
+      required: [id, reason, comment, status, createdAt, trailId, trailSlug, trailName, trailDeleted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [contenu_inapproprie, danger, droits, spam, autre]
+        comment:
+          type: string
+        status:
+          type: string
+          enum: [open, resolved, rejected]
+        createdAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: string
+          format: date-time
+        reporterId:
+          type: string
+          format: uuid
+          description: Absent quand le signalement a été envoyé sans compte
+        trailId:
+          type: string
+          format: uuid
+        trailSlug:
+          type: string
+        trailName:
+          type: string
+        trailDeleted:
+          type: boolean
+          description: >-
+            Le sentier visé a été supprimé (le signalement reste dans la file
+            tant qu'il n'est pas clos).
     CheckpointKind:
       type: string
       enum: [bivouac, eau, ravitaillement, repos, vue, autre]

@@ -52,6 +52,24 @@ export default function Cgu() {
         </p>
       </LegalSection>
 
+      <LegalSection title="Contenus publiés et modération">
+        <p>
+          Nous appliquons une <strong>tolérance zéro</strong> à l’égard des
+          contenus répréhensibles et des comportements abusifs : contenus
+          offensants, haineux, illicites, trompeurs ou dangereux, atteintes aux
+          droits d’autrui, spam.
+        </p>
+        <p>
+          Tout sentier publié peut être <strong>signalé</strong> directement
+          depuis l’application, y compris sans compte. Les signalements sont
+          examinés <strong>sous 24 heures</strong> ; les contenus contraires aux
+          présentes conditions sont retirés, et leurs auteurs peuvent voir leur
+          compte suspendu ou supprimé. Vous pouvez également{" "}
+          <strong>masquer l’ensemble des contenus d’un auteur</strong> depuis la
+          fiche d’un sentier ; ce masquage est réversible depuis « Mon compte ».
+        </p>
+      </LegalSection>
+
       <LegalSection title="Sécurité en montagne et responsabilité">
         <p>
           Les informations fournies (tracés, durées, difficultés, météo, points

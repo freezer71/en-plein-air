@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { readApiCache, writeApiCache } from '@/lib/api-cache';
+import {
+  useBlockedAuthorIds,
+  withoutBlockedAuthors,
+} from '@/features/moderation/blocked-authors';
 import {
   DEFAULT_NEAR,
   fetchTrails,
@@ -150,8 +154,17 @@ export function usePaginatedTrails(query: TrailQuery, pageSize = 50): PaginatedT
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
+  // Filtre client des auteurs masqués : le serveur les écarte déjà de ses
+  // réponses, mais pas des pages servies du cache disque (hors ligne), ni de
+  // celles déjà affichées au moment du masquage.
+  const blockedIds = useBlockedAuthorIds();
+  const visibleItems = useMemo(
+    () => withoutBlockedAuthors(items, blockedIds),
+    [items, blockedIds],
+  );
+
   return {
-    items,
+    items: visibleItems,
     loading,
     loadingMore,
     error,

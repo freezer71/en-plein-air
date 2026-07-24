@@ -48,19 +48,18 @@ appId: app.koumalabs.enpleinair
 - inputText: "un mot de passe solide"
 - tapOn:
     id: "auth-toggle-password"
+# Acceptation des CGU : le bouton d'inscription reste inerte tant que la case
+# n'est pas cochée.
+- tapOn:
+    id: "auth-terms"
 - tapOn:
     id: "auth-submit"
-# Le prompt trousseau iOS (« Enregistrer le mot de passe ? ») est hors de
-# l'arbre d'accessibilité : tap aveugle sur « Plus tard », inoffensif sinon.
-- waitForAnimationToEnd:
-    timeout: 6000
-- tapOn:
-    point: 32%,64%
-- waitForAnimationToEnd:
-    timeout: 2500
-# L'inscription dépose sur l'Explorer : revenir au Profil pour vérifier.
-- tapOn: "Profil"
+# La vérification d'email est bloquante : l'inscription mène à la saisie du
+# code, pas à l'Explorer — le compte n'est pas ouvert tant que l'adresse n'est
+# pas confirmée. Le code part par email (non récupérable ici), le flow s'arrête
+# donc à cet écran ; la suite du parcours est couverte par 13-compte.yaml, qui
+# part d'un compte déjà vérifié.
 - extendedWaitUntil:
-    visible: "Connecté en tant que"
+    visible: "Vérifiez votre email"
     timeout: 15000
-- takeScreenshot: shots/profil-connecte
+- takeScreenshot: shots/inscription-verification-email

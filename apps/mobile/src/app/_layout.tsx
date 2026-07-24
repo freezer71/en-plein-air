@@ -6,12 +6,18 @@ import {
 } from '@expo-google-fonts/archivo';
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  type ErrorBoundaryProps,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef } from 'react';
-import { LogBox } from 'react-native';
+import { LogBox, Pressable, StyleSheet, Text, View } from 'react-native';
 
 // Avertissement émis par certaines tuiles OpenFreeMap (géométrie invalide
 // dans une couche de lignes) : connu, cosmétique, et sa bannière LogBox
@@ -20,8 +26,9 @@ LogBox.ignoreLogs([/Invalid geometry in line layer/]);
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ToastHost } from '@/components/toast-host';
-import { Colors, Fonts } from '@/constants/theme';
+import { Colors, Fonts, Radii, Spacing } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
+import { useBlockedAuthorsStore } from '@/features/moderation/blocked-authors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
@@ -45,6 +52,54 @@ function navigationTheme(scheme: 'light' | 'dark') {
     },
   };
 }
+
+/**
+ * Filet de sécurité d'expo-router : remplace l'écran rouge de React Native par
+ * un écran maîtrisé si une erreur de rendu remonte jusqu'à la racine. Il se rend
+ * *à la place* du layout — donc pas de ThemedView ni de contexte de navigation
+ * ici, uniquement les tokens du design system.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const scheme = useColorScheme();
+  const c = Colors[scheme];
+  return (
+    <View style={[errorStyles.container, { backgroundColor: c.background }]}>
+      <Text style={[errorStyles.title, { color: c.text }]}>{t('errorScreen.title')}</Text>
+      <Text style={[errorStyles.message, { color: c.textSecondary }]}>
+        {t('errorScreen.message')}
+      </Text>
+      <Text style={[errorStyles.detail, { color: c.textSecondary }]} numberOfLines={3}>
+        {error.message}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void retry()}
+        testID="error-boundary-retry"
+        style={[errorStyles.button, { backgroundColor: c.blaze }]}>
+        <Text style={errorStyles.buttonLabel}>{t('errorScreen.retry')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
+  },
+  title: { fontFamily: Fonts.display, fontSize: 22, textAlign: 'center' },
+  message: { fontFamily: Fonts.sans, fontSize: 15, textAlign: 'center', lineHeight: 22 },
+  detail: { fontFamily: Fonts.mono, fontSize: 12, textAlign: 'center' },
+  button: {
+    borderRadius: Radii.pill,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
+  },
+  buttonLabel: { color: '#ffffff', fontFamily: Fonts.sansSemiBold, fontSize: 16 },
+});
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -84,6 +139,17 @@ export default function RootLayout() {
     }
     prevStatus.current = status;
   }, [status, user]);
+
+  // Auteurs masqués : chargés à la connexion (et à la restauration de session)
+  // pour filtrer les listes servies du cache hors ligne, oubliés à la
+  // déconnexion — le masquage appartient à un compte.
+  useEffect(() => {
+    if (status === 'signedIn') {
+      void useBlockedAuthorsStore.getState().hydrate();
+    } else if (status === 'signedOut') {
+      useBlockedAuthorsStore.getState().clear();
+    }
+  }, [status]);
 
   if (!fontsLoaded || !themeHydrated) {
     // L'écran de lancement natif reste affiché : il masque la lecture de la

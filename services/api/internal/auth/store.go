@@ -92,7 +92,7 @@ type IdentityVerifier interface {
 //     (rotation concurrente), il retourne ErrTokenReused sans délivrer de token ;
 //   - les lectures retournent ErrNotFound si rien ne correspond.
 type Store interface {
-	CreateUserWithPassword(ctx context.Context, email, passwordHash, displayName string) (User, error)
+	CreateUserWithPassword(ctx context.Context, email, passwordHash, displayName, consentVersion string) (User, error)
 	UserWithCredentialsByEmail(ctx context.Context, email string) (User, string, error)
 	UserByID(ctx context.Context, id string) (User, error)
 	UserByEmail(ctx context.Context, email string) (User, error)

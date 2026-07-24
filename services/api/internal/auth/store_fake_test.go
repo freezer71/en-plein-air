@@ -18,6 +18,7 @@ type fakeStore struct {
 	oauth             map[string]string // provider|subject → user id
 	refreshTokens     map[string]*RefreshTokenRecord
 	verificationCodes map[string]*VerificationCodeRecord // id → rec (au plus un par user)
+	consents          map[string]string                 // userID → version des CGU acceptée
 	nextID            int
 }
 
@@ -29,6 +30,7 @@ func newFakeStore() *fakeStore {
 		oauth:             map[string]string{},
 		refreshTokens:     map[string]*RefreshTokenRecord{},
 		verificationCodes: map[string]*VerificationCodeRecord{},
+		consents:          map[string]string{},
 	}
 }
 
@@ -37,7 +39,7 @@ func (f *fakeStore) newID() string {
 	return fmt.Sprintf("id-%d", f.nextID)
 }
 
-func (f *fakeStore) CreateUserWithPassword(_ context.Context, email, passwordHash, displayName string) (User, error) {
+func (f *fakeStore) CreateUserWithPassword(_ context.Context, email, passwordHash, displayName, consentVersion string) (User, error) {
 	if _, taken := f.emails[email]; taken {
 		return User{}, ErrEmailTaken
 	}
@@ -45,6 +47,9 @@ func (f *fakeStore) CreateUserWithPassword(_ context.Context, email, passwordHas
 	f.users[u.ID] = u
 	f.emails[email] = u.ID
 	f.passwords[u.ID] = passwordHash
+	if consentVersion != "" {
+		f.consents[u.ID] = consentVersion
+	}
 	return u, nil
 }
 

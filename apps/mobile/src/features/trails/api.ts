@@ -1,5 +1,11 @@
 import type { LatLng } from '@epa/core';
+import { useMemo } from 'react';
+
 import { api } from '@/features/auth/session';
+import {
+  useBlockedAuthorIds,
+  withoutBlockedAuthors,
+} from '@/features/moderation/blocked-authors';
 import { useLoadable } from '@/lib/use-loadable';
 
 /** Position par défaut tant que la géoloc n'est pas branchée : Chamonix. */
@@ -69,7 +75,7 @@ function fetchWeather(lat: number, lng: number, elevation?: number) {
 }
 
 export function useSavedTrails(enabled: boolean) {
-  return useLoadable(
+  const loadable = useLoadable(
     async () => {
       if (!enabled) return [];
       const res = await api.GET('/me/saved-trails');
@@ -78,6 +84,14 @@ export function useSavedTrails(enabled: boolean) {
     [enabled],
     enabled ? 'saved-trails' : undefined,
   );
+  // Les favoris servis du cache disque datent d'avant un éventuel masquage
+  // d'auteur : on rejoue le filtre côté client (le serveur, lui, filtre déjà).
+  const blockedIds = useBlockedAuthorIds();
+  const data = useMemo(
+    () => (loadable.data ? withoutBlockedAuthors(loadable.data, blockedIds) : loadable.data),
+    [loadable.data, blockedIds],
+  );
+  return { ...loadable, data };
 }
 
 export function useTrail(slug: string) {

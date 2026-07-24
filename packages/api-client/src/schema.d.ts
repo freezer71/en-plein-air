@@ -213,6 +213,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/trails/{slug}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signaler un sentier publié par un utilisateur (compte facultatif)
+         * @description Voie de recours exigée pour le contenu généré par les utilisateurs. Elle est ouverte sans compte, comme la consultation du catalogue. La réponse est neutre et idempotente : un second signalement du même sentier par le même émetteur renvoie 202 sans créer de doublon.
+         */
+        post: operations["reportTrail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/blocked-authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lister les auteurs dont les contenus sont masqués */
+        get: operations["listBlockedAuthors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/blocked-authors/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Masquer tous les contenus publiés par un auteur (idempotent) */
+        put: operations["blockAuthor"];
+        post?: never;
+        /** Réafficher les contenus d'un auteur masqué */
+        delete: operations["unblockAuthor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/saved-trails/{trailId}": {
         parameters: {
             query?: never;
@@ -504,6 +559,40 @@ export interface paths {
         patch: operations["adminUpdateTrail"];
         trace?: never;
     };
+    "/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** File de modération des signalements */
+        get: operations["adminListReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Clore un signalement (traité ou rejeté) */
+        patch: operations["adminUpdateReport"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -562,14 +651,14 @@ export interface components {
             startLat?: number;
             /** @description Longitude du départ du tracé */
             startLng?: number;
+            /**
+             * Format: uuid
+             * @description Auteur de la trace importée, absent pour le catalogue OSM/admin. Identifiant opaque : l'app n'expose jamais l'identité d'un contributeur, mais s'en sert pour proposer signalement et masquage.
+             */
+            ownerId?: string;
         };
         TrailDetail: components["schemas"]["TrailSummary"] & {
             description: string;
-            /**
-             * Format: uuid
-             * @description Propriétaire de la trace importée (absent pour le catalogue OSM/admin) — sert à afficher les commandes du propriétaire.
-             */
-            ownerId?: string;
             descentM?: number;
             technicityLevel?: number;
             riskLevel?: number;
@@ -582,6 +671,30 @@ export interface components {
              * @enum {string}
              */
             enrichmentStatus?: "pending" | "done" | "failed";
+        };
+        TrailReport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "contenu_inapproprie" | "danger" | "droits" | "spam" | "autre";
+            comment: string;
+            /** @enum {string} */
+            status: "open" | "resolved" | "rejected";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /**
+             * Format: uuid
+             * @description Absent quand le signalement a été envoyé sans compte
+             */
+            reporterId?: string;
+            /** Format: uuid */
+            trailId: string;
+            trailSlug: string;
+            trailName: string;
+            /** @description Le sentier visé a été supprimé (le signalement reste dans la file tant qu'il n'est pas clos). */
+            trailDeleted: boolean;
         };
         /** @enum {string} */
         CheckpointKind: "bivouac" | "eau" | "ravitaillement" | "repos" | "vue" | "autre";
@@ -735,6 +848,8 @@ export interface operations {
                     email: string;
                     password: string;
                     displayName?: string;
+                    /** @description Acceptation des conditions générales. Optionnel pour ne pas casser les clients antérieurs à la case à cocher ; quand il vaut true, la preuve de consentement est enregistrée avec la version courante des CGU. Les formulaires, eux, l'exigent. */
+                    termsAccepted?: boolean;
                 };
             };
         };
@@ -1113,6 +1228,116 @@ export interface operations {
                         trails: components["schemas"]["TrailSummary"][];
                     };
                 };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    reportTrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    reason: "contenu_inapproprie" | "danger" | "droits" | "spam" | "autre";
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signalement pris en compte */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                    };
+                };
+            };
+            /** @description Requête invalide (codes : invalid_reason — motif inconnu, invalid_comment — commentaire de plus de 500 caractères, malformed_json — corps JSON illisible) */
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description Fenêtre anti-spam dépassée (code : too_many_reports) */
+            429: components["responses"]["Error"];
+        };
+    };
+    listBlockedAuthors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auteurs masqués */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authors: {
+                            /** Format: uuid */
+                            ownerId: string;
+                            /** Format: date-time */
+                            blockedAt: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    blockAuthor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auteur masqué */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Masquage de soi-même (code : cannot_block_self) */
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unblockAuthor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auteur réaffiché */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Error"];
         };
@@ -1779,6 +2004,72 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    adminListReports: {
+        parameters: {
+            query?: {
+                status?: "open" | "resolved" | "rejected" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signalements */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reports: components["schemas"]["TrailReport"][];
+                        nextOffset?: number | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    adminUpdateReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "resolved" | "rejected";
+                };
+            };
+        };
+        responses: {
+            /** @description Signalement clos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            /** @description Signalement introuvable ou déjà clos */
             404: components["responses"]["Error"];
         };
     };

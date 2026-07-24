@@ -82,6 +82,13 @@ export default function AdminPage() {
         </p>
       )}
 
+      <ReportQueue
+        onChanged={(msg) => {
+          setMessage(msg);
+          reload();
+        }}
+      />
+
       <div className="mt-8 grid gap-10 lg:grid-cols-[2fr_3fr]">
         <CreateTrailForm
           onDone={(msg) => {
@@ -102,6 +109,129 @@ export default function AdminPage() {
         />
       </div>
     </main>
+  );
+}
+
+/** Libellés français des motifs de signalement (l'API stocke des slugs). */
+const REPORT_REASON_LABELS: Record<string, string> = {
+  contenu_inapproprie: "Contenu inapproprié",
+  danger: "Informations dangereuses",
+  droits: "Atteinte aux droits",
+  spam: "Spam",
+  autre: "Autre",
+};
+
+type AdminReport = {
+  id: string;
+  reason: string;
+  comment: string;
+  createdAt: string;
+  trailId: string;
+  trailSlug: string;
+  trailName: string;
+  trailDeleted: boolean;
+};
+
+/**
+ * File de modération : les signalements ouverts, à traiter sous 24 h (délai
+ * annoncé dans les CGU). Supprimer le sentier et clore le signalement sont deux
+ * gestes distincts — un signalement peut être infondé.
+ */
+function ReportQueue({ onChanged }: { onChanged: (message: string) => void }) {
+  const [reports, setReports] = useState<AdminReport[]>([]);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    void api
+      .GET("/admin/reports", { params: { query: { status: "open", limit: 50 } } })
+      .then((res) => setReports((res.data?.reports ?? []) as AdminReport[]))
+      .catch(() => setReports([]));
+  }, [tick]);
+
+  const close = async (report: AdminReport, status: "resolved" | "rejected") => {
+    const res = await api.PATCH("/admin/reports/{reportId}", {
+      params: { path: { reportId: report.id } },
+      body: { status },
+    });
+    onChanged(
+      res.error
+        ? "Clôture impossible."
+        : `Signalement ${status === "resolved" ? "traité" : "rejeté"}.`,
+    );
+    setTick((n) => n + 1);
+  };
+
+  const removeTrail = async (report: AdminReport) => {
+    if (!window.confirm(`Supprimer « ${report.trailName} » ?`)) return;
+    const res = await api.DELETE("/admin/trails/{trailId}", {
+      params: { path: { trailId: report.trailId } },
+    });
+    if (res.error) {
+      onChanged("Suppression impossible.");
+      return;
+    }
+    await close(report, "resolved");
+  };
+
+  if (reports.length === 0) return null;
+
+  return (
+    <section className="mt-8 rounded-2xl border border-blaze bg-paper-raised p-6">
+      <h2 className="font-display text-xl font-semibold text-blaze">
+        Signalements à traiter ({reports.length})
+      </h2>
+      <ul className="mt-4 divide-y divide-contour">
+        {reports.map((report) => (
+          <li key={report.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">
+                {report.trailDeleted ? (
+                  <span className="text-ink-soft">
+                    {report.trailName} (sentier supprimé)
+                  </span>
+                ) : (
+                  <Link
+                    href={`/sentiers/${report.trailSlug}`}
+                    className="hover:text-blaze">
+                    {report.trailName}
+                  </Link>
+                )}
+              </p>
+              <p className="text-ink-soft">
+                {REPORT_REASON_LABELS[report.reason] ?? report.reason}
+                {" · "}
+                {new Date(report.createdAt).toLocaleDateString("fr-FR")}
+              </p>
+              {report.comment && (
+                <p className="mt-1 italic text-ink-soft">« {report.comment} »</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {!report.trailDeleted && (
+                <button
+                  type="button"
+                  onClick={() => void removeTrail(report)}
+                  className="rounded-full border border-blaze px-3 py-1 text-blaze">
+                  Supprimer le sentier
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void close(report, "resolved")}
+                className="rounded-full border border-contour px-3 py-1">
+                Traité
+              </button>
+              <button
+                type="button"
+                onClick={() => void close(report, "rejected")}
+                className="rounded-full border border-contour px-3 py-1">
+                Rejeter
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

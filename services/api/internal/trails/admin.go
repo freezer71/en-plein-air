@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,7 +101,95 @@ func (h *AdminHandler) Mount(r chi.Router, requireAuth, requireAdmin func(http.H
 		r.Post("/admin/trails", h.create)
 		r.Patch("/admin/trails/{trailID}", h.update)
 		r.Delete("/admin/trails/{trailID}", h.delete)
+		r.Get("/admin/reports", h.listReports)
+		r.Patch("/admin/reports/{reportID}", h.updateReport)
 	})
+}
+
+// Bornes de la file de modération, alignées sur le catalogue.
+const (
+	reportsLimitDefault = 50
+	reportsLimitMax     = 100
+)
+
+var reportStatuses = map[string]bool{
+	"open": true, "resolved": true, "rejected": true, "all": true,
+}
+
+// listReports : file de modération, paginée comme le catalogue (offset/limit,
+// nextOffset sur page pleine, jamais de COUNT global).
+func (h *AdminHandler) listReports(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	status := q.Get("status")
+	if status == "" {
+		status = "open"
+	}
+	if !reportStatuses[status] {
+		writeError(w, http.StatusBadRequest, "invalid_status",
+			"status attend « open », « resolved », « rejected » ou « all »")
+		return
+	}
+
+	limit := reportsLimitDefault
+	if raw := q.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit attend un entier positif")
+			return
+		}
+		limit = min(v, reportsLimitMax)
+	}
+
+	offset := 0
+	if raw := q.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_offset", "offset attend un entier positif ou nul")
+			return
+		}
+		offset = v
+	}
+
+	list, err := h.store.ListReports(r.Context(), status, limit, offset)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	var next *int
+	if len(list) == limit {
+		v := offset + len(list)
+		next = &v
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reports": list, "nextOffset": next})
+}
+
+// updateReport clôt un signalement. La suppression du sentier visé, elle, passe
+// par DELETE /admin/trails/{trailID} — deux gestes distincts et traçables.
+func (h *AdminHandler) updateReport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
+		return
+	}
+	if req.Status != "resolved" && req.Status != "rejected" {
+		writeError(w, http.StatusBadRequest, "invalid_status",
+			"status attend « resolved » ou « rejected »")
+		return
+	}
+
+	err := h.store.UpdateReportStatus(r.Context(), chi.URLParam(r, "reportID"), req.Status)
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "signalement introuvable ou déjà clos")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 const hysteresisM = 10
