@@ -54,10 +54,35 @@ export default function RootLayout({
         <div className="flex flex-1 flex-col">{children}</div>
         <footer className="border-t border-contour bg-paper-sunken/60">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-xs text-ink-faint">
-            <span className="flex items-center gap-2">
-              <span className="gr-blaze scale-75" aria-hidden />
-              En Plein Air
-            </span>
+            {/* Lockup co-brandé Kouma Labs : tuile pixel adaptative (sombre sur
+                fond clair, claire sur fond sombre) ╱ nom du produit. */}
+            <a
+              href="https://koumalabs.org"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 text-ink transition-opacity hover:opacity-70"
+              aria-label="En Plein Air, un produit Kouma Labs">
+              <img
+                src="/koumalabs/logo-mark-square-pixel.svg"
+                alt=""
+                aria-hidden
+                width={20}
+                height={20}
+                className="rounded-[22%] dark:hidden"
+              />
+              <img
+                src="/koumalabs/logo-mark-square-pixel-light.svg"
+                alt=""
+                aria-hidden
+                width={20}
+                height={20}
+                className="hidden rounded-[22%] dark:block"
+              />
+              <span aria-hidden className="opacity-30">
+                /
+              </span>
+              <span className="font-medium">En Plein Air</span>
+            </a>
             <span>En cas d&apos;urgence en montagne : 112</span>
             <nav className="ml-auto flex flex-wrap gap-x-4 gap-y-1">
               <Link href="/confidentialite" className="hover:text-ink">
