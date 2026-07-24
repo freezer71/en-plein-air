@@ -3,10 +3,8 @@
  * légales du site (confidentialité, mentions légales, CGU, cookies, suppression
  * de compte). Le mobile pointe vers ces mêmes pages web.
  *
- * ⚠️ À COMPLÉTER par l’éditeur : les champs marqués « À COMPLÉTER » sont
- * OBLIGATOIRES pour des mentions légales valides d’un auto-entrepreneur
- * (loi pour la confiance dans l’économie numérique, art. 6-III). Tant qu’ils
- * ne sont pas renseignés, ne pas considérer les pages comme publiables en l’état.
+ * Éditeur : entrepreneur individuel (identité issue du registre public
+ * annuaire-entreprises.data.gouv.fr, SIRET 984 733 204 00015).
  */
 export const LEGAL = {
   /** Date affichée en tête de chaque page (« Dernière mise à jour »). */
@@ -18,14 +16,14 @@ export const LEGAL = {
   /** Email de contact / exercice des droits RGPD. À confirmer. */
   contactEmail: "contact@enpleinair.koumalabs.org",
 
-  /** Éditeur du site — auto-entrepreneur (entrepreneur individuel). */
+  /** Éditeur du site — entrepreneur individuel. */
   editor: {
-    name: "À COMPLÉTER — Prénom NOM de l’auto-entrepreneur",
-    status: "Entrepreneur individuel (micro-entreprise)",
-    siret: "À COMPLÉTER — SIRET à 14 chiffres",
-    address: "À COMPLÉTER — adresse professionnelle déclarée",
-    /** Directeur de la publication (souvent l’éditeur lui-même). */
-    publicationDirector: "À COMPLÉTER — Prénom NOM",
+    name: "Tharshan Vishnukumar",
+    status: "Entrepreneur individuel",
+    siret: "984 733 204 00015",
+    address: "5 rue Jean-Baptiste Lully, 77340 Pontault-Combault",
+    /** Directeur de la publication (l’éditeur lui-même). */
+    publicationDirector: "Tharshan Vishnukumar",
   },
 
   /** Hébergeurs (art. 6-III LCEN). Web confirmé Vercel ; API + base Railway UE. */
