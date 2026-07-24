@@ -13,8 +13,8 @@ export const LEGAL = {
   siteName: "En Plein Air",
   siteUrl: "https://enpleinair.koumalabs.org",
 
-  /** Email de contact / exercice des droits RGPD. À confirmer. */
-  contactEmail: "contact@enpleinair.koumalabs.org",
+  /** Email de contact / exercice des droits RGPD. */
+  contactEmail: "hello@koumalabs.org",
 
   /** Éditeur du site — entrepreneur individuel. */
   editor: {
