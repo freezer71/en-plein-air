@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { openBrowserAsync } from 'expo-web-browser';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +18,16 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 import { MAP_STYLES } from '@/lib/map-styles';
 import { useThemePreference } from '@/lib/theme-preference';
+
+/** Pages légales publiées sur le site, ouvertes dans un navigateur in-app. */
+const LEGAL_BASE_URL = 'https://enpleinair.koumalabs.org';
+const LEGAL_LINKS = [
+  { key: 'privacy', path: '/confidentialite', labelKey: 'legal.privacy' },
+  { key: 'terms', path: '/cgu', labelKey: 'legal.terms' },
+  { key: 'notice', path: '/mentions-legales', labelKey: 'legal.notice' },
+  { key: 'cookies', path: '/cookies', labelKey: 'legal.cookies' },
+  { key: 'osm', path: '/donnees-osm', labelKey: 'legal.osmData' },
+] as const;
 
 /** Profil — reprend la composition du héros du site : balise GR, titre Fraunces. */
 export default function ProfilScreen() {
@@ -164,6 +175,32 @@ export default function ProfilScreen() {
           )}
         </ThemedView>
 
+        {/* Informations légales — ouvrent les pages du site en navigateur in-app. */}
+        <ThemedView
+          type="backgroundElement"
+          style={[styles.legalCard, { borderColor: theme.contour }]}
+          testID="legal-card">
+          <ThemedText type="subtitle">{t('legal.sectionTitle')}</ThemedText>
+          {LEGAL_LINKS.map((link, index) => (
+            <PressableScale
+              key={link.key}
+              haptic="selection"
+              accessibilityRole="link"
+              accessibilityLabel={t(link.labelKey)}
+              testID={`legal-${link.key}`}
+              onPress={() => void openBrowserAsync(`${LEGAL_BASE_URL}${link.path}`)}
+              style={[
+                styles.legalRow,
+                index > 0 && { borderTopWidth: 1, borderColor: theme.contour },
+              ]}>
+              <ThemedText type="small">{t(link.labelKey)}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                ↗
+              </ThemedText>
+            </PressableScale>
+          ))}
+        </ThemedView>
+
         <ThemedText type="small" themeColor="textSecondary" style={styles.safetyNote}>
           {t('safety.emergencyNumber')}
         </ThemedText>
@@ -256,6 +293,20 @@ const styles = StyleSheet.create({
   },
   packName: {
     fontFamily: Fonts.sansSemiBold,
+  },
+  legalCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.four,
+    gap: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.three,
+    paddingTop: Spacing.two,
   },
   safetyNote: {
     textAlign: 'center',

@@ -1,26 +1,54 @@
 import type { Metadata } from "next";
 
+import { LegalPage, LegalSection } from "@/components/legal-page";
+
 export const metadata: Metadata = {
   title: "Données OpenStreetMap — En Plein Air",
+  description:
+    "Attribution et licences des données cartographiques utilisées par En Plein Air (OpenStreetMap, IGN).",
 };
 
 export default function DonneesOsm() {
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
-      <h1 className="text-3xl font-semibold">Données OpenStreetMap</h1>
-      <p className="mt-6 text-ink-soft">
-        Les sentiers d&apos;En Plein Air sont dérivés d&apos;
-        <a
-          className="underline underline-offset-4"
-          href="https://www.openstreetmap.org/copyright"
-        >
-          OpenStreetMap
-        </a>
-        {" "}— © les contributeurs OpenStreetMap, sous licence ODbL. La base
-        dérivée (tracés enrichis : dénivelé, durée, difficulté estimée) sera
-        téléchargeable ici sous la même licence. Altimétrie : RGE ALTI © IGN,
-        Licence Ouverte.
-      </p>
-    </main>
+    <LegalPage
+      title="Données OpenStreetMap"
+      intro={
+        <>
+          En Plein Air s’appuie sur des données ouvertes. Cette page en précise
+          les sources et les licences.
+        </>
+      }
+    >
+      <LegalSection title="Sentiers (OpenStreetMap)">
+        <p>
+          Les sentiers d’En Plein Air sont dérivés d’
+          <a
+            className="text-blaze underline underline-offset-4"
+            href="https://www.openstreetmap.org/copyright"
+          >
+            OpenStreetMap
+          </a>{" "}
+          — © les contributeurs OpenStreetMap, sous licence ODbL. La base dérivée
+          (tracés enrichis : dénivelé, durée, difficulté estimée) est mise à
+          disposition sous cette même licence ; contactez-nous pour l’obtenir.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Altimétrie et cartes IGN">
+        <p>
+          Les données d’altitude proviennent de RGE ALTI® © IGN, sous Licence
+          Ouverte. Le fond de carte « Plan IGN » et les couches de relief sont
+          fournis par la Géoplateforme de l’IGN.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Fonds de carte">
+        <p>
+          Les fonds de carte vectoriels par défaut sont fournis par OpenFreeMap
+          (données OpenStreetMap). Le rendu du relief peut utiliser des tuiles
+          d’élévation ouvertes.
+        </p>
+      </LegalSection>
+    </LegalPage>
   );
 }

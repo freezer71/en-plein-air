@@ -59,12 +59,21 @@ export default function RootLayout({
               En Plein Air
             </span>
             <span>En cas d&apos;urgence en montagne : 112</span>
-            <nav className="ml-auto flex gap-4">
+            <nav className="ml-auto flex flex-wrap gap-x-4 gap-y-1">
               <Link href="/confidentialite" className="hover:text-ink">
                 Confidentialité
               </Link>
               <Link href="/mentions-legales" className="hover:text-ink">
                 Mentions légales
+              </Link>
+              <Link href="/cgu" className="hover:text-ink">
+                CGU
+              </Link>
+              <Link href="/cookies" className="hover:text-ink">
+                Cookies
+              </Link>
+              <Link href="/suppression-compte" className="hover:text-ink">
+                Suppression de compte
               </Link>
               <Link href="/donnees-osm" className="hover:text-ink">
                 Données OSM

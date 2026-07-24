@@ -608,6 +608,14 @@
     "themeSystem": "Système",
     "themeToggle": "Thème : {{current}} — passer à {{next}}"
   },
+  "legal": {
+    "sectionTitle": "Informations légales",
+    "privacy": "Politique de confidentialité",
+    "terms": "Conditions d'utilisation",
+    "notice": "Mentions légales",
+    "cookies": "Cookies",
+    "osmData": "Données OpenStreetMap"
+  },
   "toast": {
     "welcome": "Bienvenue {{name}} !",
     "gpxImported": "Trace importée",

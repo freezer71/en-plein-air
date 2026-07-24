@@ -10,6 +10,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/donnees-osm`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/mentions-legales`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE_URL}/confidentialite`, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${SITE_URL}/cgu`, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${SITE_URL}/cookies`, changeFrequency: "yearly", priority: 0.3 },
+    { url: `${SITE_URL}/suppression-compte`, changeFrequency: "yearly", priority: 0.3 },
   ];
 
   // API indisponible → sitemap sans les fiches plutôt qu'une erreur 500.
