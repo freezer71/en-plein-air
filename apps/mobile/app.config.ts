@@ -9,6 +9,14 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  * ne déclare NI permission NI capacité d'arrière-plan — sinon rejet en review
  * App Store / Google Play (permission non justifiée par une fonctionnalité).
  * Le texte du purpose string conditionne la review — ne pas le raccourcir.
+ *
+ * Attention : sans options, le plugin expo-location injecte SES textes par
+ * défaut (en anglais) pour NSLocationAlways*, NSLocationAlwaysAndWhenInUse* et
+ * NSMotionUsageDescription — des permissions qu'aucun code ne demande. On les
+ * supprime donc explicitement avec `false` (config-plugins retire la clé du
+ * plist sur `false`, et l'écrase sur une chaîne). Corollaire : la purpose
+ * string « WhenInUse » vit ici, dans les options du plugin, et nulle part
+ * ailleurs — une seule source de vérité.
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -25,8 +33,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: "app.koumalabs.enpleinair",
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
-      NSLocationWhenInUseUsageDescription:
-        "Votre position affiche votre progression sur le sentier et permet le guidage pendant la randonnée.",
     },
   },
   android: {
@@ -48,8 +54,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-router",
     "expo-sharing",
     "@maplibre/maplibre-react-native",
-    "expo-location",
-    "expo-task-manager",
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission:
+          "Votre position affiche votre progression sur le sentier et permet le guidage pendant la randonnée.",
+        locationAlwaysPermission: false,
+        locationAlwaysAndWhenInUsePermission: false,
+        motionUsagePermission: false,
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+      },
+    ],
     [
       "expo-splash-screen",
       {
