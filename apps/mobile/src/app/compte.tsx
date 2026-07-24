@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -60,9 +62,21 @@ export default function AccountScreen() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  // Section « Zone de danger »
+  // Section « Zone de danger » — la confirmation se fait dans une modale
+  // ouverte par le bouton, plutôt qu'en saisie inline dans la carte.
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteInput, setDeleteInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+
+  const openDeleteModal = () => {
+    setDeleteInput('');
+    setDeleteModalOpen(true);
+  };
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setDeleteModalOpen(false);
+    setDeleteInput('');
+  };
 
   if (!user) {
     // Écran atteint uniquement connecté ; garde-fou de typage / navigation directe.
@@ -260,7 +274,7 @@ export default function AccountScreen() {
               </View>
             )}
 
-            {/* Zone de danger */}
+            {/* Zone de danger — un simple bouton ouvre la modale de confirmation. */}
             <View style={[cardStyle, { borderColor: theme.blaze }]}>
               <ThemedText type="subtitle" style={{ color: theme.blaze }}>
                 {t('account.dangerSection')}
@@ -268,36 +282,80 @@ export default function AccountScreen() {
               <ThemedText type="small" themeColor="textSecondary">
                 {t('account.deleteWarning')}
               </ThemedText>
-
-              <View style={styles.field}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('account.deleteConfirmLabel')}
-                </ThemedText>
-                <TextInput
-                  style={inputStyle}
-                  placeholder={t('account.deleteConfirmWord')}
-                  placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  spellCheck={false}
-                  value={deleteInput}
-                  onChangeText={setDeleteInput}
-                  testID="account-delete-input"
-                />
-              </View>
-
               <Button
-                label={deleting ? t('account.deleting') : t('account.deleteConfirm')}
+                label={t('account.delete')}
                 variant="danger"
-                onPress={() => void confirmDelete()}
-                loading={deleting}
-                disabled={!deleteEnabled}
-                testID="account-delete-confirm"
+                onPress={openDeleteModal}
+                testID="account-delete-open"
               />
             </View>
           </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
+
+      {/* Modale de confirmation : saisir « SUPPRIMER » puis supprimer définitivement. */}
+      <Modal
+        visible={deleteModalOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeDeleteModal}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel={t('account.cancel')}
+            onPress={closeDeleteModal}
+          />
+          <ThemedView
+            type="backgroundElement"
+            style={[styles.modalCard, { borderColor: theme.blaze }]}
+            testID="account-delete-modal">
+            <ThemedText type="subtitle" style={{ color: theme.blaze }}>
+              {t('account.delete')}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('account.deleteWarning')}
+            </ThemedText>
+
+            <View style={styles.field}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {t('account.deleteConfirmLabel')}
+              </ThemedText>
+              <TextInput
+                style={inputStyle}
+                placeholder={t('account.deleteConfirmWord')}
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                spellCheck={false}
+                autoFocus
+                value={deleteInput}
+                onChangeText={setDeleteInput}
+                testID="account-delete-input"
+              />
+            </View>
+
+            <Button
+              label={deleting ? t('account.deleting') : t('account.deleteConfirm')}
+              variant="danger"
+              onPress={() => void confirmDelete()}
+              loading={deleting}
+              disabled={!deleteEnabled}
+              testID="account-delete-confirm"
+            />
+            <Button
+              label={t('account.cancel')}
+              variant="ghost"
+              onPress={closeDeleteModal}
+              disabled={deleting}
+              testID="account-delete-cancel"
+            />
+          </ThemedView>
+        </KeyboardAvoidingView>
+      </Modal>
     </ThemedView>
   );
 }
@@ -335,5 +393,20 @@ const styles = StyleSheet.create({
   },
   inputDisabled: {
     opacity: 0.6,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.four,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.four,
+    gap: Spacing.three,
   },
 });

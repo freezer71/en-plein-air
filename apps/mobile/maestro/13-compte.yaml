@@ -81,29 +81,27 @@ appId: app.koumalabs.enpleinair
 - extendedWaitUntil:
     visible: "Mon compte"
     timeout: 10000
-# La zone de danger est en bas de l'écran (sous infos + mot de passe) :
-# scrollUntilVisible descend jusqu'au champ de confirmation.
+# La zone de danger est en bas (sous infos + mot de passe) : on descend jusqu'au
+# bouton, qui ouvre la modale de confirmation.
 - scrollUntilVisible:
     element:
-      id: "account-delete-input"
+      id: "account-delete-open"
     direction: DOWN
     timeout: 12000
 - assertVisible: "Zone de danger"
 - takeScreenshot: shots/compte-zone-danger
+- tapOn:
+    id: "account-delete-open"
+- extendedWaitUntil:
+    visible:
+      id: "account-delete-modal"
+    timeout: 8000
+- takeScreenshot: shots/compte-modale-suppression
 
-# Confirmation par saisie du mot « SUPPRIMER ».
+# Dans la modale : saisir « SUPPRIMER » (le champ est auto-focus) puis confirmer.
 - tapOn:
     id: "account-delete-input"
 - inputText: "SUPPRIMER"
-# La saisie ouvre le clavier, qui masque le bouton de confirmation : un tap sur
-# le titre (non-interactif, keyboardShouldPersistTaps="handled") referme le
-# clavier et dégage le bouton avant de le presser.
-- tapOn: "Zone de danger"
-- scrollUntilVisible:
-    element:
-      id: "account-delete-confirm"
-    direction: DOWN
-    timeout: 8000
 - tapOn:
     id: "account-delete-confirm"
 # La suppression déconnecte et referme le compte : retour à l'Explorer.
