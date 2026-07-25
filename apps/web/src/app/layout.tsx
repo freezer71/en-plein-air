@@ -54,8 +54,10 @@ export default function RootLayout({
         <div className="flex flex-1 flex-col">{children}</div>
         <footer className="border-t border-contour bg-paper-sunken/60">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-xs text-ink-faint">
-            {/* Lockup co-brandé Kouma Labs : tuile pixel adaptative (sombre sur
-                fond clair, claire sur fond sombre) ╱ nom du produit. */}
+            {/* Lockup co-brandé : tuile pixel Kouma Labs adaptative (sombre sur
+                fond clair, claire sur fond sombre) ╱ tuile icône En Plein Air.
+                La bordure `contour` empêche la tuile crème du produit de se
+                fondre dans le papier en thème clair. */}
             <a
               href="https://koumalabs.org"
               target="_blank"
@@ -66,22 +68,29 @@ export default function RootLayout({
                 src="/koumalabs/logo-mark-square-pixel.svg"
                 alt=""
                 aria-hidden
-                width={20}
-                height={20}
-                className="rounded-[22%] dark:hidden"
+                width={24}
+                height={24}
+                className="rounded-[22%] border border-contour dark:hidden"
               />
               <img
                 src="/koumalabs/logo-mark-square-pixel-light.svg"
                 alt=""
                 aria-hidden
-                width={20}
-                height={20}
-                className="hidden rounded-[22%] dark:block"
+                width={24}
+                height={24}
+                className="hidden rounded-[22%] border border-contour dark:block"
               />
               <span aria-hidden className="opacity-30">
                 /
               </span>
-              <span className="font-medium">En Plein Air</span>
+              <img
+                src="/brand/epa-mark.svg"
+                alt=""
+                aria-hidden
+                width={24}
+                height={24}
+                className="rounded-[22%] border border-contour"
+              />
             </a>
             <span>En cas d&apos;urgence en montagne : 112</span>
             <nav className="ml-auto flex flex-wrap gap-x-4 gap-y-1">

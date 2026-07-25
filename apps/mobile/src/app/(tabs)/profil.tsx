@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLockup } from '@/components/brand-lockup';
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
 import { TrashIcon } from '@/components/icons';
@@ -52,158 +53,165 @@ export default function ProfilScreen() {
     <ThemedView style={styles.container}>
       <Contours />
       <SafeAreaView style={styles.safeArea}>
-        <View style={styles.heroSection}>
-          <View style={styles.eyebrow}>
-            <GrBlaze />
-            <ThemedText type="smallBold" style={[styles.eyebrowText, { color: theme.blaze }]}>
-              {t('app.eyebrow')}
+        {/* Scrollable : selon l'état (connecté, packs hors-ligne), le contenu
+            dépasse la hauteur d'écran et passerait sous la barre d'onglets. */}
+        <ScrollView contentContainerStyle={styles.content} testID="profil-scroll">
+          <View style={styles.heroSection}>
+            <View style={styles.eyebrow}>
+              <GrBlaze />
+              <ThemedText type="smallBold" style={[styles.eyebrowText, { color: theme.blaze }]}>
+                {t('app.eyebrow')}
+              </ThemedText>
+            </View>
+            <ThemedText type="title" style={styles.heroTitle}>
+              {t('app.name')}
             </ThemedText>
+            <ThemedText themeColor="textSecondary">{t('app.tagline')}</ThemedText>
           </View>
-          <ThemedText type="title" style={styles.heroTitle}>
-            {t('app.name')}
-          </ThemedText>
-          <ThemedText themeColor="textSecondary">{t('app.tagline')}</ThemedText>
-        </View>
 
-        {status === 'loading' && <ActivityIndicator />}
+          {status === 'loading' && <ActivityIndicator />}
 
-        {status === 'signedOut' && (
-          <View style={styles.actions}>
-            <Button
-              label={t('auth.login')}
-              fullWidth
-              onPress={() => router.push('/login')}
-              testID="home-login"
-            />
-            <Button
-              label={`${t('auth.noAccount')} ${t('auth.register')}`}
-              variant="ghost"
-              size="sm"
-              fullWidth
-              onPress={() => router.push('/register')}
-              testID="home-register"
-            />
-          </View>
-        )}
-
-        {status === 'signedIn' && user && (
-          <View
-            style={[
-              styles.profileCard,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
-            ]}>
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('auth.signedInAs')}
-            </ThemedText>
-            <ThemedText type="subtitle">{user.displayName || user.email}</ThemedText>
-            <View style={styles.profileActions}>
+          {status === 'signedOut' && (
+            <View style={styles.actions}>
               <Button
-                label={t('account.open')}
-                variant="secondary"
-                size="sm"
-                onPress={() => router.push('/compte')}
-                testID="home-account"
+                label={t('auth.login')}
+                fullWidth
+                onPress={() => router.push('/login')}
+                testID="home-login"
               />
               <Button
-                label={t('auth.logout')}
-                variant="danger"
+                label={`${t('auth.noAccount')} ${t('auth.register')}`}
+                variant="ghost"
                 size="sm"
-                onPress={() => void logout()}
-                testID="home-logout"
+                fullWidth
+                onPress={() => router.push('/register')}
+                testID="home-register"
               />
             </View>
-          </View>
-        )}
-
-        {/* Apparence — bascule Clair / Sombre / Système du thème de l'app. */}
-        <ThemedView
-          type="backgroundElement"
-          style={[styles.appearanceCard, { borderColor: theme.contour }]}
-          testID="appearance-card">
-          <ThemedText type="subtitle">{t('settings.appearance')}</ThemedText>
-          <SegmentedControl
-            accessibilityLabel={t('settings.appearance')}
-            options={[
-              { value: 'light', label: t('settings.themeLight'), testID: 'theme-mode-light' },
-              { value: 'dark', label: t('settings.themeDark'), testID: 'theme-mode-dark' },
-              { value: 'system', label: t('settings.themeSystem'), testID: 'theme-mode-system' },
-            ]}
-            value={preference}
-            onChange={setPreference}
-          />
-        </ThemedView>
-
-        {/* Cartes de tuiles téléchargées pour la consultation hors-ligne. */}
-        <ThemedView
-          type="backgroundElement"
-          style={[styles.offlineCard, { borderColor: theme.contour }]}
-          testID="offline-packs">
-          <ThemedText type="subtitle">{t('offline.sectionTitle')}</ThemedText>
-          {packs.length === 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('offline.sectionEmpty')}
-            </ThemedText>
-          ) : (
-            packs.map((pack) => (
-              <View key={pack.slug} style={[styles.packRow, { borderColor: theme.contour }]}>
-                <View style={styles.packInfo}>
-                  <ThemedText type="small" style={styles.packName}>
-                    {pack.name}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {pack.status === 'downloading'
-                      ? t('offline.packDownloading', {
-                          percent: pack.percent,
-                          style: t(MAP_STYLES[pack.styleId].labelKey),
-                        })
-                      : t('offline.packSize', {
-                          size: formatMo(pack.sizeBytes),
-                          style: t(MAP_STYLES[pack.styleId].labelKey),
-                        })}
-                  </ThemedText>
-                </View>
-                <PressableScale
-                  haptic="warning"
-                  onPress={() => confirmRemovePack(pack)}
-                  hitSlop={8}
-                  accessibilityLabel={`${t('offline.deletePackConfirm')} ${pack.name}`}
-                  testID={`pack-delete-${pack.slug}`}>
-                  <TrashIcon size={18} color={theme.blaze} />
-                </PressableScale>
-              </View>
-            ))
           )}
-        </ThemedView>
 
-        {/* Informations légales — ouvrent les pages du site en navigateur in-app. */}
-        <ThemedView
-          type="backgroundElement"
-          style={[styles.legalCard, { borderColor: theme.contour }]}
-          testID="legal-card">
-          <ThemedText type="subtitle">{t('legal.sectionTitle')}</ThemedText>
-          {LEGAL_LINKS.map((link, index) => (
-            <PressableScale
-              key={link.key}
-              haptic="selection"
-              accessibilityRole="link"
-              accessibilityLabel={t(link.labelKey)}
-              testID={`legal-${link.key}`}
-              onPress={() => void openBrowserAsync(`${LEGAL_BASE_URL}${link.path}`)}
+          {status === 'signedIn' && user && (
+            <View
               style={[
-                styles.legalRow,
-                index > 0 && { borderTopWidth: 1, borderColor: theme.contour },
+                styles.profileCard,
+                { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
               ]}>
-              <ThemedText type="small">{t(link.labelKey)}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                ↗
+                {t('auth.signedInAs')}
               </ThemedText>
-            </PressableScale>
-          ))}
-        </ThemedView>
+              <ThemedText type="subtitle">{user.displayName || user.email}</ThemedText>
+              <View style={styles.profileActions}>
+                <Button
+                  label={t('account.open')}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => router.push('/compte')}
+                  testID="home-account"
+                />
+                <Button
+                  label={t('auth.logout')}
+                  variant="danger"
+                  size="sm"
+                  onPress={() => void logout()}
+                  testID="home-logout"
+                />
+              </View>
+            </View>
+          )}
 
-        <ThemedText type="small" themeColor="textSecondary" style={styles.safetyNote}>
-          {t('safety.emergencyNumber')}
-        </ThemedText>
+          {/* Apparence — bascule Clair / Sombre / Système du thème de l'app. */}
+          <ThemedView
+            type="backgroundElement"
+            style={[styles.appearanceCard, { borderColor: theme.contour }]}
+            testID="appearance-card">
+            <ThemedText type="subtitle">{t('settings.appearance')}</ThemedText>
+            <SegmentedControl
+              accessibilityLabel={t('settings.appearance')}
+              options={[
+                { value: 'light', label: t('settings.themeLight'), testID: 'theme-mode-light' },
+                { value: 'dark', label: t('settings.themeDark'), testID: 'theme-mode-dark' },
+                { value: 'system', label: t('settings.themeSystem'), testID: 'theme-mode-system' },
+              ]}
+              value={preference}
+              onChange={setPreference}
+            />
+          </ThemedView>
+
+          {/* Cartes de tuiles téléchargées pour la consultation hors-ligne. */}
+          <ThemedView
+            type="backgroundElement"
+            style={[styles.offlineCard, { borderColor: theme.contour }]}
+            testID="offline-packs">
+            <ThemedText type="subtitle">{t('offline.sectionTitle')}</ThemedText>
+            {packs.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {t('offline.sectionEmpty')}
+              </ThemedText>
+            ) : (
+              packs.map((pack) => (
+                <View key={pack.slug} style={[styles.packRow, { borderColor: theme.contour }]}>
+                  <View style={styles.packInfo}>
+                    <ThemedText type="small" style={styles.packName}>
+                      {pack.name}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {pack.status === 'downloading'
+                        ? t('offline.packDownloading', {
+                            percent: pack.percent,
+                            style: t(MAP_STYLES[pack.styleId].labelKey),
+                          })
+                        : t('offline.packSize', {
+                            size: formatMo(pack.sizeBytes),
+                            style: t(MAP_STYLES[pack.styleId].labelKey),
+                          })}
+                    </ThemedText>
+                  </View>
+                  <PressableScale
+                    haptic="warning"
+                    onPress={() => confirmRemovePack(pack)}
+                    hitSlop={8}
+                    accessibilityLabel={`${t('offline.deletePackConfirm')} ${pack.name}`}
+                    testID={`pack-delete-${pack.slug}`}>
+                    <TrashIcon size={18} color={theme.blaze} />
+                  </PressableScale>
+                </View>
+              ))
+            )}
+          </ThemedView>
+
+          {/* Informations légales — ouvrent les pages du site en navigateur in-app. */}
+          <ThemedView
+            type="backgroundElement"
+            style={[styles.legalCard, { borderColor: theme.contour }]}
+            testID="legal-card">
+            <ThemedText type="subtitle">{t('legal.sectionTitle')}</ThemedText>
+            {LEGAL_LINKS.map((link, index) => (
+              <PressableScale
+                key={link.key}
+                haptic="selection"
+                accessibilityRole="link"
+                accessibilityLabel={t(link.labelKey)}
+                testID={`legal-${link.key}`}
+                onPress={() => void openBrowserAsync(`${LEGAL_BASE_URL}${link.path}`)}
+                style={[
+                  styles.legalRow,
+                  index > 0 && { borderTopWidth: 1, borderColor: theme.contour },
+                ]}>
+                <ThemedText type="small">{t(link.labelKey)}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  ↗
+                </ThemedText>
+              </PressableScale>
+            ))}
+          </ThemedView>
+
+          {/* Signature co-brandée, comme le footer du site. */}
+          <BrandLockup />
+
+          <ThemedText type="small" themeColor="textSecondary" style={styles.safetyNote}>
+            {t('safety.emergencyNumber')}
+          </ThemedText>
+        </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -223,15 +231,23 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
+    maxWidth: MaxContentWidth,
+  },
+  content: {
+    // flexGrow : quand le contenu tient à l'écran (déconnecté, sans pack), le
+    // héros s'étire comme avant ; au-delà, la page défile.
+    flexGrow: 1,
     paddingHorizontal: Spacing.four,
     alignItems: 'stretch',
     gap: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
   heroSection: {
     justifyContent: 'center',
-    flex: 1,
+    // flexBasis auto (et non 0 comme `flex: 1`) : dans un ScrollView, le héros
+    // garde sa hauteur naturelle au lieu d'être écrasé quand la page déborde.
+    flexGrow: 1,
+    flexBasis: 'auto',
     gap: Spacing.two,
   },
   eyebrow: {
