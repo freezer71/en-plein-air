@@ -12,11 +12,16 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  *
  * Attention : sans options, le plugin expo-location injecte SES textes par
  * défaut (en anglais) pour NSLocationAlways*, NSLocationAlwaysAndWhenInUse* et
- * NSMotionUsageDescription — des permissions qu'aucun code ne demande. On les
- * supprime donc explicitement avec `false` (config-plugins retire la clé du
- * plist sur `false`, et l'écrase sur une chaîne). Corollaire : la purpose
- * string « WhenInUse » vit ici, dans les options du plugin, et nulle part
- * ailleurs — une seule source de vérité.
+ * NSMotionUsageDescription. On reprend donc la main dessus (config-plugins
+ * retire la clé du plist sur `false`, et l'écrase sur une chaîne) :
+ *   - les deux clés « Always » sont supprimées : aucun code ne demande le
+ *     suivi en arrière-plan, et les déclarer est un motif de rejet ;
+ *   - NSMotionUsageDescription est CONSERVÉE, avec un texte français. La
+ *     supprimer fait échouer la validation Apple à l'upload (erreur 90683) :
+ *     le binaire d'expo-location référence CoreMotion, et une purpose string
+ *     est exigée dès qu'une API sensible est référencée, même inutilisée.
+ * Corollaire : les purpose strings vivent ici, dans les options du plugin, et
+ * nulle part ailleurs — une seule source de vérité.
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -61,7 +66,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           "Votre position affiche votre progression sur le sentier et permet le guidage pendant la randonnée.",
         locationAlwaysPermission: false,
         locationAlwaysAndWhenInUsePermission: false,
-        motionUsagePermission: false,
+        motionUsagePermission:
+          "Les données de mouvement de l'appareil affinent la précision du suivi de votre progression pendant le guidage.",
         isIosBackgroundLocationEnabled: false,
         isAndroidBackgroundLocationEnabled: false,
       },
