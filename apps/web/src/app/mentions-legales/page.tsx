@@ -20,7 +20,6 @@ export default function MentionsLegales() {
           <li>{LEGAL.editor.name}</li>
           <li>{LEGAL.editor.status}</li>
           <li>SIRET : {LEGAL.editor.siret}</li>
-          <li>{LEGAL.editor.address}</li>
           <li>
             Contact :{" "}
             <a

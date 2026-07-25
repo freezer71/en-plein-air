@@ -3,8 +3,10 @@
  * légales du site (confidentialité, mentions légales, CGU, cookies, suppression
  * de compte). Le mobile pointe vers ces mêmes pages web.
  *
- * Éditeur : entrepreneur individuel (identité issue du registre public
- * annuaire-entreprises.data.gouv.fr, SIRET 984 733 204 00015).
+ * Éditeur : entreprise individuelle exploitée sous le nom commercial « Kouma
+ * Labs ». Le site affiche le nom commercial et le SIRET ; l'identité civile de
+ * l'exploitant reste consultable sur le registre public
+ * annuaire-entreprises.data.gouv.fr via ce SIRET.
  */
 export const LEGAL = {
   /** Date affichée en tête de chaque page (« Dernière mise à jour »). */
@@ -18,14 +20,13 @@ export const LEGAL = {
   /** Email de contact / exercice des droits RGPD. */
   contactEmail: "hello@koumalabs.org",
 
-  /** Éditeur du site — entrepreneur individuel. */
+  /** Éditeur du site — entreprise individuelle, désignée par son nom commercial. */
   editor: {
-    name: "Tharshan Vishnukumar",
-    status: "Entrepreneur individuel",
+    name: "Kouma Labs",
+    status: "Entreprise individuelle",
     siret: "984 733 204 00015",
-    address: "5 rue Jean-Baptiste Lully, 77340 Pontault-Combault",
     /** Directeur de la publication (l’éditeur lui-même). */
-    publicationDirector: "Tharshan Vishnukumar",
+    publicationDirector: "Kouma Labs",
   },
 
   /** Hébergeurs (art. 6-III LCEN). Web confirmé Vercel ; API + base Railway UE. */
