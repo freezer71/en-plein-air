@@ -403,7 +403,7 @@ export default function OutingScreen() {
     };
   }, [matcher, paused]);
 
-  // À l'arrêt (distanceInterval: 2), le GPS ne délivre plus de fix : sans
+  // À l'arrêt, le filtre de distance du watcher ci-dessus retient les fix : sans
   // updates répétés, l'hystérésis temporelle du TrackMatcher ne confirme
   // jamais un écart. On re-soumet le dernier fix toutes les 5 s tant qu'aucun
   // fix frais n'arrive, pour que l'alerte hors-sentier se déclenche même
