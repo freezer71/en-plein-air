@@ -63,14 +63,20 @@ interface MapStyleState {
   styleId: MapStyleId;
   /** Relief ombré (hillshade) affiché sous le tracé — activé par défaut. */
   reliefEnabled: boolean;
+  /** Zones réglementées bivouac (polygones colorés) — visibles par défaut :
+      c'est une information de légalité, pas un habillage optionnel. */
+  zonesEnabled: boolean;
   toggle: () => void;
   toggleRelief: () => void;
+  toggleZones: () => void;
 }
 
 /** Fond choisi, partagé par toutes les cartes de l'app (session en cours). */
 export const useMapStyle = create<MapStyleState>((set) => ({
   styleId: 'openfreemap',
   reliefEnabled: true,
+  zonesEnabled: true,
   toggle: () => set((s) => ({ styleId: otherMapStyle(s.styleId) })),
   toggleRelief: () => set((s) => ({ reliefEnabled: !s.reliefEnabled })),
+  toggleZones: () => set((s) => ({ zonesEnabled: !s.zonesEnabled })),
 }));

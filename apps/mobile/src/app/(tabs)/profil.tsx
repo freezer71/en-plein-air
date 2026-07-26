@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLockup } from '@/components/brand-lockup';
 import { Contours } from '@/components/contours';
+import { EmergencyCard } from '@/components/emergency-card';
 import { GrBlaze } from '@/components/gr-blaze';
 import { TrashIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
@@ -179,6 +180,11 @@ export default function ProfilScreen() {
             )}
           </ThemedView>
 
+          {/* Numéros de secours, toujours à portée depuis le Profil. Sans
+              coordonnées ici : cet écran ne doit pas demander la géolocalisation
+              (la position live est proposée pendant le guidage). */}
+          <EmergencyCard />
+
           {/* Informations légales — ouvrent les pages du site en navigateur in-app. */}
           <ThemedView
             type="backgroundElement"
@@ -207,10 +213,6 @@ export default function ProfilScreen() {
 
           {/* Signature co-brandée, comme le footer du site. */}
           <BrandLockup />
-
-          <ThemedText type="small" themeColor="textSecondary" style={styles.safetyNote}>
-            {t('safety.emergencyNumber')}
-          </ThemedText>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -323,8 +325,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Spacing.three,
     paddingTop: Spacing.two,
-  },
-  safetyNote: {
-    textAlign: 'center',
   },
 });

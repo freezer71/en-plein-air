@@ -1,0 +1,85 @@
+# Zones réglementées bivouac : toggle de la couche sur la carte Explorer,
+# puis encart « Réglementation bivouac » de la fiche (le Lac Cornu traverse
+# la RNN des Aiguilles Rouges → verdict interdit).
+# Prérequis : position simulée près de Chamonix + zones importées en base
+# (make import-zones).
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-explore"
+# Purger une éventuelle sortie active (reprise automatique du guidage).
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+      - tapOn: "Terminer la sortie"
+      - runFlow:
+          when:
+            visible:
+              id: "recap-screen"
+          commands:
+            - tapOn:
+                id: "recap-close"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+
+# La couche zones est visible par défaut (avec sa légende) ; le bouton la
+# masque. Les polygones sont un état MapLibre invisible pour l'accessibilité
+# → captures avant/après (la RNN des Aiguilles Rouges doit apparaître en
+# rouge au nord de Chamonix sur la première, disparaître sur la seconde).
+- assertVisible:
+    id: "map-zones"
+- extendedWaitUntil:
+    visible:
+      id: "zones-legend"
+    timeout: 8000
+- takeScreenshot: shots/zones-visibles
+- tapOn:
+    id: "map-zones"
+- assertNotVisible:
+    id: "zones-legend"
+- takeScreenshot: shots/zones-masquees
+- tapOn:
+    id: "map-zones"
+- assertVisible:
+    id: "zones-legend"
+
+# Fiche du Lac Cornu : l'encart réglementation annonce le verdict.
+# Écarter la bulle du menu dev du coin haut-droit (zone tactile élargie).
+- swipe:
+    start: 90%, 12%
+    end: 90%, 72%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Lac Cornu.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "regulation-card"
+- assertVisible:
+    id: "regulation-verdict"
+- assertVisible: "Bivouac interdit sur une partie du tracé"
+- assertVisible: "Aiguilles Rouges.*"
+- takeScreenshot: shots/zones-fiche-reglementation

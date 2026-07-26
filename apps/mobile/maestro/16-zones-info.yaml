@@ -1,0 +1,102 @@
+# Zones réglementaires : pastille « vous êtes dans… » pendant le guidage, et
+# feuille d'info au tap (sur la pastille comme sur le polygone de la carte).
+#
+# Prérequis de position — ce flow ne passe QU'AVEC :
+#   xcrun simctl location booted set 45.95871,6.85055
+# Ce point est sur le tracé du Lac Cornu et à 406 m À L'INTÉRIEUR de la réserve
+# naturelle des Aiguilles Rouges. Ne pas le remplacer par un point tiré de
+# ST_Intersection(tracé, zone) : celui-là tombe sur la limite du polygone, où un
+# test de parité est indécidable — la pastille n'apparaîtrait pas.
+# Prérequis de données : `make import-zones` (sinon aucune zone en base).
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-explore"
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+      - tapOn: "Terminer la sortie"
+      - runFlow:
+          when:
+            visible:
+              id: "recap-screen"
+          commands:
+            - tapOn:
+                id: "recap-close"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+# Ranger la bulle du menu dev hors de la carte.
+- swipe:
+    start: 90%, 25%
+    end: 50%, 92%
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Lac Cornu.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-lac-cornu-5370153"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "trail-start"
+- tapOn:
+    id: "trail-start"
+
+# La position est DANS la réserve : la pastille doit apparaître.
+- extendedWaitUntil:
+    visible:
+      id: "guidance-current-zone"
+    timeout: 30000
+- assertVisible: "Vous êtes dans.*Aiguilles Rouges.*"
+- takeScreenshot: shots/zones-pastille
+# Tap sur la pastille → feuille d'info avec la règle et la légende.
+- tapOn:
+    id: "guidance-current-zone"
+- extendedWaitUntil:
+    visible:
+      id: "zone-info-sheet"
+    timeout: 8000
+- assertVisible: "Zone réglementée"
+# Nom et type partagent le même élément de texte : correspondance partielle.
+- assertVisible: "Aiguilles Rouges.*"
+- assertVisible: "Bivouac et camping interdits.*"
+# La légende a remplacé celle retirée des cartes : elle doit être dans la feuille.
+- assertVisible: "Bivouac interdit"
+- assertVisible: "Bivouac réglementé"
+- assertVisible: "Aire d'adhésion"
+- takeScreenshot: shots/zones-feuille
+- tapOn:
+    id: "zone-info-close"
+- assertNotVisible:
+    id: "zone-info-sheet"
+
+# Tap directement sur le polygone de la carte (hors puck et hors contrôles) :
+# la même feuille doit s'ouvrir.
+- tapOn:
+    point: 30%, 42%
+- extendedWaitUntil:
+    visible:
+      id: "zone-info-sheet"
+    timeout: 8000
+- takeScreenshot: shots/zones-feuille-tap-carte
+- tapOn:
+    id: "zone-info-close"

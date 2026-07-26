@@ -1,0 +1,60 @@
+# Carte « En cas d'urgence » du Profil : présence des numéros de secours
+# (112 en appel, 114 en SMS) après défilement jusqu'à la carte.
+#
+# On n'active AUCUNE rangée : un lien `tel:` / `sms:` n'a pas d'app associée
+# sur simulateur — le tap ouvrirait une alerte système invisible pour
+# l'accessibilité et bloquerait le reste du flow. La vérification s'arrête
+# donc à l'affichage, complétée par la capture.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow:
+    when:
+      visible:
+        id: "welcome-screen"
+    commands:
+      - tapOn:
+          id: "welcome-explore"
+# Purger une éventuelle sortie active (la reprise auto rouvre le guidage) :
+# Terminer → confirmation → récap → fermeture.
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow:
+    when:
+      visible:
+        id: "outing-finish"
+    commands:
+      - tapOn:
+          id: "outing-finish"
+      - extendedWaitUntil:
+          visible: "Terminer la sortie"
+          timeout: 8000
+      - tapOn: "Terminer la sortie"
+      - extendedWaitUntil:
+          visible:
+            id: "recap-close"
+          timeout: 15000
+      - tapOn:
+          id: "recap-close"
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 25000
+
+# Profil → la carte d'urgence est sous les réglages : on descend jusqu'à elle.
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Apparence"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "emergency-card"
+    direction: DOWN
+    timeout: 12000
+- assertVisible:
+    id: "emergency-card"
+- assertVisible:
+    id: "emergency-112"
+- assertVisible:
+    id: "emergency-114"
+- takeScreenshot: shots/urgences-profil

@@ -136,6 +136,23 @@ export function useTrailPois(slug: string) {
   );
 }
 
+export type TrailReglementation = NonNullable<
+  Awaited<ReturnType<typeof fetchReglementation>>['data']
+>;
+
+function fetchReglementation(slug: string) {
+  return api.GET('/trails/{slug}/reglementation', { params: { path: { slug } } });
+}
+
+/** Verdict bivouac du sentier (zones réglementées croisées par le tracé). */
+export function useTrailRegulation(slug: string) {
+  return useLoadable(
+    async () => (await fetchReglementation(slug)).data ?? null,
+    [slug],
+    `regul:${slug}`,
+  );
+}
+
 export function useCheckpoints(slug: string, enabled: boolean) {
   return useLoadable(
     async () => {
@@ -195,12 +212,9 @@ export function useSavedTrailIds(enabled: boolean) {
   );
 }
 
-/** Extrait la polyligne (LatLng[]) d'une géométrie GeoJSON MultiLineString. */
-export function toPolyline(geometry: unknown): LatLng[] {
-  const g = geometry as { type?: string; coordinates?: [number, number][][] };
-  if (g?.type !== 'MultiLineString' || !g.coordinates?.length) return [];
-  return g.coordinates.flat().map(([lng, lat]) => ({ lat, lng }));
-}
+// Remontée dans @epa/core (le web en a besoin aussi) ; ré-exportée ici parce
+// que les écrans mobiles l'importent depuis ce module de domaine.
+export { toPolyline } from '@epa/core';
 
 /** Emprise [[ouest, sud], [est, nord]] d'une polyligne. */
 export function polylineBounds(line: LatLng[]): [[number, number], [number, number]] {

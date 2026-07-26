@@ -37,6 +37,7 @@ import {
   isPaused,
   markerDistanceBearing,
   pauseTimer,
+  pointInMultiPolygon,
   resumeTimer,
   startTimer,
   type GuidanceState,
@@ -61,12 +62,13 @@ import {
   WaterIcon,
   type IconProps,
 } from '@/components/icons';
+import { EmergencyCard } from '@/components/emergency-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedView } from '@/components/themed-view';
-import { Terrain3DView } from '@/components/terrain-3d-view';
 import { MapLine, MapMarker, TrailMap } from '@/components/trail-map';
+import { ZONE_COLORS } from '@/components/zones-layer';
 import { Fonts, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import {
   clearActiveOuting,
@@ -76,13 +78,16 @@ import {
 } from '@/features/outing/active-outing';
 import { daylightLeft } from '@/features/outing/daylight';
 import {
+  polylineBounds,
   toPolyline,
   useBivouacSpots,
   useTrail,
   useTrailPois,
   useWeather,
 } from '@/features/trails/api';
-import { useConnectivity } from '@/hooks/use-connectivity';
+import { useZonesBivouac, type ZoneFeatureProperties } from '@/features/zones/api';
+import { useZoneSelection } from '@/features/zones/selection';
+import { useMapStyle } from '@/lib/map-styles';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
@@ -96,6 +101,11 @@ const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
 type ReturnTarget =
   | OutingMarker
   | { id: null; kind: 'eau' | 'camp' | 'spot'; name: string; lat: number; lng: number };
+
+/** Du plus restrictif au moins restrictif : c'est l'interdiction qui prime. */
+function zoneSeverity(statut: ZoneFeatureProperties['statut']): number {
+  return statut === 'interdit' ? 0 : statut === 'reglemente' ? 1 : 2;
+}
 
 /** Icône du marqueur ou de la cible selon son type. */
 function markerIcon(kind: ReturnTarget['kind'], props: IconProps) {
@@ -139,9 +149,20 @@ export default function OutingScreen() {
 
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [fix, setFix] = useState<LatLng | null>(null);
-  // Vue 3D scénique (WebView maplibre-gl), non-default, en ligne seulement.
-  const [show3d, setShow3d] = useState(false);
-  const { offline } = useConnectivity();
+  // Panneau urgences (numéros + position), ouvert par la pilule sur la carte.
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+  // Zones réglementaires du secteur : sert à dire au randonneur qu'il se
+  // trouve DANS une zone où le bivouac est interdit ou encadré. Le croisement
+  // est local (polygones déjà en cache) — l'info reste donc disponible sans
+  // réseau, là où elle compte le plus.
+  const zonesEnabled = useMapStyle((s) => s.zonesEnabled);
+  const openZoneInfo = useZoneSelection((s) => s.open);
+  const zoneBounds = useMemo(() => {
+    if (line.length < 2) return null;
+    const [[west, south], [east, north]] = polylineBounds(line);
+    return { west, south, east, north };
+  }, [line]);
+  const { data: zonesData } = useZonesBivouac(zoneBounds, zonesEnabled);
   const [guidance, setGuidance] = useState<GuidanceState | null>(null);
   const subscription = useRef<Location.LocationSubscription | null>(null);
   // Dernier fix reçu : re-soumis périodiquement à l'arrêt (voir plus bas).
@@ -190,6 +211,18 @@ export default function OutingScreen() {
   // rien à acquitter, il s'efface tout seul (le tick du chrono suffit).
   const outingStartedAtRef = useRef(nowMs);
   const showSafetyDisclaimer = !guidance || nowMs - outingStartedAtRef.current < 15_000;
+
+  // Zones contenant la position courante, la plus restrictive en tête. Le
+  // point est testé contre les polygones exacts : longer une limite ne doit
+  // pas déclencher l'annonce, seul le fait d'être vraiment dedans compte.
+  const currentZones = useMemo<ZoneFeatureProperties[]>(() => {
+    if (!fix || !zonesData) return [];
+    return zonesData.features
+      .filter((f) => pointInMultiPolygon(fix, f.geometry.coordinates))
+      .map((f) => f.properties)
+      .sort((a, b) => zoneSeverity(a.statut) - zoneSeverity(b.statut));
+  }, [fix, zonesData]);
+  const currentZone = currentZones[0];
   const togglePause = () => {
     const next = paused ? resumeTimer(timer, Date.now()) : pauseTimer(timer, Date.now());
     setTimer(next);
@@ -468,9 +501,7 @@ export default function OutingScreen() {
             line={line}
             userFix={fix}
             userCourse={orientation}
-            onToggle3d={() => setShow3d((v) => !v)}
-            is3d={show3d && !offline}
-            disabled3d={offline}>
+            minimalControls>
             <>
               {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
                   mêmes pastilles que la fiche, rendus AVANT les marqueurs
@@ -540,7 +571,7 @@ export default function OutingScreen() {
                     hitSlop={8}
                     testID="guidance-poi-spot"
                     accessibilityLabel={t('trail.suggestedSpot')}
-                    style={styles.spotMarker}>
+                    style={[styles.spotMarker, spot.reglemente && styles.spotMarkerReglemente]}>
                     {/* fixe : icône sur pastille POI spot (teinte de la fiche) */}
                     <TentIcon size={15} color="#ffffff" />
                   </PressableScale>
@@ -643,6 +674,32 @@ export default function OutingScreen() {
                 </ThemedText>
               </Animated.View>
             )}
+
+            {/* Zone réglementaire sous les pieds du randonneur : pastille
+                compacte (l'information n'est pas urgente pendant la marche,
+                elle le devient au moment de planter la tente), colorée selon
+                le statut et tappable pour la règle complète. Rien ne s'affiche
+                hors zone. */}
+            {currentZone && (
+              <PressableScale
+                onPress={() => openZoneInfo(currentZones)}
+                haptic="selection"
+                testID="guidance-current-zone"
+                accessibilityRole="button"
+                accessibilityLabel={t('regulation.currentZone', {
+                  name: currentZone.nomSite,
+                })}
+                style={[
+                  styles.alertBanner,
+                  styles.zoneChip,
+                  { backgroundColor: ZONE_COLORS[currentZone.statut] },
+                ]}>
+                <TentIcon size={18} color={ON_INK} />
+                <ThemedText type="smallBold" style={{ color: ON_INK }}>
+                  {t('regulation.currentZone', { name: currentZone.nomSite })}
+                </ThemedText>
+              </PressableScale>
+            )}
           </View>
 
           {/* Panneau météo & bivouac, ouvert par la pilule en bas de carte. */}
@@ -677,16 +734,22 @@ export default function OutingScreen() {
             </PressableScale>
           )}
 
-          {/* Vue 3D scénique par-dessus la carte 2D (le tracking continue
-              derrière). En ligne seulement ; le 2D reste l'instrument fiable. */}
-          {show3d && !offline && (
-            <Terrain3DView
-              line={line}
-              fix={fix}
-              course={orientation}
-              onClose={() => setShow3d(false)}
-            />
-          )}
+          {/* Urgences : pilule haut-gauche (le coin est libre, IGN vit à
+              droite) — ouvre la feuille numéros + position en un tap. */}
+          <PressableScale
+            onPress={() => setEmergencyOpen(true)}
+            haptic="selection"
+            testID="guidance-emergency"
+            accessibilityLabel={t('emergency.title')}
+            style={[
+              styles.emergencyPill,
+              { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+            ]}>
+            <WarningIcon size={16} color={theme.blaze} />
+            <Text style={[styles.pillText, { color: theme.blaze }]}>
+              {t('emergency.button')}
+            </Text>
+          </PressableScale>
         </View>
 
         <SafeAreaView edges={['bottom']} style={styles.panel}>
@@ -719,7 +782,7 @@ export default function OutingScreen() {
               type="small"
               themeColor="textSecondary"
               testID="outing-safety-disclaimer">
-              {t('safety.disclaimer')}
+              {t('safety.disclaimerShort')}
             </ThemedText>
           )}
 
@@ -765,6 +828,9 @@ export default function OutingScreen() {
             </View>
           )}
 
+          {/* Secours à portée pendant la sortie : les coordonnées affichées
+              sont le fix GPS live, à dicter ou à envoyer au 114. */}
+
           <View style={styles.actionsRow}>
             <View style={styles.flex}>
               <Button
@@ -794,6 +860,36 @@ export default function OutingScreen() {
           pois={pois.data}
           traveledM={traveledM}
         />
+
+        {/* Feuille urgences : numéros de secours + position à transmettre.
+            Ouverte par la pilule « Urgence » de la carte. */}
+        <Modal
+          visible={emergencyOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setEmergencyOpen(false)}>
+          <View style={styles.flex}>
+            <Pressable
+              style={styles.sheetBackdrop}
+              onPress={() => setEmergencyOpen(false)}
+            />
+            <View
+              style={[styles.sheet, { backgroundColor: theme.background }]}
+              testID="emergency-sheet">
+              <View style={styles.handleWrap}>
+                <View style={[styles.handle, { backgroundColor: theme.contour }]} />
+              </View>
+              <EmergencyCard coords={fix} />
+              <Button
+                label={t('outing.markerCancel')}
+                variant="ghost"
+                fullWidth
+                onPress={() => setEmergencyOpen(false)}
+                testID="emergency-close"
+              />
+            </View>
+          </View>
+        </Modal>
 
         {/* Sheet de pose de marqueur : presets + nom libre. */}
         <Modal
@@ -896,6 +992,24 @@ const styles = StyleSheet.create({
   // Pilule flottante sur la carte, thémée comme MapStyleToggle (crème en clair,
   // encre en sombre) — posée au-dessus du logo MapLibre et de l'attribution.
   // Couleurs (fond translucide + bordure + texte) inlinées via le thème.
+  // Pilule « Urgence », haut-gauche de la carte (IGN occupe le haut-droite).
+  emergencyPill: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 1,
+    shadowColor: '#000000', // fixe : ombre portée
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
   weatherPill: {
     position: 'absolute',
     bottom: 44,
@@ -947,6 +1061,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // fixe : même orange que la couche zones (spot en zone réglementée)
+  spotMarkerReglemente: {
+    backgroundColor: '#e67e22',
+  },
   waterMarker: {
     width: 28,
     height: 28,
@@ -992,11 +1110,18 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
+  // Les alertes se posent SOUS la rangée de pilules du haut, jamais dessus :
+  // une alerte doit rester lisible en entier, et le bouton Urgence atteignable
+  // au même instant. Les deux cotes dépendent d'ailleurs — à revoir ensemble si
+  // l'un des deux bouge :
+  //  - top 60  = pilule Urgence (top 10, ~42 de haut) + le gap habituel de 8 ;
+  //  - right 62 = colonne de contrôles de map-controls.tsx (right 10, large de
+  //    44) + 8, sinon le bandeau passerait sous le stepper de zoom.
   topBanners: {
     position: 'absolute',
-    top: 10,
+    top: 60,
     left: 10,
-    right: 10,
+    right: 62,
     gap: Spacing.two,
   },
   alertBanner: {
@@ -1011,6 +1136,11 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
+  },
+  // Épouse son contenu au lieu de tenir toute la largeur : c'est une
+  // information contextuelle, pas une alerte au même rang que le hors-sentier.
+  zoneChip: {
+    alignSelf: 'flex-start',
   },
   nightBanner: {
     backgroundColor: '#b26a00', // fixe : bandeau d'alerte ambre (nuit qui tombe)

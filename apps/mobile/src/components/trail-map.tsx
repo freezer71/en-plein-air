@@ -1,18 +1,29 @@
 import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { angleDelta, type LatLng } from '@epa/core';
 import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
 import { TerrainLayer } from '@/components/terrain-layer';
+import { ZonesLayer } from '@/components/zones-layer';
+import { ZonesLegend } from '@/components/zones-legend';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { UserPuck } from '@/components/user-puck';
+import { ZoneInfoSheet } from '@/components/zone-info-sheet';
 import { Spacing } from '@/constants/theme';
 import { polylineBounds } from '@/features/trails/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
+import type { ZoneBounds } from '@/features/zones/api';
 import { t } from '@/lib/i18n';
 import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
 
@@ -70,12 +81,22 @@ interface TrailMapProps {
    * (fiche sentier en parallaxe). Défaut : 0.
    */
   overlayTopInset?: number;
-  /** Ouvrir/fermer la vue 3D (absent = bouton 3D masqué — guidage seulement). */
-  onToggle3d?: () => void;
-  /** Vue 3D actuellement ouverte. */
-  is3d?: boolean;
-  /** 3D indisponible (hors-ligne) : bouton grisé. */
-  disabled3d?: boolean;
+  /**
+   * HUD de marche épuré (guidage) : masque les bascules relief/zones et la
+   * légende des zones. Les COUCHES, elles, restent allumées — leur état vit
+   * dans le store partagé `useMapStyle` et `TerrainLayer`/`ZonesLayer` sont
+   * montés indépendamment de ces contrôles ; seuls leurs réglages et la légende
+   * quittent cet écran, et restent accessibles depuis l'Explorer et la fiche.
+   * Défaut : false.
+   */
+  minimalControls?: boolean;
+  /**
+   * Bouton « recadrer sur le tracé » (défaut : affiché). La fiche le masque :
+   * sa carte s'ouvre déjà cadrée sur le tracé, et son bandeau de 400 pt ne peut
+   * pas accueillir un objet de plus dans la colonne — voir le budget de hauteur
+   * documenté sur `overlayTopInset` dans app/sentier/[slug].tsx.
+   */
+  showFitTrail?: boolean;
   children?: ReactNode;
 }
 
@@ -144,9 +165,8 @@ export function TrailMap({
   cinematicIntro = true,
   highlightPoint,
   overlayTopInset = 0,
-  onToggle3d,
-  is3d = false,
-  disabled3d = false,
+  minimalControls = false,
+  showFitTrail = true,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
@@ -182,6 +202,17 @@ export function TrailMap({
   // code — qui oriente le pointeur, sinon la flèche pointe mal après une
   // rotation à la main.
   const [cameraBearing, setCameraBearing] = useState(0);
+
+  // Emprise servie à la couche zones : celle du tracé (fiche/guidage), sinon
+  // un carré autour du centre — la caméra ne s'éloigne guère du sentier ici.
+  const zoneBounds = useMemo<ZoneBounds>(() => {
+    if (line.length >= 2) {
+      const [west, south, east, north] = flatBounds(line);
+      return { west, south, east, north };
+    }
+    const [lng, lat] = center ?? [6.8694, 45.9237];
+    return { west: lng - 0.1, south: lat - 0.1, east: lng + 0.1, north: lat + 0.1 };
+  }, [line, center]);
 
   // Séquence d'intro cinématique : jouée une seule fois, au premier fix GPS
   // reçu en suivi. `introRunningRef` empêche le suivi normal de court-circuiter
@@ -358,6 +389,13 @@ export function TrailMap({
         ref={mapRef}
         style={styles.map}
         mapStyle={mapStyleUrl(styleId, dark)}
+        // Wordmark MapLibre masqué : le wrapper est sous licence MIT, qui
+        // n'exige que la mention du copyright dans les copies du logiciel, pas
+        // un logo dans l'interface. L'attribution des DONNÉES, elle, reste
+        // obligatoire (ODbL pour OSM, Licence Ouverte pour l'IGN) : le bouton
+        // d'attribution natif est conservé, et la mention IGN est affichée par
+        // MapStyleToggle quand le Plan IGN est actif.
+        logo={false}
         onRegionDidChange={(e) => {
           // Cap réel de la caméra (inclut les rotations manuelles) : sert à
           // orienter le pointeur de position.
@@ -378,6 +416,8 @@ export function TrailMap({
         <Camera ref={cameraRef} initialViewState={initialViewState} />
         {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
         <TerrainLayer />
+        {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé. */}
+        <ZonesLayer bounds={zoneBounds} />
         {line.length >= 2 && (
           <GeoJSONSource
             id="trail"
@@ -422,17 +462,22 @@ export function TrailMap({
       {/* Surcouches décalées sous un éventuel header transparent. */}
       <View style={[StyleSheet.absoluteFill, { top: overlayTopInset }]} pointerEvents="box-none">
         <MapStyleToggle />
+        {!minimalControls && <ZonesLegend />}
         <MapControls
           onZoomIn={() => zoomBy(1)}
           onZoomOut={() => zoomBy(-1)}
-          onFitTrail={fitTrail}
+          onFitTrail={showFitTrail ? fitTrail : undefined}
           onRecenter={recenter}
           following={userFix ? following : false}
           onToggleOrientation={toggleOrientation}
           courseUp={courseUp}
-          {...(onToggle3d ? { onToggle3d, is3d, disabled3d } : {})}
+          showLayerToggles={!minimalControls}
         />
       </View>
+      {/* Feuille des zones réglementées (appui sur un polygone), montée en
+          frère de la surcouche : elle se pose en bas d'écran, sans hériter du
+          décalage `overlayTopInset` réservé aux contrôles de carte. */}
+      <ZoneInfoSheet />
     </View>
   );
 }

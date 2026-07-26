@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -59,6 +60,7 @@ import {
   useSavedTrailIds,
   useTrail,
   useTrailPois,
+  useTrailRegulation,
   useWeather,
   type CheckpointKind,
 } from '@/features/trails/api';
@@ -67,11 +69,14 @@ import {
   recomputeUserTrail,
   setUserTrailVisibility,
 } from '@/features/user-trails/api';
+import { ZONE_TYPE_LABEL_KEYS } from '@/features/zones/api';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { safeHttpUrl } from '@/lib/safe-url';
 import { showToast } from '@/lib/toast';
 import { OfflineBanner } from '@/components/offline-banner';
+import { ZONE_COLORS } from '@/components/zones-layer';
 import { MAP_STYLES } from '@/lib/map-styles';
 import { weatherCodeLabel } from '@/lib/weather';
 
@@ -90,6 +95,20 @@ const KIND_ICON: Record<CheckpointKind, IconComponent> = {
   repos: RestIcon,
   vue: ViewpointIcon,
   autre: PinIcon,
+};
+
+/** Pastille par verdict bivouac — mêmes teintes que la couche carte
+    (rendu statut, hors tokens de thème). */
+const VERDICT_COLORS: Record<string, string> = {
+  ...ZONE_COLORS,
+  aucune: '#2e7d46', // fixe : vert « aucune interdiction nationale connue »
+};
+
+const VERDICT_LABEL_KEYS: Record<string, string> = {
+  interdit: 'regulation.verdictInterdit',
+  reglemente: 'regulation.verdictReglemente',
+  info: 'regulation.verdictInfo',
+  aucune: 'regulation.verdictAucune',
 };
 
 export default function TrailDetailScreen() {
@@ -123,6 +142,7 @@ export default function TrailDetailScreen() {
   const spots = useBivouacSpots(slug);
   const pois = useTrailPois(slug);
   const checkpoints = useCheckpoints(slug, signedIn);
+  const regulation = useTrailRegulation(slug);
   const waterCount = pois.data?.filter((p) => p.kind === 'water').length ?? 0;
   const campCount = pois.data?.filter((p) => p.kind === 'camp').length ?? 0;
 
@@ -357,17 +377,29 @@ export default function TrailDetailScreen() {
           <TrailMap
             line={line}
             highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
-            // 56 : juste sous le rang back/titre transparent. La colonne de
-            // contrôles (pilule + 4 boutons ≈ 252 pt sous cet inset) doit
-            // tenir dans HEADER_HEIGHT − 16 (la feuille recouvre le bas du
-            // bandeau) — recalculer si l'un des deux change. La bulle
-            // d'expo-dev-client qui avale les taps est un problème de dev :
-            // elle se contourne dans les flows Maestro, pas ici.
+            // 56 : juste sous le rang back/titre transparent.
+            //
+            // BUDGET DE HAUTEUR — à recalculer dès qu'on touche à la colonne,
+            // à cet inset ou à HEADER_HEIGHT. La colonne doit tenir dans
+            // HEADER_HEIGHT − 16 − (insets.top + 56), soit ~269 pt sur un
+            // écran à encoche. Elle vaut aujourd'hui 195 pt : relief (44) +
+            // zones (44) + stepper de zoom (91) + 2 écarts de 8, à partir de
+            // top 47. C'est précisément ce budget qui impose `showFitTrail`
+            // à false ici : avec « recadrer », on repassait à 247 pt et le
+            // bouton était rogné par la feuille de contenu. La carte s'ouvrant
+            // déjà cadrée sur le tracé, c'est le contrôle le plus dispensable.
+            //
+            // La bulle d'expo-dev-client qui avale les taps est un problème de
+            // dev : elle se contourne dans les flows Maestro, pas ici.
             overlayTopInset={insets.top + 56}
+            showFitTrail={false}
             onLongPress={signedIn ? (lngLat) => setDraft(lngLat) : undefined}>
             {(spots.data ?? []).map((spot, i) => (
               <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
-                <View style={styles.spotMarker}>
+                {/* Orange : emplacement en zone réglementée (toléré sous
+                    conditions) — l'API ne sert jamais de spot en zone interdite. */}
+                <View
+                  style={[styles.spotMarker, spot.reglemente && styles.spotMarkerReglemente]}>
                   <TentIcon size={15} color="#ffffff" /* fixe : icône sur marqueur carte */ />
                 </View>
               </MapMarker>
@@ -564,6 +596,81 @@ export default function TrailDetailScreen() {
               )}
             </ThemedView>
           </Animated.View>
+
+          {/* Réglementation bivouac : zones protégées croisées par le tracé.
+              Encart masqué si l'API est muette (plutôt que d'affirmer à tort
+              « aucune zone ») ; consultable hors-ligne via le cache disque. */}
+          {regulation.data && (
+            <Animated.View entering={enter(3)}>
+              <ThemedView
+                type="backgroundElement"
+                style={[styles.poiCard, { borderColor: theme.contour }]}
+                testID="regulation-card">
+                <ThemedText type="subtitle">{t('regulation.title')}</ThemedText>
+                <View style={styles.regulationVerdict} testID="regulation-verdict">
+                  <View
+                    style={[
+                      styles.regulationDot,
+                      { backgroundColor: VERDICT_COLORS[regulation.data.verdict] },
+                    ]}
+                  />
+                  <ThemedText type="small" style={styles.flexText}>
+                    {t(VERDICT_LABEL_KEYS[regulation.data.verdict] ?? 'regulation.verdictAucune')}
+                  </ThemedText>
+                </View>
+                {regulation.data.zones.map((zone) => {
+                  const officielle = safeHttpUrl(zone.urlOfficielle);
+                  const fiche = safeHttpUrl(zone.urlFiche);
+                  return (
+                    <View key={zone.id ?? zone.nomSite} style={styles.regulationZone}>
+                      <ThemedText type="small">
+                        {zone.nomSite}
+                        {'  '}
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {t(ZONE_TYPE_LABEL_KEYS[zone.type] ?? 'regulation.title')}
+                        </ThemedText>
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {zone.regle}
+                      </ThemedText>
+                      {(officielle || fiche) && (
+                        <View style={styles.regulationLinks}>
+                          {officielle && (
+                            <PressableScale
+                              onPress={() => void Linking.openURL(officielle)}
+                              hitSlop={6}
+                              accessibilityRole="link">
+                              <ThemedText type="small" style={{ color: theme.blaze }}>
+                                {t('regulation.seeRule')}
+                              </ThemedText>
+                            </PressableScale>
+                          )}
+                          {fiche && (
+                            <PressableScale
+                              onPress={() => void Linking.openURL(fiche)}
+                              hitSlop={6}
+                              accessibilityRole="link">
+                              <ThemedText type="small" style={{ color: theme.blaze }}>
+                                {t('regulation.inpnSheet')}
+                              </ThemedText>
+                            </PressableScale>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+                {regulation.stale && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('regulation.stale')}
+                  </ThemedText>
+                )}
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('regulation.disclaimer')}
+                </ThemedText>
+              </ThemedView>
+            </Animated.View>
+          )}
 
           {((w && wLabel) || weather?.daily) && (
             <Animated.View entering={enter(3)} style={styles.section}>
@@ -907,6 +1014,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // fixe : même orange que la couche zones (statut réglementé)
+  spotMarkerReglemente: {
+    backgroundColor: '#e67e22',
+  },
   // fixe : marqueur point d'eau potable sur la carte
   waterMarker: {
     width: 28,
@@ -1042,6 +1153,26 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderTopWidth: 1,
     paddingTop: Spacing.two,
+  },
+  regulationVerdict: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  regulationDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  regulationZone: {
+    gap: Spacing.one,
+    paddingLeft: Spacing.two,
+    borderLeftWidth: 2,
+    borderLeftColor: 'rgba(127, 127, 127, 0.25)', // fixe : filet neutre, lisible clair/sombre
+  },
+  regulationLinks: {
+    flexDirection: 'row',
+    gap: Spacing.three,
   },
   poiRowLabel: {
     flex: 1,

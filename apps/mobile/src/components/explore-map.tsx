@@ -1,5 +1,5 @@
 import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
-import { useImperativeHandle, useMemo, useRef, type Ref } from 'react';
+import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { haversineDistance, type LatLng } from '@epa/core';
@@ -7,10 +7,14 @@ import { EFFORT_LEVELS } from '@/components/effort-badge';
 import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
 import { TerrainLayer } from '@/components/terrain-layer';
+import { ZonesLayer } from '@/components/zones-layer';
+import { ZonesLegend } from '@/components/zones-legend';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ZoneInfoSheet } from '@/components/zone-info-sheet';
 import { Spacing } from '@/constants/theme';
 import type { TrailSummary } from '@/features/trails/api';
+import type { ZoneBounds } from '@/features/zones/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
 import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
@@ -91,6 +95,13 @@ export function ExploreMap({
   // pas une interaction) réutilise cette valeur pour relancer la recherche.
   const lastRadiusM = useRef(DEFAULT_RADIUS_M);
 
+  // Emprise courante servie à la couche zones, suivie à chaque fin de
+  // déplacement (le snap 0,5° du hook absorbe les micro-mouvements).
+  const [regionBounds, setRegionBounds] = useState<ZoneBounds>(() => {
+    const c = initialCenter ?? { lat: 45.9237, lng: 6.8694 };
+    return { west: c.lng - 0.15, south: c.lat - 0.15, east: c.lng + 0.15, north: c.lat + 0.15 };
+  });
+
   useImperativeHandle(ref, () => ({
     easeTo: (center: LatLng, zoomLevel?: number) => {
       swallow(
@@ -149,6 +160,9 @@ export function ExploreMap({
         ref={mapRef}
         style={styles.map}
         mapStyle={mapStyleUrl(styleId, dark)}
+        // Voir trail-map.tsx : le logo n'est pas exigé par la licence MIT du
+        // wrapper ; le bouton d'attribution des données, lui, reste affiché.
+        logo={false}
         onRegionDidChange={(event) => {
           const { userInteraction, center, bounds } = event.nativeEvent;
           // Rayon = demi-diagonale du viewport : plus on dézoome, plus la
@@ -157,6 +171,7 @@ export function ExploreMap({
           const [west, south, east, north] = bounds;
           lastRadiusM.current =
             haversineDistance({ lat: south, lng: west }, { lat: north, lng: east }) / 2;
+          setRegionBounds({ west, south, east, north });
           if (userInteraction) {
             const [lng, lat] = center;
             onUserMove({ lat, lng, radiusM: lastRadiusM.current });
@@ -172,6 +187,9 @@ export function ExploreMap({
 
         {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
         <TerrainLayer />
+
+        {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé. */}
+        <ZonesLayer bounds={regionBounds} />
 
         {selectedLine.length >= 2 && (
           <GeoJSONSource
@@ -283,11 +301,16 @@ export function ExploreMap({
         })}
       </MapLibreMap>
       <MapStyleToggle />
+      {/* Relevée au-dessus de la tab bar flottante ET du wordmark MapLibre
+          (dont le haut affleure ~132 pt sur cet écran). */}
+      <ZonesLegend bottom={140} />
       <MapControls
         onZoomIn={() => zoomBy(1)}
         onZoomOut={() => zoomBy(-1)}
         onRecenter={recenter}
       />
+      {/* Feuille des zones réglementées, ouverte par un appui sur un polygone. */}
+      <ZoneInfoSheet />
     </View>
   );
 }
