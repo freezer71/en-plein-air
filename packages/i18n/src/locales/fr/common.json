@@ -609,7 +609,10 @@
     "markerNoFix": "Position GPS indisponible — réessayez dans un instant.",
     "backToMarker": "{{name}} à {{distance}}",
     "stopReturn": "Quitter le retour",
-    "deleteMarker": "Supprimer ce point"
+    "deleteMarker": "Supprimer ce point",
+    "curtain": "Écran nuit",
+    "curtainHint": "Touchez l'écran pour le rallumer",
+    "curtainWake": "Rallumer l'écran"
   },
   "safety": {
     "emergencyNumber": "En cas d'urgence en montagne, composez le 112",

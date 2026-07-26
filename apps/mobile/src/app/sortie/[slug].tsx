@@ -66,6 +66,7 @@ import {
 } from '@/components/icons';
 import { EmergencyCard } from '@/components/emergency-card';
 import { OutingClock } from '@/components/outing-clock';
+import { ScreenCurtain } from '@/components/screen-curtain';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -162,6 +163,9 @@ export default function OutingScreen() {
   const [fix, setFix] = useState<LatLng | null>(null);
   // Panneau urgences (numéros + position), ouvert par la pilule sur la carte.
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  // Rideau d'économie d'écran : voile noir plein écran, le guidage continue
+  // derrière. Toujours retombé au réveil (jamais persisté).
+  const [curtainOn, setCurtainOn] = useState(false);
   // Zones réglementaires du secteur : sert à dire au randonneur qu'il se
   // trouve DANS une zone où le bivouac est interdit ou encadré. Le croisement
   // est local (polygones déjà en cache) — l'info reste donc disponible sans
@@ -494,6 +498,16 @@ export default function OutingScreen() {
       haptic.warning();
     }
   }, [showNight]);
+
+  // Réveil de sécurité : une alerte qui se lève (hors-sentier, nuit qui tombe)
+  // lève aussi le rideau. Une vibration derrière un écran noir laisserait le
+  // randonneur sans le message qui va avec — l'alerte doit être lisible.
+  useEffect(() => {
+    // Pas de cascade de rendus : le rideau est presque toujours déjà baissé à
+    // false, et React abandonne le rendu quand la valeur ne change pas.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (offTrack || showNight) setCurtainOn(false);
+  }, [offTrack, showNight]);
 
   // Marqueurs de la carte mémoïsés hors du rendu de l'écran : POI du sentier et
   // spots ne dépendent que de leurs données, les marqueurs perso que de la liste
@@ -832,6 +846,21 @@ export default function OutingScreen() {
             </PressableScale>
           )}
 
+          {/* Économie d'écran : baisse le rideau noir sur le guidage (le GPS,
+              le chrono et les alertes continuent derrière). */}
+          <PressableScale
+            onPress={() => setCurtainOn(true)}
+            haptic="selection"
+            testID="outing-curtain"
+            accessibilityLabel={t('outing.curtain')}
+            style={[
+              styles.curtainPill,
+              { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+            ]}>
+            <SunsetIcon size={16} color={theme.text} />
+            <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.curtain')}</Text>
+          </PressableScale>
+
           {/* Urgences : pilule haut-gauche (le coin est libre, IGN vit à
               droite) — ouvre la feuille numéros + position en un tap. */}
           <PressableScale
@@ -1044,6 +1073,12 @@ export default function OutingScreen() {
             </GestureDetector>
           </GestureHandlerRootView>
         </Modal>
+
+        {/* Rideau d'économie d'écran : DERNIER enfant, donc au-dessus de la
+            carte, des bandeaux et des pilules. Les Modal natifs (urgences,
+            marqueur) passeraient par-dessus — acceptable : on ne baisse le
+            rideau que volontairement, feuilles fermées. */}
+        <ScreenCurtain visible={curtainOn} onWake={() => setCurtainOn(false)} />
       </ThemedView>
     </GestureHandlerRootView>
   );
@@ -1126,6 +1161,25 @@ const styles = StyleSheet.create({
   markPill: {
     position: 'absolute',
     bottom: 96,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 1,
+    shadowColor: '#000000', // fixe : ombre portée
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  // Pilule « Écran nuit », en haut de la colonne bas-gauche (météo 44,
+  // marquer 96, rideau 148 : même pas de 52 que les deux autres).
+  curtainPill: {
+    position: 'absolute',
+    bottom: 148,
     left: 10,
     flexDirection: 'row',
     alignItems: 'center',
