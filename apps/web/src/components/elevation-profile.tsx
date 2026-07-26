@@ -1,12 +1,27 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+
+import { pointAtDistanceM, type LatLng } from "@epa/core";
+
+/** Point remonté pendant le survol, pour surligner la carte. */
+export interface ScrubPoint {
+  lat: number;
+  lng: number;
+  distanceM: number;
+  elevationM: number;
+}
 
 interface Props {
   /** Échantillons [distance_m, altitude_m]. */
   profile: [number, number][];
   /** Coupures d'étapes d'un trip (alongM) : repères ⛺ sur le profil. */
   cutsM?: number[];
+  /** Tracé carto, pour remonter lat/lng au point survolé. Optionnel : sans lui
+   *  le profil reste un graphe autonome (planificateur de trip, page trip). */
+  line?: LatLng[];
+  /** Point survolé (ou null à la sortie du graphe). */
+  onScrub?: (point: ScrubPoint | null) => void;
 }
 
 const WIDTH = 640;
@@ -17,9 +32,46 @@ const PAD = { top: 12, right: 8, bottom: 22, left: 44 };
  * Profil altimétrique : aire distance→altitude avec survol (règle + infobulle).
  * Une seule série — le titre la nomme, pas de légende.
  */
-export function ElevationProfile({ profile, cutsM }: Props) {
+export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  // Miroir de `hover` lisible sans attendre le rendu : le pointermove arrive
+  // des dizaines de fois par seconde, on veut sortir tout de suite quand
+  // l'échantillon survolé n'a pas changé.
+  const hoverRef = useRef<number | null>(null);
+
+  // pointAtDistanceM reparcourt toute la polyligne (cumul des distances
+  // haversine) à chaque appel. Le profil ne compte qu'une centaine
+  // d'échantillons : on mémoïse la position déjà résolue par index, le cache se
+  // remplit en quelques survols puis le geste devient gratuit. Vidé dès que le
+  // tracé ou le profil change, sinon on renverrait des points d'un autre sentier.
+  const positions = useMemo(() => new Map<number, LatLng | null>(), [profile, line]);
+
+  const emitScrub = useCallback(
+    (index: number) => {
+      if (!onScrub) return;
+      const sample = profile[index];
+      if (!sample) return;
+      let point = positions.get(index);
+      if (point === undefined) {
+        // Position de l'échantillon lui-même (et non d'une distance
+        // interpolée) : le cercle dessiné sur la courbe et le pointeur posé sur
+        // la carte désignent ainsi exactement le même endroit.
+        point = line ? pointAtDistanceM(line, sample[0]) : null;
+        positions.set(index, point);
+      }
+      // Pas de tracé (ou polyligne vide) : mieux vaut ne rien émettre qu'un
+      // point faux.
+      if (!point) return;
+      onScrub({
+        lat: point.lat,
+        lng: point.lng,
+        distanceM: sample[0],
+        elevationM: sample[1],
+      });
+    },
+    [profile, line, positions, onScrub],
+  );
 
   const onMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
@@ -37,10 +89,19 @@ export function ElevationProfile({ profile, cutsM }: Props) {
           best = i;
         }
       }
+      if (best === hoverRef.current) return;
+      hoverRef.current = best;
       setHover(best);
+      emitScrub(best);
     },
-    [profile],
+    [profile, emitScrub],
   );
+
+  const onLeave = useCallback(() => {
+    hoverRef.current = null;
+    setHover(null);
+    onScrub?.(null);
+  }, [onScrub]);
 
   if (profile.length < 2) return null;
 
@@ -76,7 +137,7 @@ export function ElevationProfile({ profile, cutsM }: Props) {
         role="img"
         aria-label={`Profil altimétrique de ${minEle.toFixed(0)} à ${maxEle.toFixed(0)} mètres`}
         onPointerMove={onMove}
-        onPointerLeave={() => setHover(null)}>
+        onPointerLeave={onLeave}>
         {/* Grille recessive : deux lignes d'altitude */}
         {[minEle, maxEle].map((e) => (
           <g key={e}>

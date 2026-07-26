@@ -1,16 +1,23 @@
 "use client";
 
-import type { BivouacSpot, TrailDetail, TrailPoi } from "@epa/api-client";
+import type {
+  BivouacSpot,
+  TrailDetail,
+  TrailPoi,
+  TrailReglementation,
+} from "@epa/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { defaultEntitlements, formatDurationMin, hasFeature } from "@epa/core";
+import { defaultEntitlements, formatDurationMin, hasFeature, toPolyline } from "@epa/core";
 
 import { EffortBadge } from "@/components/effort-badge";
-import { ElevationProfile } from "@/components/elevation-profile";
+import { ElevationProfile, type ScrubPoint } from "@/components/elevation-profile";
+import { EmergencyCard } from "@/components/emergency-card";
 import { FavoriteButton } from "@/components/favorite-button";
 import { TrailPoiMap } from "@/components/trail-poi-map";
+import { TrailRegulationCard } from "@/components/trail-regulation-card";
 import { WeatherWindows } from "@/components/weather-windows";
 import { api, fetchWithAuth, useSession } from "@/lib/web-session";
 
@@ -23,6 +30,8 @@ interface Props {
   initialTrail: TrailDetail;
   initialSpots: BivouacSpot[];
   initialPois: TrailPoi[];
+  /** null = réglementation indisponible : l'encart n'est pas rendu. */
+  initialReglementation: TrailReglementation | null;
 }
 
 /**
@@ -34,7 +43,12 @@ interface Props {
  * apparaît — la trace importée a exactement les mêmes fonctions qu'un sentier
  * du catalogue (guidage mobile, planification de trip, favori, checkpoints).
  */
-export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Props) {
+export function TrailDetailView({
+  initialTrail,
+  initialSpots,
+  initialPois,
+  initialReglementation,
+}: Props) {
   const router = useRouter();
   const user = useSession((s) => s.user);
   const [trail, setTrail] = useState(initialTrail);
@@ -125,6 +139,13 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
   const coords = geometry.coordinates.flat();
   const mid = coords[Math.floor(coords.length / 2)];
   const elevation = trail.elevationProfile?.[0]?.[1];
+
+  // Survol du profil altimétrique → pointeur sur le tracé. La polyligne est
+  // mémoïsée : son identité sert de clé au cache de positions du profil, qui
+  // repartirait de zéro à chaque re-rendu (donc à chaque mouvement de souris)
+  // si on la reconstruisait à la volée.
+  const [scrub, setScrub] = useState<ScrubPoint | null>(null);
+  const line = useMemo(() => toPolyline(geometry), [geometry]);
 
   const waterCount = pois.filter((p) => p.kind === "water").length;
   const campCount = pois.filter((p) => p.kind === "camp").length;
@@ -259,8 +280,27 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
         </dl>
 
         <div className="mt-10">
-          <TrailPoiMap slug={slug} geometry={geometry} spots={spots} pois={pois} />
+          <TrailPoiMap
+            slug={slug}
+            geometry={geometry}
+            spots={spots}
+            pois={pois}
+            highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
+          />
         </div>
+
+        {/* Le profil est collé à la carte : le survol n'a d'intérêt que si le
+            pointeur posé sur le tracé est visible en même temps — les deux
+            décrivent le même terrain et se lisent ensemble. */}
+        {trail.elevationProfile && trail.elevationProfile.length > 1 && (
+          <div className="mt-4 rounded-2xl border border-contour bg-paper-raised p-6">
+            <ElevationProfile
+              profile={trail.elevationProfile as [number, number][]}
+              line={line}
+              onScrub={setScrub}
+            />
+          </div>
+        )}
 
         <div className="mt-4 text-sm text-ink-soft">
           {(waterCount > 0 || campCount > 0) && (
@@ -296,13 +336,9 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
           )}
         </div>
 
-        {trail.elevationProfile && trail.elevationProfile.length > 1 && (
-          <div className="mt-10 rounded-2xl border border-contour bg-paper-raised p-6">
-            <ElevationProfile
-              profile={trail.elevationProfile as [number, number][]}
-            />
-          </div>
-        )}
+        <TrailRegulationCard reglementation={initialReglementation} />
+
+        <EmergencyCard />
 
         {mid && (
           <WeatherWindows
@@ -321,7 +357,7 @@ export function TrailDetailView({ initialTrail, initialSpots, initialPois }: Pro
             href="https://www.openstreetmap.org/copyright">
             OpenStreetMap
           </a>{" "}
-          (ODbL). En cas d&apos;urgence : 112.
+          (ODbL).
         </p>
       </div>
     </main>

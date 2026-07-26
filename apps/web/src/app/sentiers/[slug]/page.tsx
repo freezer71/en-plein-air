@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 
 import { TrailDetailClientFallback } from "@/components/trail-detail-client-fallback";
 import { TrailDetailView } from "@/components/trail-detail-view";
-import { getBivouacSpots, getTrail, getTrailPois } from "@/lib/api";
+import {
+  getBivouacSpots,
+  getTrail,
+  getTrailPois,
+  getTrailReglementation,
+} from "@/lib/api";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -28,10 +33,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SentierPage({ params }: Props) {
   const { slug } = await params;
-  const [trail, spots, pois] = await Promise.all([
+  const [trail, spots, pois, reglementation] = await Promise.all([
     getTrail(slug),
     getBivouacSpots(slug),
     getTrailPois(slug),
+    getTrailReglementation(slug),
   ]);
 
   // Le fetch serveur est anonyme : une trace privée revient null. On bascule
@@ -39,6 +45,11 @@ export default async function SentierPage({ params }: Props) {
   if (!trail) return <TrailDetailClientFallback slug={slug} />;
 
   return (
-    <TrailDetailView initialTrail={trail} initialSpots={spots} initialPois={pois} />
+    <TrailDetailView
+      initialTrail={trail}
+      initialSpots={spots}
+      initialPois={pois}
+      initialReglementation={reglementation}
+    />
   );
 }

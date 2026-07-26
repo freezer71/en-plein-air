@@ -66,3 +66,13 @@ export async function getTrailPois(slug: string) {
   });
   return res.data?.pois ?? [];
 }
+
+export async function getTrailReglementation(slug: string) {
+  const res = await api.GET("/trails/{slug}/reglementation", {
+    params: { path: { slug } },
+    next: { revalidate: 300 },
+  });
+  // null = réglementation indisponible (API muette) : l'encart ne s'affiche
+  // pas, plutôt que d'affirmer à tort « aucune zone ».
+  return res.data ?? null;
+}

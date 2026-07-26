@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
+import { ZonesToggle } from "@/lib/zones-layer";
 
 export interface MapTrail extends TrailCardData {
   startLat?: number;
@@ -75,6 +76,9 @@ function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new MapStyleToggle());
+  // Avant le "style.load" ci-dessous : les polygones zones restent sous le
+  // tracé sélectionné à chaque bascule de fond.
+  map.addControl(new ZonesToggle());
 
   if (withStart.length > 0) {
     const bounds = withStart.reduce(

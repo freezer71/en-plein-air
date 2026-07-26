@@ -1,13 +1,23 @@
 "use client";
 
-import type { BivouacSpot, TrailDetail, TrailPoi } from "@epa/api-client";
+import type {
+  BivouacSpot,
+  TrailDetail,
+  TrailPoi,
+  TrailReglementation,
+} from "@epa/api-client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { TrailDetailView } from "@/components/trail-detail-view";
 import { api, refreshSession, useSession } from "@/lib/web-session";
 
-type Loaded = { trail: TrailDetail; spots: BivouacSpot[]; pois: TrailPoi[] };
+type Loaded = {
+  trail: TrailDetail;
+  spots: BivouacSpot[];
+  pois: TrailPoi[];
+  reglementation: TrailReglementation | null;
+};
 type State = "loading" | "notfound" | Loaded;
 
 /**
@@ -31,16 +41,17 @@ export function TrailDetailClientFallback({ slug }: { slug: string }) {
         api.GET("/trails/{slug}", { params: { path: { slug } } }),
         api.GET("/trails/{slug}/bivouac-spots", { params: { path: { slug } } }),
         api.GET("/trails/{slug}/pois", { params: { path: { slug } } }),
+        api.GET("/trails/{slug}/reglementation", { params: { path: { slug } } }),
       ]);
     void (async () => {
-      let [t, s, p] = await load();
+      let [t, s, p, r] = await load();
       // Les routes sentier sont à auth optionnelle : un Bearer expiré n'y
       // provoque pas de 401 mais un résultat anonyme (trace privée = introuvable).
       // Le propriétaire connecté doit donc rafraîchir puis rejouer une fois avant
       // de conclure à une absence réelle.
       if (!t.data && status === "signedIn" && (await refreshSession())) {
         if (cancelled) return;
-        [t, s, p] = await load();
+        [t, s, p, r] = await load();
       }
       if (cancelled) return;
       if (!t.data) {
@@ -51,6 +62,7 @@ export function TrailDetailClientFallback({ slug }: { slug: string }) {
         trail: t.data,
         spots: s.data?.spots ?? [],
         pois: p.data?.pois ?? [],
+        reglementation: r.data ?? null,
       });
     })();
     return () => {
@@ -93,6 +105,7 @@ export function TrailDetailClientFallback({ slug }: { slug: string }) {
       initialTrail={state.trail}
       initialSpots={state.spots}
       initialPois={state.pois}
+      initialReglementation={state.reglementation}
     />
   );
 }
