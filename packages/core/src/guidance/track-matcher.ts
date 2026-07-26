@@ -7,6 +7,7 @@ import {
   type LocalXY,
 } from "../geo/index";
 import {
+  OFF_TRACK_ACCURACY_FACTOR,
   OFF_TRACK_ENTER_DELAY_MS,
   OFF_TRACK_ENTER_M,
   OFF_TRACK_EXIT_M,
@@ -27,9 +28,17 @@ const LOOKAHEAD_M = 20;
 const CONTINUITY_PENALTY_PER_M = 0.05;
 
 /**
+ * Facteur d'accuracy du seuil de sortie : le facteur d'entrée réduit dans le
+ * même rapport que les constantes historiques (35 / 50, soit 1,5 × 0,7), pour
+ * conserver une bande d'hystérésis de 30 % quelle que soit la précision.
+ */
+const OFF_TRACK_EXIT_ACCURACY_FACTOR = 1.05;
+
+/**
  * TrackMatcher projette chaque position GPS sur le tracé à suivre et produit
  * l'état de guidage : écart au tracé, distance restante, cap de la flèche,
- * alerte d'écart avec hystérésis spatiale (50 m / 35 m) et temporelle (15 s).
+ * alerte d'écart avec hystérésis spatiale (50 m / 35 m, élargie quand la
+ * précision du GPS se dégrade) et temporelle (15 s).
  *
  * L'instance est à conserver pendant toute la sortie : elle mémorise la
  * progression pour rester continue dans les lacets.
@@ -90,7 +99,7 @@ export class TrackMatcher {
       crossTrackDistance: bestDistance,
       remainingDistance: this.totalDistance - bestAlong,
       targetBearing: this.bearingAt(bestAlong),
-      offTrack: this.updateOffTrack(bestDistance, fix.timestamp),
+      offTrack: this.updateOffTrack(bestDistance, fix.timestamp, fix.accuracy),
     };
   }
 
@@ -106,16 +115,34 @@ export class TrackMatcher {
     return bearing(this.latLngAtAlong(from), this.latLngAtAlong(to));
   }
 
-  /** Hystérésis : > 50 m pendant 15 s pour entrer, < 35 m pour sortir. */
-  private updateOffTrack(distance: number, timestamp: number): boolean {
+  /**
+   * Hystérésis à seuils adaptés à la précision : > 50 m (ou 1,5 × accuracy)
+   * pendant 15 s pour entrer, < 35 m (ou 1,05 × accuracy) pour sortir.
+   *
+   * Les seuils sont recalculés à chaque fix : dès que la précision se
+   * rétablit, l'exigence revient aux constantes historiques (inchangées
+   * jusqu'à 33 m d'accuracy).
+   */
+  private updateOffTrack(
+    distance: number,
+    timestamp: number,
+    accuracy: number,
+  ): boolean {
+    // Une accuracy absurde (non finie, nulle ou négative) est traitée comme
+    // nulle : les seuils retombent sur leurs constantes plutôt que de partir
+    // en NaN, qui ferait taire l'alerte en silence.
+    const marge = Number.isFinite(accuracy) && accuracy > 0 ? accuracy : 0;
+    const enterM = Math.max(OFF_TRACK_ENTER_M, OFF_TRACK_ACCURACY_FACTOR * marge);
+    const exitM = Math.max(OFF_TRACK_EXIT_M, OFF_TRACK_EXIT_ACCURACY_FACTOR * marge);
+
     if (this.offTrack) {
-      if (distance < OFF_TRACK_EXIT_M) {
+      if (distance < exitM) {
         this.offTrack = false;
         this.exceededSince = null;
       }
       return this.offTrack;
     }
-    if (distance > OFF_TRACK_ENTER_M) {
+    if (distance > enterM) {
       if (this.exceededSince === null) {
         this.exceededSince = timestamp;
       } else if (timestamp - this.exceededSince >= OFF_TRACK_ENTER_DELAY_MS) {

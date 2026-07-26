@@ -81,6 +81,29 @@ export function angleDelta(fromDeg: number, toDeg: number): number {
   return d;
 }
 
+/** Pas de quantification du cap de la boussole, en degrés. */
+export const HEADING_STEP_DEG = 3;
+
+/**
+ * Cap de boussole filtré du bruit : retourne le cap précédent tant que la
+ * variation reste sous `stepDeg`, sinon le nouveau cap.
+ *
+ * La boussole du téléphone émet en continu des variations d'une fraction de
+ * degré. Retourner `prev` *à l'identique* (et non une valeur arrondie égale)
+ * permet à l'appelant de comparer par référence — un `setState` reçoit la même
+ * valeur et n'entraîne aucun rendu.
+ */
+export function quantizeHeading(
+  prev: number | null,
+  next: number,
+  stepDeg = HEADING_STEP_DEG,
+): number {
+  if (prev === null) return next;
+  // Écart angulaire, pour que le passage par le nord (359 → 1) reste un
+  // mouvement de 2° et non un saut de 358°.
+  return Math.abs(angleDelta(prev, next)) < stepDeg ? prev : next;
+}
+
 /**
  * Altitude interpolée linéairement à la distance d dans un profil
  * [distance cumulée, altitude], bornée aux extrémités (miroir TS du
@@ -251,6 +274,55 @@ export function pointInMultiPolygon(p: LatLng, coordinates: number[][][][]): boo
     if (!inHole) return true;
   }
   return false;
+}
+
+/** Emprise rectangulaire en degrés WGS84 (bornes incluses). */
+export interface GeoBounds {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
+/**
+ * Emprise englobant une géométrie GeoJSON MultiPolygon dont on passe le tableau
+ * `coordinates` (mêmes conventions que `pointInMultiPolygon`). Null si la
+ * géométrie ne contient aucune position.
+ *
+ * Seuls les anneaux extérieurs sont parcourus : les trous sont par définition
+ * intérieurs à leur anneau extérieur et ne peuvent pas élargir l'emprise — les
+ * ignorer évite aussi qu'une donnée incohérente venue d'une source externe ne
+ * dilate l'emprise.
+ *
+ * Sert de pré-filtre bon marché devant `pointInMultiPolygon` : comparer un
+ * point à quatre bornes coûte infiniment moins que le test de parité sur tous
+ * les anneaux d'une zone réglementaire.
+ */
+export function multiPolygonBounds(coordinates: number[][][][]): GeoBounds | null {
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const polygon of coordinates) {
+    const outer = polygon[0];
+    if (!outer) continue;
+    for (const position of outer) {
+      const lng = position[0];
+      const lat = position[1];
+      if (lng === undefined || lat === undefined) continue;
+      if (lng < west) west = lng;
+      if (lng > east) east = lng;
+      if (lat < south) south = lat;
+      if (lat > north) north = lat;
+    }
+  }
+  if (!Number.isFinite(west) || !Number.isFinite(south)) return null;
+  return { west, south, east, north };
+}
+
+/** Vrai si `p` est dans l'emprise `b`, bornes incluses. */
+export function boundsContainPoint(b: GeoBounds, p: LatLng): boolean {
+  return p.lng >= b.west && p.lng <= b.east && p.lat >= b.south && p.lat <= b.north;
 }
 
 /**

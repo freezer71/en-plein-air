@@ -26,6 +26,14 @@ export const OFF_TRACK_ENTER_M = 50;
 export const OFF_TRACK_EXIT_M = 35;
 export const OFF_TRACK_ENTER_DELAY_MS = 15_000;
 
+/**
+ * Facteur appliqué à la précision du fix pour élargir le seuil d'entrée en
+ * alerte. Sous couvert forestier ou en fond de vallée, l'`accuracy` grimpe à
+ * 50-100 m : l'écart mesuré au tracé est alors du bruit, pas une sortie de
+ * sentier. Les seuils fixes ne cèdent qu'au-delà de 33 m de précision.
+ */
+export const OFF_TRACK_ACCURACY_FACTOR = 1.5;
+
 // Moteur de matching position→tracé (implémenté en TDD sur des traces GPX
 // réelles). Ré-exporté ici pour que `guidance/index` soit le barrel du domaine.
 export * from "./track-matcher";

@@ -24,9 +24,9 @@ const HAIRPIN: LatLng[] = [
   pointAt(START, 0, 40),
 ];
 
-function fix(dx: number, dy: number, timestamp = 0) {
+function fix(dx: number, dy: number, timestamp = 0, accuracy = 5) {
   const p = pointAt(START, dx, dy);
-  return { lat: p.lat, lng: p.lng, timestamp, accuracy: 5 };
+  return { lat: p.lat, lng: p.lng, timestamp, accuracy };
 }
 
 describe("TrackMatcher — construction", () => {
@@ -185,5 +185,62 @@ describe("TrackMatcher — hystérésis d'écart au tracé", () => {
     m.update(fix(500, -60, 0));
     m.update(fix(500, -20, 5000));
     expect(m.update(fix(500, -60, 12_000)).offTrack).toBe(false);
+  });
+});
+
+describe("TrackMatcher — seuils d'écart adaptés à la précision GPS", () => {
+  it("ne crie pas à 60 m d'écart quand la précision est de 80 m", () => {
+    // Seuil d'entrée effectif : 1,5 × 80 = 120 m. Un écart de 60 m est dans
+    // le bruit du fix, même tenu 40 s.
+    const m = new TrackMatcher(HAIRPIN);
+    expect(m.update(fix(500, -60, 0, 80)).offTrack).toBe(false);
+    expect(m.update(fix(500, -60, 20_000, 80)).offTrack).toBe(false);
+    expect(m.update(fix(500, -60, 40_000, 80)).offTrack).toBe(false);
+  });
+
+  it("ne crie pas non plus à 120 m d'écart quand la précision est de 100 m", () => {
+    // Seuil effectif : 150 m.
+    const m = new TrackMatcher(HAIRPIN);
+    expect(m.update(fix(500, -120, 0, 100)).offTrack).toBe(false);
+    expect(m.update(fix(500, -120, 20_000, 100)).offTrack).toBe(false);
+    expect(m.update(fix(500, -120, 40_000, 100)).offTrack).toBe(false);
+  });
+
+  it("alerte quand même en précision dégradée si l'écart la dépasse", () => {
+    // 200 m d'écart pour un seuil de 120 m : le délai de 15 s s'applique
+    // toujours, mais l'alerte tombe.
+    const m = new TrackMatcher(HAIRPIN);
+    expect(m.update(fix(500, -200, 0, 80)).offTrack).toBe(false);
+    expect(m.update(fix(500, -200, 15_000, 80)).offTrack).toBe(true);
+  });
+
+  it("réévalue le seuil à chaque fix quand la précision se rétablit", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    // Précision de 80 m : 60 m d'écart n'arme rien.
+    expect(m.update(fix(500, -60, 0, 80)).offTrack).toBe(false);
+    // Le GPS retrouve 5 m de précision : le même écart repasse le seuil
+    // historique de 50 m et arme le compte à rebours.
+    expect(m.update(fix(500, -60, 20_000, 5)).offTrack).toBe(false);
+    expect(m.update(fix(500, -60, 36_000, 5)).offTrack).toBe(true);
+  });
+
+  it("laisse sortir de l'alerte quand la précision se dégrade", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, -60, 0, 5));
+    expect(m.update(fix(500, -60, 16_000, 5)).offTrack).toBe(true);
+    // Seuil de sortie effectif : 1,05 × 80 = 84 m. Un écart de 50 m mesuré
+    // avec 80 m de précision suffit à lever l'alerte — mieux vaut la lever à
+    // tort que la laisser hurler sur du bruit.
+    expect(m.update(fix(500, -50, 20_000, 80)).offTrack).toBe(false);
+  });
+
+  it("conserve la bande d'hystérésis en précision dégradée", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(500, -200, 0, 80));
+    expect(m.update(fix(500, -200, 16_000, 80)).offTrack).toBe(true);
+    // Bande 84–120 m : l'alerte tient.
+    expect(m.update(fix(500, -100, 20_000, 80)).offTrack).toBe(true);
+    // Sous 84 m : levée.
+    expect(m.update(fix(500, -80, 25_000, 80)).offTrack).toBe(false);
   });
 });
