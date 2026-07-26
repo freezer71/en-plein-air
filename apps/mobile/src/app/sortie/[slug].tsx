@@ -392,8 +392,10 @@ export default function OutingScreen() {
   // Position en continu → matcher → état de guidage.
   //
   // À la pause, on DÉGRADE l'abonnement (précision Balanced, cadence plus
-  // lâche) au lieu de le couper : la carte et la feuille Urgences gardent une
-  // position fraîche, pour un coût GPS minimal. En marche, `High` suffit —
+  // lâche) au lieu de le couper : la carte garde une position fraîche, pour un
+  // coût GPS minimal. SAUF si la feuille Urgences est ouverte — elle partage
+  // des coordonnées aux secours, une position d'urgence doit donc rester en
+  // pleine précision, pause ou pas. En marche, `High` suffit —
   // `BestForNavigation` est pensé pour la navigation véhicule branchée sur
   // secteur et vide la batterie en rando. Rappel : sur iOS seul
   // `distanceInterval` (distanceFilter) est pris en compte, `timeInterval` ne
@@ -409,49 +411,57 @@ export default function OutingScreen() {
         setPermissionDenied(true);
         return;
       }
-      const sub = await Location.watchPositionAsync(
-        paused
-          ? {
-              accuracy: Location.Accuracy.Balanced,
-              timeInterval: 5000,
-              distanceInterval: 5,
+      try {
+        const sub = await Location.watchPositionAsync(
+          paused && !emergencyOpen
+            ? {
+                accuracy: Location.Accuracy.Balanced,
+                timeInterval: 5000,
+                distanceInterval: 5,
+              }
+            : {
+                accuracy: Location.Accuracy.High,
+                timeInterval: 2000,
+                distanceInterval: 3,
+              },
+          (loc) => {
+            const point = {
+              lat: loc.coords.latitude,
+              lng: loc.coords.longitude,
+            };
+            setFix(point);
+            const accuracy = loc.coords.accuracy ?? 30;
+            lastFixRef.current = { point, accuracy, timestamp: loc.timestamp };
+            // Cap GPS (direction de déplacement) : -1 quand indisponible.
+            // « Collant » : on garde la dernière direction connue à l'arrêt,
+            // pour que le pointeur reste orienté.
+            if (loc.coords.heading != null && loc.coords.heading >= 0) {
+              setCourse(loc.coords.heading);
             }
-          : {
-              accuracy: Location.Accuracy.High,
-              timeInterval: 2000,
-              distanceInterval: 3,
-            },
-        (loc) => {
-          const point = {
-            lat: loc.coords.latitude,
-            lng: loc.coords.longitude,
-          };
-          setFix(point);
-          const accuracy = loc.coords.accuracy ?? 30;
-          lastFixRef.current = { point, accuracy, timestamp: loc.timestamp };
-          // Cap GPS (direction de déplacement) : -1 quand indisponible.
-          // « Collant » : on garde la dernière direction connue à l'arrêt,
-          // pour que le pointeur reste orienté.
-          if (loc.coords.heading != null && loc.coords.heading >= 0) {
-            setCourse(loc.coords.heading);
-          }
-          setGuidance(
-            matcher.update({
-              ...point,
-              timestamp: loc.timestamp,
-              accuracy,
-            }),
-          );
-        },
-      );
-      // Le cleanup a pu passer pendant l'await (démontage, ou simple bascule de
-      // `paused` qui re-déclenche l'effet) : on jette l'abonnement orphelin
-      // plutôt que de le publier dans la ref, sinon il fuite.
-      if (cancelled) {
-        sub.remove();
-        return;
+            setGuidance(
+              matcher.update({
+                ...point,
+                timestamp: loc.timestamp,
+                accuracy,
+              }),
+            );
+          },
+        );
+        // Le cleanup a pu passer pendant l'await (démontage, ou simple bascule
+        // de `paused` / `emergencyOpen` qui re-déclenche l'effet) : on jette
+        // l'abonnement orphelin plutôt que de le publier dans la ref, sinon il
+        // fuite.
+        if (cancelled) {
+          sub.remove();
+          return;
+        }
+        subscription.current = sub;
+      } catch {
+        // Localisation indisponible au niveau système (services coupés en
+        // cours de sortie) : même issue de secours que la permission refusée,
+        // le panneau propose d'ouvrir les réglages.
+        if (!cancelled) setPermissionDenied(true);
       }
-      subscription.current = sub;
     })();
 
     return () => {
@@ -459,7 +469,7 @@ export default function OutingScreen() {
       subscription.current?.remove();
       subscription.current = null;
     };
-  }, [matcher, paused]);
+  }, [matcher, paused, emergencyOpen]);
 
   // À l'arrêt, le filtre de distance du watcher ci-dessus retient les fix : sans
   // updates répétés, l'hystérésis temporelle du TrackMatcher ne confirme
@@ -695,9 +705,16 @@ export default function OutingScreen() {
         {/* Header masqué sous le rideau : il vit hors du ThemedView, donc le
             voile ne peut pas le couvrir, et un bandeau clair en haut ruinerait
             la vision nocturne. Le saut de layout de la carte au réveil est le
-            prix du noir intégral. */}
+            prix du noir intégral. Geste de retour coupé aussi : sinon le swipe
+            de bord reste actif sous le voile et un frottement en poche dépile
+            le guidage. */}
         <Stack.Screen
-          options={{ title: trail.name, headerBackTitle: '', headerShown: !curtainOn }}
+          options={{
+            title: trail.name,
+            headerBackTitle: '',
+            headerShown: !curtainOn,
+            gestureEnabled: !curtainOn,
+          }}
         />
 
         <View style={styles.mapContainer}>
