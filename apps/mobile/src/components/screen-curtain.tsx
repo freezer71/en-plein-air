@@ -12,9 +12,15 @@ import { t } from '@/lib/i18n';
  * plein écran — sur une dalle OLED, un pixel noir n'est pas allumé, la
  * consommation d'affichage tombe donc quasiment à zéro.
  *
- * Le keep-awake reste actif : l'écran ne se verrouille pas, il s'éteint
- * seulement visuellement. Le GPS, le chrono et les alertes continuent de
- * tourner derrière le voile. Un tap n'importe où réveille l'écran.
+ * Tant que le chrono tourne, le keep-awake de l'écran de sortie est actif : le
+ * téléphone ne se verrouille pas, il s'éteint seulement visuellement, et le
+ * GPS, le chrono et les alertes continuent de tourner derrière le voile. Un tap
+ * n'importe où réveille l'écran.
+ *
+ * Le voile ne crée PAS ce keep-awake et ne peut pas le garantir : à la pause,
+ * l'écran de sortie le relâche et l'OS reprend son verrouillage automatique.
+ * L'appelant doit donc laisser tomber le rideau dès qu'il coupe le keep-awake
+ * (sinon le tap de réveil atterrit sur l'écran de verrouillage).
  */
 export function ScreenCurtain({
   visible,

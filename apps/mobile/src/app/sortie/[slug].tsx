@@ -502,12 +502,16 @@ export default function OutingScreen() {
   // Réveil de sécurité : une alerte qui se lève (hors-sentier, nuit qui tombe)
   // lève aussi le rideau. Une vibration derrière un écran noir laisserait le
   // randonneur sans le message qui va avec — l'alerte doit être lisible.
+  // La pause le lève aussi : elle relâche le keep-awake (voir plus haut), donc
+  // l'OS éteint puis verrouille l'écran et le tap de réveil tomberait sur
+  // l'écran de verrouillage. Sans keep-awake, le rideau n'a plus de raison
+  // d'être — il ne ferait que piéger l'utilisateur.
   useEffect(() => {
     // Pas de cascade de rendus : le rideau est presque toujours déjà baissé à
     // false, et React abandonne le rendu quand la valeur ne change pas.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (offTrack || showNight) setCurtainOn(false);
-  }, [offTrack, showNight]);
+    if (offTrack || showNight || paused) setCurtainOn(false);
+  }, [offTrack, showNight, paused]);
 
   // Marqueurs de la carte mémoïsés hors du rendu de l'écran : POI du sentier et
   // spots ne dépendent que de leurs données, les marqueurs perso que de la liste
@@ -688,7 +692,13 @@ export default function OutingScreen() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <ThemedView style={styles.container}>
-        <Stack.Screen options={{ title: trail.name, headerBackTitle: '' }} />
+        {/* Header masqué sous le rideau : il vit hors du ThemedView, donc le
+            voile ne peut pas le couvrir, et un bandeau clair en haut ruinerait
+            la vision nocturne. Le saut de layout de la carte au réveil est le
+            prix du noir intégral. */}
+        <Stack.Screen
+          options={{ title: trail.name, headerBackTitle: '', headerShown: !curtainOn }}
+        />
 
         <View style={styles.mapContainer}>
           <TrailMap
@@ -847,19 +857,23 @@ export default function OutingScreen() {
           )}
 
           {/* Économie d'écran : baisse le rideau noir sur le guidage (le GPS,
-              le chrono et les alertes continuent derrière). */}
-          <PressableScale
-            onPress={() => setCurtainOn(true)}
-            haptic="selection"
-            testID="outing-curtain"
-            accessibilityLabel={t('outing.curtain')}
-            style={[
-              styles.curtainPill,
-              { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
-            ]}>
-            <SunsetIcon size={16} color={theme.text} />
-            <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.curtain')}</Text>
-          </PressableScale>
+              le chrono et les alertes continuent derrière). Masquée à la pause :
+              le keep-awake y est relâché, l'écran se verrouillerait sous le
+              voile et le tap de réveil tomberait sur l'écran de verrouillage. */}
+          {!paused && (
+            <PressableScale
+              onPress={() => setCurtainOn(true)}
+              haptic="selection"
+              testID="outing-curtain"
+              accessibilityLabel={t('outing.curtain')}
+              style={[
+                styles.curtainPill,
+                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+              ]}>
+              <SunsetIcon size={16} color={theme.text} />
+              <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.curtain')}</Text>
+            </PressableScale>
+          )}
 
           {/* Urgences : pilule haut-gauche (le coin est libre, IGN vit à
               droite) — ouvre la feuille numéros + position en un tap. */}
