@@ -1,4 +1,4 @@
-import { forwardRef, memo, useImperativeHandle, useState } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -36,7 +36,11 @@ interface Props {
   pois: TrailPoi[] | null;
   /** Distance parcourue le long du tracé (null tant que pas de fix GPS). */
   traveledM: number | null;
-  /** Heure courante « YYYY-MM-DDTHH:MM » — injectable pour les tests. */
+  /**
+   * Heure courante « YYYY-MM-DDTHH:MM » — injectable pour les tests. Non
+   * fournie, la feuille tient sa propre heure tant qu'elle est ouverte (voir
+   * `tickNow` plus bas) ; fournie, elle reste prioritaire.
+   */
   now?: string;
 }
 
@@ -59,6 +63,8 @@ const CLOSED = H_HIGH;
 const FLING = 700;
 const OPEN_SPRING = { damping: 22, stiffness: 220, mass: 0.7 } as const;
 const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
+/** Cadence de l'horloge interne de la feuille ouverte, en ms (voir `tickNow`). */
+const TICK_MS = 30_000;
 
 type Snap = 'collapsed' | 'expanded';
 
@@ -79,11 +85,13 @@ type Snap = 'collapsed' | 'expanded';
  * l'écran de guidage se re-rend à chaque fix GPS, et sans cela la feuille — même
  * fermée — refaisait tout son travail de hooks une fois par seconde. Ses props
  * sont volontairement stables entre deux fix (distance parcourue arrondie côté
- * appelant), donc le re-rendu n'a lieu que quand l'affichage change vraiment.
+ * appelant), donc le re-rendu n'a lieu que quand l'affichage change vraiment. La
+ * contrepartie — plus d'horloge extérieure pour le « jour restant » — est prise
+ * en charge par le tick interne de 30 s, actif seulement feuille ouverte.
  */
 export const GuidanceWeatherSheet = memo(
   forwardRef<GuidanceWeatherSheetHandle, Props>(function GuidanceWeatherSheet(
-    { weather, spots, pois, traveledM, now = localNowIso() },
+    { weather, spots, pois, traveledM, now },
     ref,
   ) {
     const theme = useTheme();
@@ -94,10 +102,26 @@ export const GuidanceWeatherSheet = memo(
     const ty = useSharedValue(CLOSED);
     const startY = useSharedValue(0);
 
+    // Horloge interne de la feuille : sous `memo`, ses props ne bougent plus
+    // entre deux fix GPS, donc plus rien ne rafraîchissait le « jour restant »
+    // d'une feuille laissée ouverte à l'arrêt. Un tick de 30 s suffit (la valeur
+    // s'affiche à la minute) et ne vit que pendant que la feuille est montée :
+    // fermée, elle ne consomme rien.
+    const [tickNow, setTickNow] = useState(() => localNowIso());
+    useEffect(() => {
+      if (!mounted) return;
+      const id = setInterval(() => setTickNow(localNowIso()), TICK_MS);
+      return () => clearInterval(id);
+    }, [mounted]);
+    const nowIso = now ?? tickNow;
+
     useImperativeHandle(ref, () => ({
       open: () => {
         setMounted(true);
         setSnap('collapsed');
+        // Réveil : l'heure est remise à jour à l'ouverture, sans attendre le
+        // premier tick.
+        setTickNow(localNowIso());
         ty.value = withSpring(COLLAPSED, OPEN_SPRING);
       },
     }));
@@ -161,7 +185,7 @@ export const GuidanceWeatherSheet = memo(
 
     const current = weather?.current;
     const info = current ? weatherCodeInfo(current.weatherCode) : null;
-    const daylight = daylightLeft(weather, now);
+    const daylight = daylightLeft(weather, nowIso);
     const dim = daylight.nightSoon || daylight.nightFallen;
     const nextSpot =
       traveledM != null && spots?.length ? nextBivouacSpot(traveledM, spots) : null;
