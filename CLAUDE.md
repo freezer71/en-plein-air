@@ -65,7 +65,7 @@ Ne jamais éditer `schema.d.ts` à la main.
 
 ## Backend Go (`services/api`)
 
-- Binaires : `cmd/api` (serveur), `cmd/seed` (import OSM pilote), `cmd/backfill-spots`.
+- Binaires : `cmd/api` (serveur), `cmd/seed` (import OSM pilote), `cmd/backfill-spots`, `cmd/import-zones` (zones réglementaires bivouac depuis le WFS Géoplateforme/INPN, règles des parcs nationaux curées dans `internal/zones/regles.go` — `make import-zones`, prérequis de déploiement comme le seed).
 - Assemblage dans `internal/httpserver/server.go` : `New(cfg, pool, authSvc)`, routeur **chi v5**, tout sous `/v1` sauf `/health`. Sans `DATABASE_URL`, l'API démarre en mode dégradé (routes métier et auth non montées) — c'est voulu pour le dev.
 - Pattern par domaine (`internal/<domaine>/`) : `handlers.go` expose `NewHandler(store).Mount(r, requireAuth[, requireAdmin])`, persistance dans `store_pg.go` (pgx v5). Seul `auth` a une interface `Store` ; `trails`/`trips` utilisent un `*PgStore` concret et n'abstraient par interface que les dépendances **externes** (`ElevationFetcher`, `geocode.Fetcher`, `IdentityVerifier`…) pour injecter des fakes en test.
 - Erreurs : sentinelles par domaine (`trails.ErrNotFound`, `auth.ErrEmailTaken`…) comparées via `errors.Is` ; réponse JSON uniforme `{"code": "...", "message": "..."}` avec codes stables (`invalid_near`, `not_found`…). Côté auth, ne jamais divulguer de détail permettant l'énumération de comptes (login échoue toujours en `invalid_credentials`).

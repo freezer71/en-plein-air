@@ -14,6 +14,7 @@ import (
 	"enpleinair/api/internal/trails"
 	"enpleinair/api/internal/trips"
 	"enpleinair/api/internal/weather"
+	"enpleinair/api/internal/zones"
 )
 
 // New construit le routeur HTTP de l'API. pool et authSvc peuvent être nil
@@ -52,6 +53,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 				trails.NewAdminHandler(trailStore, nil, nil).
 					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 				trips.NewHandler(trips.NewPgStore(pool)).Mount(r, authHandler.RequireAuth)
+				zones.NewHandler(zones.NewPgStore(pool)).Mount(r, authHandler.OptionalAuth)
 			}
 		}
 		// Jalons suivants : outings, shares, live, packs

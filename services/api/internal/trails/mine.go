@@ -432,7 +432,12 @@ func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 	}
 	trail.EnrichmentStatus = status
 
-	// Réponse composée des données déjà en main (voir create).
+	// Réponse composée des données déjà en main (voir create) — sauf les
+	// spots, relus filtrés : le calcul brut peut en poser en zone interdite,
+	// la lecture les écarte et marque ceux en zone réglementée.
+	if filtres, err := h.store.ListBivouacSpots(r.Context(), trail.Slug, userID); err == nil {
+		spots = filtres
+	}
 	writeJSON(w, http.StatusOK, MineDetail{Detail: trail, BivouacSpots: spots, Pois: pois})
 }
 

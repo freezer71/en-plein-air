@@ -39,6 +39,11 @@ type BivouacSpot struct {
 	SlopePct   *float64 `json:"slopePct,omitempty"`
 	WaterDistM *int     `json:"waterDistM,omitempty"`
 	Score      float64  `json:"score"`
+	// Reglemente : l'emplacement tombe dans une zone où le bivouac est
+	// réglementé (toléré sous conditions — cœur de parc, APB…). Posé à la
+	// lecture par croisement avec zones_bivouac, jamais stocké ; les
+	// emplacements en zone interdite ne sont, eux, jamais servis.
+	Reglemente bool `json:"reglemente,omitempty"`
 }
 
 // --- Store ---
@@ -114,11 +119,19 @@ func (s *PgStore) ListBivouacSpots(ctx context.Context, slug, viewerID string) (
 	if err := s.trailExists(ctx, slug, viewerID); err != nil {
 		return nil, err
 	}
+	// Croisement avec les zones réglementaires : suggérer un bivouac dans une
+	// réserve serait une faute — les spots en zone « interdit » sont écartés,
+	// ceux en zone « reglemente » sont marqués (toléré sous conditions). Fait
+	// à la lecture, pas au calcul : toujours juste après un ré-import de zones.
 	rows, err := s.pool.Query(ctx, `
 		SELECT ST_Y(b.geom), ST_X(b.geom), b.along_m, b.elevation_m,
-			b.slope_pct, b.water_dist_m, b.score
+			b.slope_pct, b.water_dist_m, b.score,
+			EXISTS (SELECT 1 FROM zones_bivouac z
+				WHERE z.statut = 'reglemente' AND ST_Intersects(z.geom, b.geom))
 		FROM bivouac_spots b JOIN trails t ON t.id = b.trail_id
 		WHERE t.slug = $1
+		  AND NOT EXISTS (SELECT 1 FROM zones_bivouac z
+			WHERE z.statut = 'interdit' AND ST_Intersects(z.geom, b.geom))
 		ORDER BY b.along_m`,
 		slug)
 	if err != nil {
@@ -130,7 +143,7 @@ func (s *PgStore) ListBivouacSpots(ctx context.Context, slug, viewerID string) (
 	for rows.Next() {
 		var b BivouacSpot
 		if err := rows.Scan(&b.Lat, &b.Lng, &b.AlongM, &b.ElevationM,
-			&b.SlopePct, &b.WaterDistM, &b.Score); err != nil {
+			&b.SlopePct, &b.WaterDistM, &b.Score, &b.Reglemente); err != nil {
 			return nil, err
 		}
 		out = append(out, b)

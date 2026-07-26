@@ -47,7 +47,11 @@ func newTestStore(t *testing.T) (*PgStore, *pgxpool.Pool) {
 	if err := goose.Up(sqlDB, "../../migrations"); err != nil {
 		t.Fatalf("migrations : %v", err)
 	}
-	for _, stmt := range []string{`TRUNCATE users CASCADE`, `TRUNCATE trails CASCADE`, fixturesSQL} {
+	// zones_bivouac n'a pas de FK vers trails : sans TRUNCATE explicite, les
+	// fixtures du package zones (posées sur le même secteur de Chamonix)
+	// filtreraient les spots bivouac de ces tests au gré de l'ordre d'exécution.
+	for _, stmt := range []string{`TRUNCATE users CASCADE`, `TRUNCATE trails CASCADE`,
+		`TRUNCATE zones_bivouac`, fixturesSQL} {
 		if _, err := sqlDB.Exec(stmt); err != nil {
 			t.Fatalf("fixtures : %v", err)
 		}

@@ -983,7 +983,10 @@ paths:
       summary: Emplacements de bivouac suggérés le long du tracé
       description: >
         Emplacements standardisés calculés automatiquement : pente locale
-        faible, ni trop proche ni trop loin d'un cours d'eau.
+        faible, ni trop proche ni trop loin d'un cours d'eau. Les emplacements
+        situés dans une zone où le bivouac est interdit (réserves, cœurs de
+        parcs interdits…) sont écartés ; ceux en zone réglementée sont
+        marqués `reglemente`.
       tags: [trails]
       security:
         - {}
@@ -1007,6 +1010,35 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/BivouacSpot"
+        "404":
+          $ref: "#/components/responses/Error"
+  /trails/{slug}/reglementation:
+    get:
+      operationId: getTrailReglementation
+      summary: Réglementation bivouac le long du tracé
+      description: >
+        Zones réglementées (cœurs de parcs nationaux, réserves naturelles,
+        arrêtés de protection de biotope…) que le tracé traverse, avec le
+        verdict le plus restrictif. Hors zone signalée : pas d'interdiction
+        nationale connue — les arrêtés municipaux restent à vérifier
+        localement.
+      tags: [trails]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Zones traversées, les plus restrictives d'abord
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrailReglementation"
         "404":
           $ref: "#/components/responses/Error"
   /trails/{slug}/checkpoints:
@@ -1168,6 +1200,36 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
         "502":
+          $ref: "#/components/responses/Error"
+  /zones-bivouac:
+    get:
+      operationId: listZonesBivouac
+      summary: Zones réglementées bivouac croisant une emprise (couche carte)
+      description: >
+        Zones où le bivouac est interdit ou réglementé (périmètres des espaces
+        protégés INPN, simplifiés ~50 m), servies en GeoJSON pour l'overlay
+        carte des clients. Les properties de chaque Feature reprennent
+        ZoneBivouac (id, type, statut, nomSite, regle, urlOfficielle,
+        urlFiche) : de quoi colorer et remplir un popup sans second appel.
+      tags: [zones]
+      parameters:
+        - name: bbox
+          in: query
+          required: true
+          description: >
+            Emprise « minLng,minLat,maxLng,maxLat » (WGS84), 4 deg² maximum —
+            les clients chargent par tuiles snappées, jamais la France
+            entière.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: FeatureCollection GeoJSON (MultiPolygons simplifiés, WGS84)
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
           $ref: "#/components/responses/Error"
   /admin/trails:
     post:
@@ -1640,6 +1702,56 @@ components:
         score:
           type: number
           description: Qualité de l'emplacement (0 à 1)
+        reglemente:
+          type: boolean
+          description: >
+            Présent et true si l'emplacement tombe dans une zone où le bivouac
+            est réglementé (toléré sous conditions — cœur de parc national,
+            arrêté de biotope…). Les emplacements en zone interdite ne sont
+            jamais renvoyés.
+    ZoneStatut:
+      type: string
+      enum: [interdit, reglemente, info]
+      description: >
+        Statut bivouac d'une zone. Volontairement pas de statut « autorisé » :
+        hors zone connue, l'absence d'interdiction nationale ne préjuge pas
+        des arrêtés municipaux ou préfectoraux.
+    ZoneBivouac:
+      type: object
+      required: [id, type, statut, nomSite, regle]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [pn_coeur, pn_adhesion, rnn, rnr, rnc, rb, rncfs, apb]
+          description: Famille d'espace protégé (cœur de parc national, réserve…)
+        statut:
+          $ref: "#/components/schemas/ZoneStatut"
+        nomSite:
+          type: string
+        regle:
+          type: string
+          description: Résumé de la règle applicable, prêt à afficher
+        urlOfficielle:
+          type: string
+          description: Règlement officiel du parc (zones curées uniquement)
+        urlFiche:
+          type: string
+          description: Fiche INPN de l'espace protégé
+    TrailReglementation:
+      type: object
+      required: [verdict, zones]
+      properties:
+        verdict:
+          type: string
+          enum: [interdit, reglemente, info, aucune]
+          description: Statut le plus restrictif des zones traversées
+        zones:
+          type: array
+          items:
+            $ref: "#/components/schemas/ZoneBivouac"
     UserTrailDetail:
       description: >-
         Détail d'une trace importée : le sentier (forme catalogue, avec

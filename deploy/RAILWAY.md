@@ -86,6 +86,15 @@ réimporter le catalogue :
 DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/backfill-spots
 ```
 
+Les zones réglementaires bivouac (couche carte + encart des fiches) viennent
+d'un import séparé, idempotent, à relancer de temps en temps (les périmètres
+INPN évoluent au rythme des décrets) :
+```bash
+DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/import-zones
+```
+Sans cet import, la table `zones_bivouac` est vide : la couche carte ne montre
+rien et toutes les fiches annoncent « aucune interdiction nationale connue ».
+
 ## 6. Repointer les fronts
 
 Mettre à jour les variables d'environnement des apps (là où elles sont déployées) :
