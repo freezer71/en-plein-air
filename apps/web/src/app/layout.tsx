@@ -54,10 +54,14 @@ export default function RootLayout({
         <div className="flex flex-1 flex-col">{children}</div>
         <footer className="border-t border-contour bg-paper-sunken/60">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-xs text-ink-faint">
-            {/* Lockup co-brandé : tuile pixel Kouma Labs adaptative (sombre sur
-                fond clair, claire sur fond sombre) ╱ tuile icône En Plein Air.
-                La bordure `contour` empêche la tuile crème du produit de se
-                fondre dans le papier en thème clair. */}
+            {/* Lockup co-brandé : tuile pixel Kouma Labs ╱ tuile icône En Plein
+                Air. La tuile Kouma suit le thème — variante CLAIRE (tuile
+                blanche, pixels encre) en thème clair, variante SOMBRE (tuile
+                noire, pixels clairs) en thème sombre — et non l'inverse : elle
+                doit s'accorder au papier, pas trancher dessus, sans quoi elle
+                jure à côté de la tuile crème du produit. Cette dernière est fixe
+                (c'est l'icône de l'app, elle ne s'inverse pas), et la bordure
+                `contour` empêche les deux de se fondre dans le papier. */}
             <a
               href="https://koumalabs.org"
               target="_blank"
@@ -65,7 +69,7 @@ export default function RootLayout({
               className="flex items-center gap-2 text-ink transition-opacity hover:opacity-70"
               aria-label="En Plein Air, un produit Kouma Labs">
               <img
-                src="/koumalabs/logo-mark-square-pixel.svg"
+                src="/koumalabs/logo-mark-square-pixel-light.svg"
                 alt=""
                 aria-hidden
                 width={24}
@@ -73,7 +77,7 @@ export default function RootLayout({
                 className="rounded-[22%] border border-contour dark:hidden"
               />
               <img
-                src="/koumalabs/logo-mark-square-pixel-light.svg"
+                src="/koumalabs/logo-mark-square-pixel.svg"
                 alt=""
                 aria-hidden
                 width={24}

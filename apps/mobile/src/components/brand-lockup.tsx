@@ -16,11 +16,12 @@ const TILE = 30;
 
 /**
  * Lockup co-brandé du pied de l'écran Profil : tuile Kouma Labs ╱ icône
- * En Plein Air, l'équivalent mobile du footer du site. La tuile Kouma bascule
- * (pixels clairs sur fond sombre en thème clair, et inversement) exactement
- * comme la paire de SVG du web ; l'icône produit garde son fond crème dans les
- * deux thèmes — la bordure `contour` commune l'empêche de se fondre dans le
- * papier en thème clair.
+ * En Plein Air, l'équivalent mobile du footer du site. La tuile Kouma suit le
+ * thème comme sur le web — variante CLAIRE (tuile blanche, pixels encre) en
+ * thème clair, variante SOMBRE en thème sombre — et non l'inverse : elle doit
+ * s'accorder au papier, pas trancher dessus, sans quoi elle jure à côté de la
+ * tuile crème du produit. Cette dernière est fixe (c'est l'icône de l'app), et
+ * la bordure `contour` commune empêche les deux de se fondre dans le papier.
  */
 export function BrandLockup() {
   const theme = useTheme();
@@ -37,8 +38,8 @@ export function BrandLockup() {
       <Image
         source={
           scheme === 'dark'
-            ? require('@/assets/lockup/kouma-mark-light.png')
-            : require('@/assets/lockup/kouma-mark.png')
+            ? require('@/assets/lockup/kouma-mark.png')
+            : require('@/assets/lockup/kouma-mark-light.png')
         }
         accessible={false}
         style={[styles.tile, { borderColor: theme.contour }]}
