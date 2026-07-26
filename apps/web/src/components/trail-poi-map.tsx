@@ -4,7 +4,7 @@ import type { BivouacSpot, Checkpoint, CheckpointKind, TrailPoi } from "@epa/api
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { api, useSession } from "@/lib/web-session";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
@@ -19,6 +19,12 @@ interface Props {
   pois: TrailPoi[];
   /** Point à surligner sur le tracé (survol du profil altimétrique). */
   highlightPoint?: { lat: number; lng: number } | null;
+  /** Bloc inséré entre le canevas de carte et le panneau checkpoints.
+   *  Existe pour le profil altimétrique : survoler le profil pose un pointeur
+   *  sur la carte, les deux doivent donc être visibles ensemble. Rendu après le
+   *  panneau, il s'en retrouvait décalé de la hauteur de celui-ci et sortait de
+   *  l'écran — la fonctionnalité devenait inutilisable. */
+  underMap?: ReactNode;
 }
 
 export const CHECKPOINT_KINDS: { kind: CheckpointKind; emoji: string; label: string }[] = [
@@ -37,7 +43,14 @@ const kindMeta = (kind: string) =>
  * Carte de la fiche sentier : tracé, spots bivouac suggérés (⛺ vert) et
  * checkpoints personnels — posés d'un clic en mode ajout.
  */
-export function TrailPoiMap({ slug, geometry, spots, pois, highlightPoint }: Props) {
+export function TrailPoiMap({
+  slug,
+  geometry,
+  spots,
+  pois,
+  highlightPoint,
+  underMap,
+}: Props) {
   const router = useRouter();
   const status = useSession((s) => s.status);
   const container = useRef<HTMLDivElement>(null);
@@ -264,6 +277,8 @@ export function TrailPoiMap({ slug, geometry, spots, pois, highlightPoint }: Pro
           adding ? "cursor-crosshair" : ""
         }`}
       />
+
+      {underMap}
 
       <div className="mt-4 rounded-2xl border border-contour bg-paper-raised p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

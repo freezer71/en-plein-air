@@ -24,21 +24,55 @@ interface Props {
   onScrub?: (point: ScrubPoint | null) => void;
 }
 
-const WIDTH = 640;
-const HEIGHT = 180;
+// Hauteur fixe en pixels : le graphe doit rester lisible d'un coup d'œil avec
+// la carte au-dessus (survoler l'un pointe sur l'autre). Un viewBox à ratio
+// constant étiré en `w-full` faisait grandir la hauteur avec la largeur de la
+// fenêtre — 540 px sur un grand écran, la carte passait hors champ.
+const HEIGHT = 190;
+// Largeur du viewBox avant la première mesure (SSR et premier rendu client).
+// On dessine quand même : le graphe fait partie du HTML servi, quitte à être
+// brièvement mis à l'échelle par `w-full` avant que le ResizeObserver ne
+// rétablisse l'échelle 1.
+const FALLBACK_WIDTH = 640;
 const PAD = { top: 12, right: 8, bottom: 22, left: 44 };
 
 /**
  * Profil altimétrique : aire distance→altitude avec survol (règle + infobulle).
  * Une seule série — le titre la nomme, pas de légende.
+ *
+ * Comme la version mobile, on dessine en pixels réels : la largeur du
+ * conteneur est mesurée et injectée dans le viewBox, dont la hauteur est fixe.
+ * L'échelle du SVG vaut donc 1 — les `<text>` (« 0 km », « 2404 m ») gardent
+ * leur taille sans être déformés, ce qu'un `preserveAspectRatio="none"` sur un
+ * viewBox de largeur constante aurait fait (étirement horizontal ~1,5×).
  */
 export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
   const [hover, setHover] = useState<number | null>(null);
   // Miroir de `hover` lisible sans attendre le rendu : le pointermove arrive
   // des dizaines de fois par seconde, on veut sortir tout de suite quand
   // l'échantillon survolé n'a pas changé.
   const hoverRef = useRef<number | null>(null);
+
+  // Largeur réelle du conteneur : le SVG est redessiné à cette largeur à chaque
+  // redimensionnement (fenêtre, colonne, zoom du navigateur). Ref de rappel
+  // plutôt que ref + effet, parce que le composant peut ne rien rendre du tout
+  // (profil trop court) : l'observation démarre pile quand la figure existe et
+  // s'arrête avec elle. Le ResizeObserver émet une première fois dès
+  // `observe()`, la largeur de repli est donc remplacée sans attendre un
+  // « resize ».
+  const measureRef = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? 0;
+      // Largeur nulle (conteneur masqué, onglet en arrière-plan…) : on garde la
+      // dernière largeur connue plutôt que de produire un tracé dégénéré.
+      if (w > 0) setWidth(Math.round(w));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // pointAtDistanceM reparcourt toute la polyligne (cumul des distances
   // haversine) à chaque appel. Le profil ne compte qu'une centaine
@@ -76,11 +110,15 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
   const onMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect || profile.length === 0) return;
+      if (!rect || rect.width === 0 || profile.length === 0) return;
+      // Passage écran → viewBox. À l'échelle 1 (cas nominal) `rect.width` vaut
+      // `width` et le ratio se simplifie en `e.clientX - rect.left` ; on garde
+      // la division pour rester juste pendant la frame où la mesure est encore
+      // en retard sur un redimensionnement.
       const xRatio = (e.clientX - rect.left) / rect.width;
-      const x = xRatio * WIDTH;
+      const x = xRatio * width;
       const maxDist = profile[profile.length - 1][0];
-      const target = ((x - PAD.left) / (WIDTH - PAD.left - PAD.right)) * maxDist;
+      const target = ((x - PAD.left) / (width - PAD.left - PAD.right)) * maxDist;
       let best = 0;
       for (let i = 1; i < profile.length; i++) {
         if (
@@ -94,7 +132,7 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
       setHover(best);
       emitScrub(best);
     },
-    [profile, emitScrub],
+    [profile, width, emitScrub],
   );
 
   const onLeave = useCallback(() => {
@@ -112,7 +150,7 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
   const eleSpan = Math.max(50, maxEle - minEle);
 
   const sx = (d: number) =>
-    PAD.left + (d / maxDist) * (WIDTH - PAD.left - PAD.right);
+    PAD.left + (d / maxDist) * (width - PAD.left - PAD.right);
   const sy = (e: number) =>
     HEIGHT - PAD.bottom - ((e - minEle) / eleSpan) * (HEIGHT - PAD.top - PAD.bottom);
 
@@ -126,14 +164,17 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
   const hoverPoint = hover != null ? profile[hover] : null;
 
   return (
-    <figure>
+    <figure ref={measureRef}>
       <figcaption className="mb-2 text-sm font-medium">
         Profil altimétrique
       </figcaption>
+      {/* height fixe + viewBox à la largeur mesurée = échelle 1 : rien n'est
+          déformé et la hauteur ne suit plus la largeur de la fenêtre. */}
       <svg
         ref={svgRef}
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="w-full touch-none select-none"
+        viewBox={`0 0 ${width} ${HEIGHT}`}
+        height={HEIGHT}
+        className="block w-full touch-none select-none"
         role="img"
         aria-label={`Profil altimétrique de ${minEle.toFixed(0)} à ${maxEle.toFixed(0)} mètres`}
         onPointerMove={onMove}
@@ -143,7 +184,7 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
           <g key={e}>
             <line
               x1={PAD.left}
-              x2={WIDTH - PAD.right}
+              x2={width - PAD.right}
               y1={sy(e)}
               y2={sy(e)}
               className="stroke-contour"

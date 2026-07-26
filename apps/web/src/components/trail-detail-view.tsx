@@ -286,21 +286,23 @@ export function TrailDetailView({
             spots={spots}
             pois={pois}
             highlightPoint={scrub ? { lat: scrub.lat, lng: scrub.lng } : null}
+            // Le profil passe par `underMap` pour se retrouver juste sous le
+            // canevas de carte, avant le panneau checkpoints : le survol n'a
+            // d'intérêt que si le pointeur posé sur le tracé est visible en
+            // même temps — les deux décrivent le même terrain.
+            underMap={
+              trail.elevationProfile && trail.elevationProfile.length > 1 ? (
+                <div className="mt-3 rounded-2xl border border-contour bg-paper-raised px-5 py-4">
+                  <ElevationProfile
+                    profile={trail.elevationProfile as [number, number][]}
+                    line={line}
+                    onScrub={setScrub}
+                  />
+                </div>
+              ) : null
+            }
           />
         </div>
-
-        {/* Le profil est collé à la carte : le survol n'a d'intérêt que si le
-            pointeur posé sur le tracé est visible en même temps — les deux
-            décrivent le même terrain et se lisent ensemble. */}
-        {trail.elevationProfile && trail.elevationProfile.length > 1 && (
-          <div className="mt-4 rounded-2xl border border-contour bg-paper-raised p-6">
-            <ElevationProfile
-              profile={trail.elevationProfile as [number, number][]}
-              line={line}
-              onScrub={setScrub}
-            />
-          </div>
-        )}
 
         <div className="mt-4 text-sm text-ink-soft">
           {(waterCount > 0 || campCount > 0) && (
