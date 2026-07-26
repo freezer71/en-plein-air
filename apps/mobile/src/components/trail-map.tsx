@@ -23,7 +23,7 @@ import { Spacing } from '@/constants/theme';
 import { polylineBounds } from '@/features/trails/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import type { ZoneBounds } from '@/features/zones/api';
+import type { ZoneBounds, ZonesFeatureCollection } from '@/features/zones/api';
 import { t } from '@/lib/i18n';
 import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
 
@@ -97,6 +97,12 @@ interface TrailMapProps {
    * documenté sur `overlayTopInset` dans app/sentier/[slug].tsx.
    */
   showFitTrail?: boolean;
+  /**
+   * FeatureCollection des zones bivouac déjà chargée par l'écran (guidage, qui
+   * les exploite aussi hors carte) : transmise à `ZonesLayer` pour éviter un
+   * second GET de la même emprise. Omise : la couche fetche elle-même.
+   */
+  zonesData?: ZonesFeatureCollection | null;
   children?: ReactNode;
 }
 
@@ -167,6 +173,7 @@ export function TrailMap({
   overlayTopInset = 0,
   minimalControls = false,
   showFitTrail = true,
+  zonesData,
   children,
 }: TrailMapProps) {
   const styleId = useMapStyle((s) => s.styleId);
@@ -425,8 +432,9 @@ export function TrailMap({
         <Camera ref={cameraRef} initialViewState={initialViewState} />
         {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
         <TerrainLayer />
-        {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé. */}
-        <ZonesLayer bounds={zoneBounds} />
+        {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé.
+            `data` non fournie (undefined) → la couche fetche elle-même. */}
+        <ZonesLayer bounds={zoneBounds} data={zonesData} />
         {line.length >= 2 && (
           <GeoJSONSource
             id="trail"

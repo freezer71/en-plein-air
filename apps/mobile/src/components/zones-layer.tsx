@@ -8,6 +8,7 @@ import {
   useZonesBivouac,
   type ZoneBounds,
   type ZoneFeatureProperties,
+  type ZonesFeatureCollection,
 } from '@/features/zones/api';
 import { useZoneSelection } from '@/features/zones/selection';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -66,11 +67,29 @@ const STATUT_RANG: Record<ZoneFeatureProperties['statut'], number> = {
  * Comme le relief : monté en permanence et piloté par `visibility` (basculer
  * ne réordonne jamais la pile) ; couche masquée = aucun appel réseau (le
  * hook est gated par `zonesEnabled`).
+ *
+ * `data` : FeatureCollection déjà chargée par l'écran porteur (guidage, qui a
+ * besoin des zones pour son propre affichage) — la fournir coupe le self-fetch
+ * et évite un second GET de la même emprise. Omise (`undefined`) : la couche
+ * fetche elle-même, comme l'Explorer.
  */
-export function ZonesLayer({ bounds }: { bounds: ZoneBounds | null }) {
+export function ZonesLayer({
+  bounds,
+  data: providedData,
+}: {
+  bounds: ZoneBounds | null;
+  data?: ZonesFeatureCollection | null;
+}) {
   const zonesEnabled = useMapStyle((s) => s.zonesEnabled);
   const dark = useColorScheme() === 'dark';
-  const { data } = useZonesBivouac(bounds, zonesEnabled);
+  // Hooks toujours appelés : c'est le bbox null qui coupe le réseau (contrat de
+  // `useZonesBivouac`), pas un appel conditionnel.
+  const selfFetch = providedData === undefined;
+  const { data: fetched } = useZonesBivouac(
+    selfFetch ? bounds : null,
+    zonesEnabled && selfFetch,
+  );
+  const data = providedData ?? fetched;
   const openZoneInfo = useZoneSelection((s) => s.open);
 
   /**

@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 
 import { quantizeHeading, type LatLng } from '@epa/core';
 
@@ -37,8 +38,15 @@ export async function requestLocationPermission(): Promise<boolean> {
  * sans prompt (`getForegroundPermissionsAsync`), et on s'abonne aux demandes
  * explicites. Permission absente → fix null, sans insistance ni prompt spontané.
  * Le guidage garde sa propre logique (couplée au TrackMatcher).
+ *
+ * Le suivi (GPS + boussole) est coupé hors focus — un écran d'onglet reste monté
+ * quand on passe à un autre onglet ou qu'un écran est poussé au-dessus (guidage),
+ * il n'a alors aucune raison de continuer à consommer la batterie — et quand
+ * `enabled` est faux (aucun consommateur à l'écran, ex. Explorer en mode liste).
+ * Les valeurs déjà connues restent « collantes » : pas de flash au retour, le
+ * suivi repart seul.
  */
-export function useUserLocation(): {
+export function useUserLocation(enabled: boolean = true): {
   fix: LatLng | null;
   orientation: number | null;
 } {
@@ -46,6 +54,16 @@ export function useUserLocation(): {
   const [heading, setHeading] = useState<number | null>(null);
   const [course, setCourse] = useState<number | null>(null);
   const [granted, setGranted] = useState(permissionGranted);
+
+  // Focus de l'écran porteur : l'onglet reste monté en arrière-plan, seul
+  // `useFocusEffect` distingue « visible » de « monté ».
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
 
   // Lecture non intrusive au montage + abonnement aux demandes explicites.
   useEffect(() => {
@@ -68,9 +86,10 @@ export function useUserLocation(): {
     };
   }, []);
 
-  // Suivi position + orientation : uniquement une fois la permission accordée.
+  // Suivi position + orientation : permission accordée, écran au premier plan,
+  // et au moins un consommateur (`enabled`).
   useEffect(() => {
-    if (!granted) return;
+    if (!granted || !focused || !enabled) return;
     let cancelled = false;
     let positionSub: Location.LocationSubscription | null = null;
     let headingSub: Location.LocationSubscription | null = null;
@@ -110,7 +129,7 @@ export function useUserLocation(): {
       positionSub?.remove();
       headingSub?.remove();
     };
-  }, [granted]);
+  }, [granted, focused, enabled]);
 
   return { fix, orientation: heading ?? course };
 }

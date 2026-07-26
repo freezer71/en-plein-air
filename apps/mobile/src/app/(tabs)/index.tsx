@@ -75,8 +75,12 @@ let resumeChecked = false;
  */
 export default function ExplorerScreen() {
   const theme = useTheme();
-  // Position + orientation du téléphone, affichées sur la carte.
-  const userLocation = useUserLocation();
+  // Déclaré avant le suivi de position : c'est lui qui décide si le GPS a un
+  // consommateur (en mode liste, `ExploreMap` est démonté).
+  const [mode, setMode] = useState<'carte' | 'liste'>('carte');
+  // Position + orientation du téléphone, affichées sur la carte. Le suivi se
+  // coupe hors focus (autre onglet, guidage poussé au-dessus) et en mode liste.
+  const userLocation = useUserLocation(mode === 'carte');
   const sessionStatus = useSession((s) => s.status);
 
   // Une sortie était en cours à la fermeture de l'app → reprendre le
@@ -95,7 +99,6 @@ export default function ExplorerScreen() {
     if (active) router.push(`/sortie/${active.slug}`);
   }, []);
 
-  const [mode, setMode] = useState<'carte' | 'liste'>('carte');
   const [search, setSearch] = useState('');
   const [efforts, setEfforts] = useState<Set<number>>(new Set());
   const [favoritesOnly, setFavoritesOnly] = useState(false);

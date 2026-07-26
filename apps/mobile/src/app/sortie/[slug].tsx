@@ -681,6 +681,7 @@ export default function OutingScreen() {
             line={line}
             userFix={fix}
             userCourse={orientation}
+            zonesData={zonesData}
             minimalControls>
             <>
               {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
