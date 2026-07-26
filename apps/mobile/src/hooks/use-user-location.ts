@@ -95,7 +95,14 @@ export function useUserLocation(enabled: boolean = true): {
     let headingSub: Location.LocationSubscription | null = null;
 
     (async () => {
-      positionSub = await Location.watchPositionAsync(
+      // Chaque abonnement est publié dans la variable lue par le cleanup
+      // SEULEMENT après une garde anti-race : depuis le gating focus/`enabled`,
+      // cet effet est relancé à chaque blur/focus et à chaque bascule
+      // liste/carte, donc le cleanup peut très bien passer pendant un `await`.
+      // Il ne verrait alors pas l'abonnement créé juste après, et le capteur
+      // natif tournerait jusqu'à la mort du process — `cancelled` ne fait
+      // taire que les setState, il n'arrête aucun capteur.
+      const positionWatch = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
           timeInterval: 3000,
@@ -109,9 +116,14 @@ export function useUserLocation(enabled: boolean = true): {
           }
         },
       );
+      if (cancelled) {
+        positionWatch.remove();
+        return;
+      }
+      positionSub = positionWatch;
 
       try {
-        headingSub = await Location.watchHeadingAsync((h) => {
+        const headingWatch = await Location.watchHeadingAsync((h) => {
           if (cancelled) return;
           const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
           // « Collant » : lectures invalides ignorées. Et quantifié à 3° —
@@ -119,6 +131,13 @@ export function useUserLocation(enabled: boolean = true): {
           // donc le setState bail et la carte ne se re-rend pas pour du bruit.
           if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
         });
+        // Même garde : le catch ci-dessous ne couvre que l'ABSENCE de boussole
+        // (le rejet de `watchHeadingAsync`), il ne change rien à ce repli.
+        if (cancelled) {
+          headingWatch.remove();
+          return;
+        }
+        headingSub = headingWatch;
       } catch {
         // Pas de boussole (simulateur) : repli sur le cap GPS.
       }
