@@ -444,9 +444,29 @@ export interface paths {
         };
         /**
          * Emplacements de bivouac suggérés le long du tracé
-         * @description Emplacements standardisés calculés automatiquement : pente locale faible, ni trop proche ni trop loin d'un cours d'eau.
+         * @description Emplacements standardisés calculés automatiquement : pente locale faible, ni trop proche ni trop loin d'un cours d'eau. Les emplacements situés dans une zone où le bivouac est interdit (réserves, cœurs de parcs interdits…) sont écartés ; ceux en zone réglementée sont marqués `reglemente`.
          */
         get: operations["listBivouacSpots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trails/{slug}/reglementation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Réglementation bivouac le long du tracé
+         * @description Zones réglementées (cœurs de parcs nationaux, réserves naturelles, arrêtés de protection de biotope…) que le tracé traverse, avec le verdict le plus restrictif. Hors zone signalée : pas d'interdiction nationale connue — les arrêtés municipaux restent à vérifier localement.
+         */
+        get: operations["getTrailReglementation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -516,6 +536,26 @@ export interface paths {
         };
         /** Résoudre un lieu en coordonnées (géocodage IGN Géoplateforme proxifié) */
         get: operations["geocode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/zones-bivouac": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Zones réglementées bivouac croisant une emprise (couche carte)
+         * @description Zones où le bivouac est interdit ou réglementé (périmètres des espaces protégés INPN, simplifiés ~50 m), servies en GeoJSON pour l'overlay carte des clients. Les properties de chaque Feature reprennent ZoneBivouac (id, type, statut, nomSite, regle, urlOfficielle, urlFiche) : de quoi colorer et remplir un popup sans second appel.
+         */
+        get: operations["listZonesBivouac"];
         put?: never;
         post?: never;
         delete?: never;
@@ -731,6 +771,38 @@ export interface components {
             waterDistM?: number;
             /** @description Qualité de l'emplacement (0 à 1) */
             score: number;
+            /** @description Présent et true si l'emplacement tombe dans une zone où le bivouac est réglementé (toléré sous conditions — cœur de parc national, arrêté de biotope…). Les emplacements en zone interdite ne sont jamais renvoyés. */
+            reglemente?: boolean;
+        };
+        /**
+         * @description Statut bivouac d'une zone. Volontairement pas de statut « autorisé » : hors zone connue, l'absence d'interdiction nationale ne préjuge pas des arrêtés municipaux ou préfectoraux.
+         * @enum {string}
+         */
+        ZoneStatut: "interdit" | "reglemente" | "info";
+        ZoneBivouac: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Famille d'espace protégé (cœur de parc national, réserve…)
+             * @enum {string}
+             */
+            type: "pn_coeur" | "pn_adhesion" | "rnn" | "rnr" | "rnc" | "rb" | "rncfs" | "apb";
+            statut: components["schemas"]["ZoneStatut"];
+            nomSite: string;
+            /** @description Résumé de la règle applicable, prêt à afficher */
+            regle: string;
+            /** @description Règlement officiel du parc (zones curées uniquement) */
+            urlOfficielle?: string;
+            /** @description Fiche INPN de l'espace protégé */
+            urlFiche?: string;
+        };
+        TrailReglementation: {
+            /**
+             * @description Statut le plus restrictif des zones traversées
+             * @enum {string}
+             */
+            verdict: "interdit" | "reglemente" | "info" | "aucune";
+            zones: components["schemas"]["ZoneBivouac"][];
         };
         /** @description Détail d'une trace importée : le sentier (forme catalogue, avec propriétaire et visibilité) plus son enrichissement (bivouacs, POI). */
         UserTrailDetail: components["schemas"]["TrailDetail"] & {
@@ -1773,6 +1845,29 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getTrailReglementation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Zones traversées, les plus restrictives d'abord */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrailReglementation"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
     listCheckpoints: {
         parameters: {
             query?: never;
@@ -1907,6 +2002,30 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listZonesBivouac: {
+        parameters: {
+            query: {
+                /** @description Emprise « minLng,minLat,maxLng,maxLat » (WGS84), 4 deg² maximum — les clients chargent par tuiles snappées, jamais la France entière. */
+                bbox: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description FeatureCollection GeoJSON (MultiPolygons simplifiés, WGS84) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            400: components["responses"]["Error"];
         };
     };
     adminCreateTrail: {

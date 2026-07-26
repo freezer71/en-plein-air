@@ -11,6 +11,9 @@ export type Place = components["schemas"]["Place"];
 export type TrailSummary = components["schemas"]["TrailSummary"];
 export type TrailDetail = components["schemas"]["TrailDetail"];
 export type UserTrailDetail = components["schemas"]["UserTrailDetail"];
+export type ZoneStatut = components["schemas"]["ZoneStatut"];
+export type ZoneBivouac = components["schemas"]["ZoneBivouac"];
+export type TrailReglementation = components["schemas"]["TrailReglementation"];
 
 /**
  * Client HTTP typé, généré depuis services/api/openapi.yaml

@@ -173,6 +173,87 @@ export function pointAtDistanceM(line: readonly LatLng[], m: number): LatLng | n
 }
 
 /**
+ * Extrait la polyligne (`LatLng[]`) d'une géométrie GeoJSON MultiLineString.
+ *
+ * L'API sert la géométrie des sentiers en MultiLineString, dont les positions
+ * sont des `[lng, lat]` (ordre GeoJSON) réparties en plusieurs brins, alors que
+ * tout le reste du code — guidage, profil altimétrique, emprises — raisonne sur
+ * une suite plate de `LatLng`. La conversion est donc faite une fois, ici, à la
+ * frontière du domaine.
+ *
+ * Volontairement tolérante (`unknown` en entrée, `[]` en sortie) : la géométrie
+ * vient de l'API ou du cache disque, jamais d'un type garanti à la compilation.
+ */
+export function toPolyline(geometry: unknown): LatLng[] {
+  const g = geometry as { type?: string; coordinates?: [number, number][][] };
+  if (g?.type !== "MultiLineString" || !g.coordinates?.length) return [];
+  return g.coordinates.flat().map(([lng, lat]) => ({ lat, lng }));
+}
+
+/**
+ * Test de parité (ray casting) d'un point contre un anneau GeoJSON.
+ * Chaque position est un `[lng, lat]` : on lance une demi-droite vers l'ouest
+ * et on compte les arêtes traversées — parité impaire ⇒ dedans.
+ *
+ * Calcul mené directement en degrés, sans projection : la V1 est française
+ * (métropole + DROM), donc jamais à cheval sur l'antiméridien ni sur un pôle,
+ * les seuls cas où le plan lng/lat cesse d'être topologiquement valide.
+ *
+ * Un anneau de moins de 3 points ne délimite aucune aire → false.
+ */
+function pointInRing(lat: number, lng: number, ring: number[][]): boolean {
+  if (ring.length < 3) return false;
+  let inside = false;
+  // j suit i d'un cran : le couple (j, i) parcourt chaque arête, y compris
+  // celle qui referme l'anneau si la donnée n'est pas explicitement fermée.
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!;
+    const b = ring[j]!;
+    const aLng = a[0]!;
+    const aLat = a[1]!;
+    const bLng = b[0]!;
+    const bLat = b[1]!;
+    // L'arête doit enjamber la latitude du point (comparaison stricte d'un
+    // seul côté : une arête horizontale est ignorée, un sommet n'est compté
+    // qu'une fois — c'est ce qui rend le test de parité stable sur les bords).
+    if (aLat > lat !== bLat > lat) {
+      const crossingLng = ((bLng - aLng) * (lat - aLat)) / (bLat - aLat) + aLng;
+      if (lng < crossingLng) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
+ * Vrai si `p` est à l'intérieur d'une géométrie GeoJSON MultiPolygon dont on
+ * passe le tableau `coordinates` — soit `Polygon[]`, chaque polygone étant un
+ * `Ring[]` de positions `[lng, lat]` (ordre GeoJSON, inverse de `LatLng`).
+ *
+ * Sémantique GeoJSON : dans un polygone si le point est dans son anneau
+ * extérieur (le premier) ET dans aucun de ses trous (les suivants) ; dans le
+ * MultiPolygon si au moins un de ses polygones le contient.
+ *
+ * Fonction pure et tolérante : géométrie vide, polygone sans anneau ou anneau
+ * dégénéré (< 3 points) donnent false plutôt qu'une exception — les contours
+ * viennent de sources externes (OSM, IGN) qu'on ne contrôle pas.
+ */
+export function pointInMultiPolygon(p: LatLng, coordinates: number[][][][]): boolean {
+  for (const polygon of coordinates) {
+    const outer = polygon[0];
+    if (!outer || !pointInRing(p.lat, p.lng, outer)) continue;
+    let inHole = false;
+    for (let i = 1; i < polygon.length; i++) {
+      if (pointInRing(p.lat, p.lng, polygon[i]!)) {
+        inHole = true;
+        break;
+      }
+    }
+    if (!inHole) return true;
+  }
+  return false;
+}
+
+/**
  * Cap cible exprimé relativement à l'orientation du téléphone (boussole),
  * normalisé [0, 360) — la rotation à appliquer à la flèche de guidage.
  */
