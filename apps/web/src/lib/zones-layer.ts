@@ -1,5 +1,7 @@
 import maplibregl from "maplibre-gl";
 
+import { iconSvgMarkup } from "@epa/core";
+
 import { t } from "@/lib/i18n";
 import { resolvedThemeFromDom } from "@/lib/theme";
 
@@ -213,7 +215,7 @@ export class ZonesToggle implements maplibregl.IControl {
 
   private syncButton(): void {
     if (!this.button) return;
-    this.button.textContent = "⛺";
+    this.button.innerHTML = iconSvgMarkup("tente", { size: 18, color: "var(--ink)" });
     this.button.title = this.enabled ? t("map.zonesOff") : t("map.zonesOn");
     this.button.setAttribute("aria-pressed", String(this.enabled));
     this.button.style.opacity = this.enabled ? "1" : "0.55";

@@ -18,7 +18,7 @@ import {
   nextBivouacSpot,
   weatherCodeInfo,
 } from '@epa/core';
-import { CloseIcon, SunsetIcon, TentIcon, WaterIcon } from '@/components/icons';
+import { CloseIcon, Icon, SunsetIcon, TentIcon, WaterIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { WeatherChart } from '@/components/weather-chart';
@@ -203,10 +203,13 @@ export const GuidanceWeatherSheet = forwardRef<GuidanceWeatherSheetHandle, Props
 
             <View style={styles.content}>
               {current && info && (
-                <ThemedText>
-                  {info.emoji} {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
-                  {Math.round(current.windSpeedKmh)} km/h
-                </ThemedText>
+                <View style={styles.iconRow}>
+                  <Icon name={info.icon} size={20} color={theme.text} />
+                  <ThemedText>
+                    {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
+                    {Math.round(current.windSpeedKmh)} km/h
+                  </ThemedText>
+                </View>
               )}
 
               {weather?.sunset && daylight.minutes != null && (

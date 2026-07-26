@@ -1,4 +1,5 @@
 export * from "./geo/index";
+export * from "./icons/index";
 export * from "./guidance/index";
 export * from "./planning/index";
 export * from "./checklists/index";

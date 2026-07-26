@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { formatDistanceM, formatDurationMin } from '@epa/core';
 import { EffortBadge } from '@/components/effort-badge';
+import { GlobeIcon, LockIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -40,11 +41,18 @@ export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
           </ThemedText>
           <View style={styles.footer}>
             {trail.effortLevel != null && <EffortBadge level={trail.effortLevel} />}
-            <ThemedText type="small" themeColor="textSecondary">
-              {trail.visibility === 'public'
-                ? t('userTrails.visibilityPublic')
-                : t('userTrails.visibilityPrivate')}
-            </ThemedText>
+            <View style={styles.visibility}>
+              {trail.visibility === 'public' ? (
+                <GlobeIcon size={13} color={theme.textSecondary} />
+              ) : (
+                <LockIcon size={13} color={theme.textSecondary} />
+              )}
+              <ThemedText type="small" themeColor="textSecondary">
+                {trail.visibility === 'public'
+                  ? t('userTrails.visibilityPublic')
+                  : t('userTrails.visibilityPrivate')}
+              </ThemedText>
+            </View>
           </View>
         </ThemedView>
       </PressableScale>
@@ -53,6 +61,11 @@ export function UserTrailRow({ trail }: { trail: UserTrailSummary }) {
 }
 
 const styles = StyleSheet.create({
+  visibility: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   card: {
     borderRadius: Radii.card,
     borderWidth: 1,

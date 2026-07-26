@@ -9,6 +9,7 @@ import {
 } from "motion/react";
 import * as m from "motion/react-m";
 
+import { WarningIcon } from "@/components/icons";
 import { LandingCounter } from "@/components/landing-counter";
 import { t } from "@/lib/i18n";
 
@@ -173,7 +174,7 @@ export function LandingGuidance() {
             }
             transition={{ type: "spring", stiffness: 320, damping: 22 }}
             className="absolute bottom-[14%] right-[5%] flex items-center gap-2 rounded-xl border-2 border-blaze bg-paper-raised px-3.5 py-2 text-sm font-semibold shadow-lg">
-            <span aria-hidden>⚠️</span>
+            <WarningIcon size={16} />
             {t("landing.guidance.alert")}
           </m.div>
         </div>

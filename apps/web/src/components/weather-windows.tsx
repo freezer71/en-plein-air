@@ -15,6 +15,8 @@ import {
 } from "@epa/core";
 import { useEffect, useState } from "react";
 
+import { Icon, StarIcon } from "@/components/icons";
+import { t } from "@/lib/i18n";
 import { api } from "@/lib/web-session";
 
 // Couleurs de score : vert = allez-y, ambre = correct, rouge balisage = à éviter.
@@ -111,7 +113,7 @@ export function WeatherWindows({ lat, lng, elevation, durationEstMin }: Props) {
               aria-pressed={isSelected}
               data-testid={`weather-day-${i}`}
               title={SCORE_LABELS[s.label]}
-              className="cursor-pointer rounded-full border px-3 py-1 text-sm font-semibold transition-transform hover:scale-105"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-sm font-semibold transition-transform hover:scale-105"
               style={
                 isSelected
                   ? {
@@ -125,7 +127,7 @@ export function WeatherWindows({ lat, lng, elevation, durationEstMin }: Props) {
                       color,
                     }
               }>
-              {isBest ? "★ " : ""}
+              {isBest && <StarIcon size={11} />}
               {dayLabel(s.date)}
             </button>
           );
@@ -136,12 +138,17 @@ export function WeatherWindows({ lat, lng, elevation, durationEstMin }: Props) {
       <div
         className="mt-4 border-t border-contour pt-3"
         data-testid="weather-day-detail">
-        <p className="text-sm">
-          {info.emoji} {info.label} · {Math.round(selected.temperatureMinC)}° /{" "}
-          {Math.round(selected.temperatureMaxC)}° · 💧
-          {selected.precipitationProbability} % · vent{" "}
-          {Math.round(selected.windSpeedMaxKmh)} km/h
-          {selected.sunset ? ` · coucher ${selected.sunset.slice(11, 16)}` : ""}
+        <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+          <Icon name={info.icon} size={16} />
+          <span>
+            {info.label} · {Math.round(selected.temperatureMinC)}° /{" "}
+            {Math.round(selected.temperatureMaxC)}° ·{" "}
+            {t("trail.rainChance", {
+              percent: selected.precipitationProbability,
+            })}{" "}
+            · vent {Math.round(selected.windSpeedMaxKmh)} km/h
+            {selected.sunset ? ` · coucher ${selected.sunset.slice(11, 16)}` : ""}
+          </span>
         </p>
         <p className="mt-1 text-sm text-ink-soft">
           {SCORE_LABELS[selectedScore.label]}

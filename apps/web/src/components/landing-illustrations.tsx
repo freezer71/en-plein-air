@@ -1,4 +1,11 @@
 import { EFFORT_LEVELS, EffortBadge } from "@/components/effort-badge";
+import {
+  DocumentIcon,
+  FinishIcon,
+  SunsetIcon,
+  TentIcon,
+  WaterIcon,
+} from "@/components/icons";
 import { t } from "@/lib/i18n";
 
 /**
@@ -162,7 +169,13 @@ export function OfflineIllustration() {
           </div>
           <p className="text-sm text-ink-soft">{t("landing.offline.visual.stats")}</p>
           <ProfileSparkline />
-          <p className="text-xs text-ink-soft">{t("landing.offline.visual.pois")}</p>
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-soft">
+            <WaterIcon size={13} />
+            {t("landing.offline.visual.poisWater")}
+            <span aria-hidden>·</span>
+            <TentIcon size={13} />
+            {t("landing.offline.visual.poisCamp")}
+          </p>
         </div>
         {/* Pastille réseau : la seule chose qui manque, c'est le réseau. */}
         <div className="absolute -right-4 -top-4 grid size-12 place-items-center rounded-full border border-contour bg-paper-raised shadow-md">
@@ -186,8 +199,9 @@ export function WeatherIllustration() {
           <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-faint">
             {t("trail.whenToGo")}
           </span>
-          <span className="text-xs text-ink-soft">
-            🌇 {t("trail.sunsetAt", { time: "21 h 12" })}
+          <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+            <SunsetIcon size={13} />
+            {t("trail.sunsetAt", { time: "21 h 12" })}
           </span>
         </div>
         {rows.map(({ key, icon, dot, best }) => (
@@ -250,14 +264,14 @@ export function BivouacIllustration() {
         ).map((pos) => (
           <span
             key={pos.left}
-            className="absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-contour bg-paper-raised text-sm shadow-sm"
+            className="absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-contour bg-paper-raised shadow-sm"
             style={pos}>
-            ⛺
+            <TentIcon size={16} />
           </span>
         ))}
         {/* Le spot sélectionné et sa fiche. */}
-        <span className="absolute left-1/2 top-[62%] grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-blaze bg-paper-raised text-base shadow-md">
-          ⛺
+        <span className="absolute left-1/2 top-[62%] grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-blaze bg-paper-raised text-blaze shadow-md">
+          <TentIcon size={18} />
         </span>
         <div className="absolute right-0 top-[64%] w-44 rounded-xl border border-contour bg-paper p-3 shadow-lg sm:right-[4%]">
           <p className="text-xs font-semibold">{t("checkpoints.spotPopup")}</p>
@@ -323,8 +337,8 @@ export function PlanIllustration() {
               <span className="flex-1 text-xs text-ink-soft">
                 {t(`landing.plan.visual.stages.${i}`)}
               </span>
-              <span className="shrink-0 text-sm" aria-hidden>
-                {i < 2 ? "⛺" : "🏁"}
+              <span className="shrink-0 text-ink-soft">
+                {i < 2 ? <TentIcon size={15} /> : <FinishIcon size={15} />}
               </span>
             </li>
           ))}
@@ -339,7 +353,7 @@ export function GpxIllustration() {
     <Panel>
       <div className="mx-auto flex max-w-sm flex-col items-center gap-3">
         <span className="flex items-center gap-2 rounded-full border border-contour bg-paper px-4 py-2 text-sm font-medium shadow-sm">
-          <span aria-hidden>📄</span>
+          <DocumentIcon size={15} />
           {t("landing.gpx.visual.file")}
         </span>
         <svg viewBox="0 0 24 30" className="h-7 w-6 text-ink-faint" aria-hidden>
@@ -373,7 +387,13 @@ export function GpxIllustration() {
             <span className="text-sm text-ink-soft">{t("landing.gpx.visual.stats")}</span>
           </div>
           <ProfileSparkline className="h-10 w-full" />
-          <p className="text-xs text-ink-soft">{t("landing.gpx.visual.detected")}</p>
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-soft">
+            <TentIcon size={13} />
+            {t("landing.gpx.visual.detectedSpots")}
+            <span aria-hidden>·</span>
+            <WaterIcon size={13} />
+            {t("landing.gpx.visual.detectedWater")}
+          </p>
         </div>
       </div>
     </Panel>

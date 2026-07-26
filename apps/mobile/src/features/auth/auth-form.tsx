@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { CheckIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -247,7 +248,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
                         backgroundColor: termsAccepted ? theme.blaze : 'transparent',
                       },
                     ]}>
-                    {termsAccepted && <ThemedText style={styles.checkmark}>✓</ThemedText>}
+                    {termsAccepted && <CheckIcon size={14} color="#ffffff" />}
                   </View>
                   <ThemedText type="small" style={styles.termsText}>
                     {t('auth.termsAccept')} {t('auth.termsLink')}
@@ -327,11 +328,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
-  },
-  checkmark: {
-    color: '#ffffff',
-    fontSize: 14,
-    lineHeight: 18,
   },
   termsText: {
     flex: 1,

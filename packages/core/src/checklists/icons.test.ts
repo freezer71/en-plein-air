@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CHECKLIST_ICONS, ICON_VIEWBOX } from "./icons";
+import { ICON_VIEWBOX } from "../icons/index";
+import { CHECKLIST_ICONS } from "./icons";
 import { PACK_DIAGRAM, ZONE_ORDER } from "./pack-diagram";
 
 describe("CHECKLIST_ICONS", () => {

@@ -1,11 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { NavigationIcon } from '@/components/icons';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 /**
  * Pointeur de position de l'utilisateur : disque vert sapin bordé blanc,
- * ▲ tourné vers `rotationDeg` (orientation dans le repère de la carte —
- * absolue sur une carte nord en haut). Null → simple point sans direction.
+ * flèche de cap tournée vers `rotationDeg` (orientation dans le repère de la
+ * carte — absolue sur une carte nord en haut). Null → point sans direction.
  *
  * Sur carte sombre, le vert sapin se fondrait dans le fond : on éclaircit le
  * disque pour garder le pointeur bien détaché (l'API ne change pas).
@@ -37,7 +38,8 @@ export function UserPuck({ rotationDeg }: { rotationDeg: number | null }) {
         styles.puck,
         { backgroundColor: fill, transform: [{ rotate: `${Math.round(rotationDeg)}deg` }] },
       ]}>
-      <Text style={styles.arrow}>▲</Text>
+      {/* Fixe : flèche blanche sur le disque encre (point GPS). */}
+      <NavigationIcon size={14} color="#ffffff" />
     </View>
   );
 }
@@ -68,11 +70,5 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
-  },
-  arrow: {
-    color: '#ffffff', // fixe : flèche blanche sur le disque encre (point GPS)
-    fontSize: 11,
-    lineHeight: 13,
-    fontWeight: '700',
   },
 });

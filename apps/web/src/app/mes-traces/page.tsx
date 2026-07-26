@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EffortBadge } from "@/components/effort-badge";
+import { GlobeIcon, LockIcon } from "@/components/icons";
+import { t } from "@/lib/i18n";
 import { api, useSession } from "@/lib/web-session";
 
 /**
@@ -161,12 +163,22 @@ function UserTrailCard({ trail }: { trail: TrailSummary }) {
           {trail.name}
         </h3>
         <span
-          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
             trail.visibility === "public"
               ? "bg-blaze/10 text-blaze"
               : "bg-paper-sunken text-ink-soft"
           }`}>
-          {trail.visibility === "public" ? "🌍 Publiée" : "🔒 Privée"}
+          {trail.visibility === "public" ? (
+            <>
+              <GlobeIcon size={12} />
+              {t("userTrails.visibilityPublic")}
+            </>
+          ) : (
+            <>
+              <LockIcon size={12} />
+              {t("userTrails.visibilityPrivate")}
+            </>
+          )}
         </span>
       </div>
       <p className="mt-2 text-sm text-ink-soft">

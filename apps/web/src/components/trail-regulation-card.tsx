@@ -1,7 +1,9 @@
 "use client";
 
 import type { TrailReglementation, ZoneBivouac } from "@epa/api-client";
+import type { UiIconName } from "@epa/core";
 
+import { Icon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 import { safeHttpUrl } from "@/lib/zones-layer";
 
@@ -33,7 +35,7 @@ export function TrailRegulationCard({
       <p
         data-testid="regulation-verdict"
         className={`mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${meta.className}`}>
-        <span aria-hidden>{meta.emoji}</span>
+        <Icon name={meta.icon} size={16} />
         {t(meta.label)}
       </p>
 
@@ -90,27 +92,27 @@ export function TrailRegulationCard({
 
 const VERDICTS: Record<
   string,
-  { label: string; emoji: string; className: string }
+  { label: string; icon: UiIconName; className: string }
 > = {
   interdit: {
     label: "regulation.verdictInterdit",
-    emoji: "⛔",
+    icon: "interdit",
     // Le rouge « danger » de la palette est porté par --blaze (cf. globals.css).
     className: "bg-blaze/10 text-blaze",
   },
   reglemente: {
     label: "regulation.verdictReglemente",
-    emoji: "⚠️",
+    icon: "alerte",
     className: "bg-warning/10 text-warning",
   },
   info: {
     label: "regulation.verdictInfo",
-    emoji: "ℹ️",
+    icon: "info",
     className: "bg-paper-sunken text-ink-soft",
   },
   aucune: {
     label: "regulation.verdictAucune",
-    emoji: "🌿",
+    icon: "feuille",
     className: "bg-success/10 text-success",
   },
 };

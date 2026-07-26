@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { StarIcon, StarOutlineIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 import { api, setTrailSaved, useSession } from "@/lib/web-session";
 
@@ -56,6 +57,7 @@ export function FavoriteButton({ trailId }: { trailId: string }) {
           ? "border-blaze bg-blaze text-white"
           : "border-contour bg-paper-raised text-ink hover:border-blaze hover:text-blaze"
       }`}>
+      {active ? <StarIcon size={16} /> : <StarOutlineIcon size={16} />}
       {active ? t("favorites.inFavorites") : t("favorites.addToFavorites")}
     </button>
   );

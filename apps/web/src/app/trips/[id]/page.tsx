@@ -18,6 +18,7 @@ import {
 
 import { ChecklistView } from "@/components/checklist-view";
 import { ElevationProfile } from "@/components/elevation-profile";
+import { ArrowLeftIcon, PrinterIcon } from "@/components/icons";
 import { PackDiagram } from "@/components/pack-diagram";
 import { ProvisionsBlock } from "@/components/provisions-block";
 import { api, useSession } from "@/lib/web-session";
@@ -166,8 +167,9 @@ export default function TripDetailPage() {
       <nav className="text-sm print:hidden">
         <Link
           href="/trips"
-          className="text-ink-faint underline-offset-4 hover:text-ink hover:underline">
-          ← {t("trips.title")}
+          className="inline-flex items-center gap-1.5 text-ink-faint underline-offset-4 hover:text-ink hover:underline">
+          <ArrowLeftIcon size={14} />
+          {t("trips.title")}
         </Link>
       </nav>
 
@@ -188,8 +190,9 @@ export default function TripDetailPage() {
             type="button"
             onClick={() => window.print()}
             data-testid="trip-print"
-            className="rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft hover:border-ink hover:text-ink">
-            🖨 Imprimer
+            className="inline-flex items-center gap-2 rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft hover:border-ink hover:text-ink">
+            <PrinterIcon size={16} />
+            Imprimer
           </button>
           <button
             type="button"

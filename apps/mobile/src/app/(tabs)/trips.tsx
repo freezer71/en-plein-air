@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatDurationMin } from '@epa/core';
 import { Contours } from '@/components/contours';
 import { GrBlaze } from '@/components/gr-blaze';
+import { ArrowRightIcon, BackpackIcon } from '@/components/icons';
 import { OfflineBanner } from '@/components/offline-banner';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -65,9 +66,13 @@ export default function TripsScreen() {
           onPress={() => router.push('/guide-sac')}
           testID="trips-guide-link"
           accessibilityRole="button">
-          <ThemedText type="small" themeColor="textSecondary">
-            🎒 {t('trips.guideLink')} →
-          </ThemedText>
+          <View style={styles.guideLink}>
+            <BackpackIcon size={16} color={theme.textSecondary} />
+            <ThemedText type="small" themeColor="textSecondary">
+              {t('trips.guideLink')}
+            </ThemedText>
+            <ArrowRightIcon size={14} color={theme.textSecondary} />
+          </View>
         </Pressable>
 
         {signedIn && <OfflineBanner stale={trips.stale} storedAt={trips.storedAt} />}
@@ -173,6 +178,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     marginTop: Spacing.three,
+  },
+  guideLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   loader: {
     marginTop: Spacing.six,

@@ -13,6 +13,7 @@ import {
 } from '@epa/core';
 import { ChecklistView } from '@/components/checklist-view';
 import { CutPicker } from '@/components/cut-picker';
+import { CheckIcon } from '@/components/icons';
 import { OfflineBanner } from '@/components/offline-banner';
 import { PackDiagram } from '@/components/pack-diagram';
 import { ThemedText } from '@/components/themed-text';
@@ -29,6 +30,7 @@ import {
 } from '@/features/trails/api';
 import { deleteTrip, updateTrip, useTripDetail } from '@/features/trips/api';
 import { useChecklistState } from '@/features/trips/use-checklist-state';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
 
 /**
@@ -36,6 +38,7 @@ import { t } from '@/lib/i18n';
  * illustrée adaptée (durée, personnes, météo de la fenêtre) et provisions.
  */
 export default function TripDetailScreen() {
+  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const trip = useTripDetail(id);
   const slug = trip.data?.trail.slug ?? '';
@@ -156,9 +159,12 @@ export default function TripDetailScreen() {
         </ThemedText>
 
         {pending && (
-          <ThemedText type="small" themeColor="textSecondary" testID="trip-sync-pending">
-            {t('trips.syncPending')}
-          </ThemedText>
+          <View style={styles.syncRow} testID="trip-sync-pending">
+            <CheckIcon size={14} color={theme.textSecondary} />
+            <ThemedText type="small" themeColor="textSecondary" style={styles.syncText}>
+              {t('trips.syncPending')}
+            </ThemedText>
+          </View>
         )}
 
         <TripStages stages={stages} />
@@ -262,6 +268,14 @@ const styles = StyleSheet.create({
   },
   block: {
     gap: Spacing.two,
+  },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  syncText: {
+    flex: 1,
   },
   blockTitle: {
     textTransform: 'uppercase',

@@ -48,7 +48,8 @@ interface ExploreMapProps {
   /**
    * Appelé à la fin d'un déplacement utilisateur avec le centre et le rayon
    * couvrant le viewport (demi-diagonale) — la recherche suit la carte.
-   * `recentered` distingue le bouton ⌖ (recherche « autour de moi ») d'un pan.
+   * `recentered` distingue le bouton de recentrage (recherche « autour de
+   * moi ») d'un simple déplacement de la carte.
    */
   onUserMove: (move: {
     lat: number;

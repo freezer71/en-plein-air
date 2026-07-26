@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import type { ChecklistSection, PackZone } from '@epa/core';
 import { ChecklistIcon } from '@/components/checklist-icon';
+import { CheckIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ON_INK, Radii, Spacing } from '@/constants/theme';
@@ -72,7 +73,8 @@ export function ChecklistView({
                       { borderColor: isChecked ? theme.blaze : theme.contour },
                       isChecked && { backgroundColor: theme.blaze },
                     ]}>
-                    {isChecked && <ThemedText style={styles.checkmark}>✓</ThemedText>}
+                    {/* Coche sur case remplie blaze → ON_INK. */}
+                    {isChecked && <CheckIcon size={14} color={ON_INK} />}
                   </View>
                 </View>
               </PressableScale>
@@ -118,12 +120,5 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  checkmark: {
-    // Coche sur case remplie blaze → ON_INK.
-    color: ON_INK,
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 18,
   },
 });

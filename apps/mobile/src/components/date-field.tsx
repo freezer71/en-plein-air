@@ -1,7 +1,8 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { CloseIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { t } from '@/lib/i18n';
 /**
  * Champ de date optionnel : sur iOS, calendrier inline dans une sheet ; sur
  * Android, la boîte de dialogue native du système. La valeur circule en
- * « AAAA-MM-JJ » (format de l'API) ; vide = pas de date. Un ✕ efface la date.
+ * « AAAA-MM-JJ » (format de l'API) ; vide = pas de date. Une croix efface la date.
  */
 export function DateField({
   label,
@@ -51,7 +52,7 @@ export function DateField({
             accessibilityRole="button"
             accessibilityLabel={t('trips.clearDate')}
             style={[styles.clear, { borderColor: theme.contour }]}>
-            <Text style={{ color: theme.textSecondary }}>✕</Text>
+            <CloseIcon size={14} color={theme.textSecondary} />
           </Pressable>
         )}
       </View>

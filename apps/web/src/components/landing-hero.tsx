@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { useReducedMotion, useScroll, useTransform } from "motion/react";
 import * as m from "motion/react-m";
 
+import { ArrowRightIcon } from "@/components/icons";
 import { LandingPhoneMockup } from "@/components/landing-phone-mockup";
 import { LandingStoreBadges } from "@/components/landing-store-badges";
 import { t } from "@/lib/i18n";
@@ -54,8 +55,9 @@ export function LandingHero() {
             <LandingStoreBadges />
             <Link
               href="/sentiers"
-              className="font-semibold text-ink underline decoration-blaze decoration-2 underline-offset-8 transition-colors hover:text-blaze">
-              {t("landing.hero.ctaExplore")} →
+              className="inline-flex items-center gap-2 font-semibold text-ink underline decoration-blaze decoration-2 underline-offset-8 transition-colors hover:text-blaze">
+              {t("landing.hero.ctaExplore")}
+              <ArrowRightIcon size={16} />
             </Link>
           </div>
         </div>

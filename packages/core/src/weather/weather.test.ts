@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { UI_ICONS } from "../icons/index";
 import {
   buildHourlyChartModel,
   daylightLeftMin,
@@ -227,11 +228,17 @@ describe("daylightLeftMin", () => {
 });
 
 describe("weatherCodeInfo", () => {
-  it("condense la nomenclature WMO en emoji + libellé", () => {
-    expect(weatherCodeInfo(0)).toEqual({ emoji: "☀️", label: "Ciel clair" });
-    expect(weatherCodeInfo(3)).toEqual({ emoji: "☁️", label: "Couvert" });
-    expect(weatherCodeInfo(61)).toEqual({ emoji: "🌧️", label: "Pluie" });
-    expect(weatherCodeInfo(96)).toEqual({ emoji: "⛈️", label: "Orage" });
+  it("condense la nomenclature WMO en icône + libellé", () => {
+    expect(weatherCodeInfo(0)).toEqual({ icon: "soleil", label: "Ciel clair" });
+    expect(weatherCodeInfo(3)).toEqual({ icon: "couvert", label: "Couvert" });
+    expect(weatherCodeInfo(61)).toEqual({ icon: "pluie", label: "Pluie" });
+    expect(weatherCodeInfo(96)).toEqual({ icon: "orage", label: "Orage" });
+  });
+
+  it("ne renvoie que des icônes présentes au registre partagé", () => {
+    for (const code of [0, 1, 2, 3, 45, 48, 51, 57, 61, 67, 71, 77, 80, 82, 85, 86, 95, 99]) {
+      expect(UI_ICONS[weatherCodeInfo(code).icon], String(code)).toBeDefined();
+    }
   });
 });
 

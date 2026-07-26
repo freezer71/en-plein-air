@@ -7,7 +7,7 @@ import { BrandLockup } from '@/components/brand-lockup';
 import { Contours } from '@/components/contours';
 import { EmergencyCard } from '@/components/emergency-card';
 import { GrBlaze } from '@/components/gr-blaze';
-import { TrashIcon } from '@/components/icons';
+import { ExternalLinkIcon, TrashIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -204,9 +204,7 @@ export default function ProfilScreen() {
                   index > 0 && { borderTopWidth: 1, borderColor: theme.contour },
                 ]}>
                 <ThemedText type="small">{t(link.labelKey)}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  ↗
-                </ThemedText>
+                <ExternalLinkIcon size={14} color={theme.textSecondary} />
               </PressableScale>
             ))}
           </ThemedView>

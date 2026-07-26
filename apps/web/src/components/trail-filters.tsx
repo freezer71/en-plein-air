@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { CloseIcon, PinIcon, TrailIcon } from "@/components/icons";
 import {
   searchPlaces,
   searchTrailsByName,
@@ -231,7 +232,10 @@ export function TrailFilters() {
                         }`}>
                         {isPlace ? (
                           <>
-                            <span>📍 {item.place.label}</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <PinIcon size={14} />
+                              {item.place.label}
+                            </span>
                             {item.place.context && (
                               <span className="ml-2 text-xs text-ink-faint">
                                 {item.place.context}
@@ -240,7 +244,10 @@ export function TrailFilters() {
                           </>
                         ) : (
                           <>
-                            <span>🥾 {item.trail.name}</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <TrailIcon size={14} />
+                              {item.trail.name}
+                            </span>
                             <span className="ml-2 text-xs text-ink-faint">
                               {(item.trail.lengthM / 1000).toFixed(1).replace(".", ",")}{" "}
                               {t("trails.km")}
@@ -280,8 +287,10 @@ export function TrailFilters() {
           <button
             onClick={() => navigate({ near: null, lieu: null })}
             aria-label={t("search.clearPlace")}
-            className="rounded-full border border-ink bg-ink px-3 py-1 text-xs font-medium text-paper-raised">
-            📍 {lieu} ✕
+            className="inline-flex items-center gap-1.5 rounded-full border border-ink bg-ink px-3 py-1 text-xs font-medium text-paper-raised">
+            <PinIcon size={12} />
+            {lieu}
+            <CloseIcon size={11} />
           </button>
         )}
         <button

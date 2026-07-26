@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { nextWeatherChange, type HourlyPoint } from '@epa/core';
+import { Icon, WaterIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
@@ -9,6 +10,9 @@ import { weatherCodeLabel } from '@/lib/weather';
 interface Props {
   hourly: HourlyPoint[];
 }
+
+/** Fixe : couleur sémantique météo (pluie), identique en clair et en sombre. */
+const RAIN_BLUE = '#208AEF';
 
 /** « 2026-07-11T15:00 » → « 15 h ». */
 function hourLabel(time: string): string {
@@ -44,15 +48,26 @@ export function WeatherTimeline({ hourly }: Props) {
                 <ThemedText type="small" themeColor="textSecondary">
                   {hourLabel(p.time)}
                 </ThemedText>
-                <ThemedText style={styles.emoji}>
-                  {weatherCodeLabel(p.weatherCode).emoji}
-                </ThemedText>
+                <Icon
+                  name={weatherCodeLabel(p.weatherCode).icon}
+                  size={22}
+                  color={theme.text}
+                />
                 <ThemedText type="smallBold">{Math.round(p.temperatureC)}°</ThemedText>
-                <ThemedText
-                  type="small"
-                  style={wet ? styles.wet : styles.dryPlaceholder}>
-                  {wet ? `💧${p.precipitationProbability}%` : ' '}
-                </ThemedText>
+                {wet ? (
+                  <View style={styles.rain}>
+                    <WaterIcon size={11} color={RAIN_BLUE} />
+                    <ThemedText type="small" style={styles.wet}>
+                      {p.precipitationProbability} %
+                    </ThemedText>
+                  </View>
+                ) : (
+                  // Réserve la même hauteur que la ligne de pluie : la frise
+                  // reste alignée quelle que soit l'heure.
+                  <ThemedText type="small" style={styles.dryPlaceholder}>
+                    {' '}
+                  </ThemedText>
+                )}
               </View>
             );
           })}
@@ -79,13 +94,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minWidth: 56,
   },
-  emoji: {
-    fontSize: 18,
-    lineHeight: 24,
+  rain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   wet: {
-    // fixe : couleur sémantique météo (pluie).
-    color: '#208AEF',
+    color: RAIN_BLUE,
   },
   dryPlaceholder: {
     opacity: 0,

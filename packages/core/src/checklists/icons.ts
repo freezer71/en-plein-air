@@ -1,9 +1,11 @@
 /**
  * Pictogrammes vectoriels de la checklist — données pures partagées web et
  * mobile (même précédent que buildHourlyChartModel pour le graphe météo).
- * Style commun : trait 2, extrémités et jointures rondes, viewBox 24×24 ;
- * les rendus appliquent stroke=currentColor et fill none (sauf `filled`).
+ * Même facture que le registre d'interface : types, viewBox et conventions de
+ * tracé viennent de `../icons/index`.
  */
+
+import type { IconDef } from "../icons/index";
 
 export type ChecklistIconName =
   | "tente"
@@ -32,20 +34,6 @@ export type ChecklistIconName =
   | "couteau"
   | "creme-solaire"
   | "trousse-hygiene";
-
-export interface IconPath {
-  d: string;
-  /** Path plein (fill) plutôt que tracé (stroke). */
-  filled?: boolean;
-  /** Épaisseur de trait spécifique (défaut 2). */
-  strokeWidth?: number;
-}
-
-export interface IconDef {
-  paths: IconPath[];
-}
-
-export const ICON_VIEWBOX = "0 0 24 24";
 
 export const CHECKLIST_ICONS: Record<ChecklistIconName, IconDef> = {
   tente: {

@@ -28,6 +28,7 @@ import { EffortBadge } from '@/components/effort-badge';
 import { ElevationProfile, type ScrubPoint } from '@/components/elevation-profile';
 import {
   CampIcon,
+  Icon,
   MapIcon,
   PinIcon,
   RestIcon,
@@ -505,9 +506,15 @@ export default function TrailDetailScreen() {
               style={[styles.poiCard, { borderColor: theme.contour }]}>
               <ThemedText type="subtitle">{t('checkpoints.title')}</ThemedText>
               {(spots.data?.length ?? 0) > 0 && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('checkpoints.suggested', { count: spots.data!.length })}
-                </ThemedText>
+                <View style={styles.weatherLine}>
+                  <TentIcon size={16} color={theme.textSecondary} />
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    style={styles.flexText}>
+                    {t('checkpoints.suggested', { count: spots.data!.length })}
+                  </ThemedText>
+                </View>
               )}
               {waterCount + campCount > 0 && (
                 <>
@@ -679,10 +686,13 @@ export default function TrailDetailScreen() {
                   type="backgroundElement"
                   style={[styles.weatherCard, { borderColor: theme.contour }]}>
                   <ThemedText type="subtitle">{t('trail.weatherNow')}</ThemedText>
-                  <ThemedText>
-                    {wLabel.emoji} {Math.round(w.temperatureC)}°C · {wLabel.label} ·{' '}
-                    {Math.round(w.windSpeedKmh)} km/h
-                  </ThemedText>
+                  <View style={styles.weatherLine}>
+                    <Icon name={wLabel.icon} size={20} color={theme.text} />
+                    <ThemedText>
+                      {Math.round(w.temperatureC)}°C · {wLabel.label} ·{' '}
+                      {Math.round(w.windSpeedKmh)} km/h
+                    </ThemedText>
+                  </View>
                   {weather?.sunset && (
                     <ThemedText type="small">
                       {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
@@ -1185,6 +1195,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.three,
     gap: Spacing.one,
+  },
+  // Icône + texte sur une ligne, le texte pouvant passer à la ligne.
+  weatherLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   packWrap: {
     gap: Spacing.two,

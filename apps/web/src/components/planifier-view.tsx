@@ -4,6 +4,7 @@ import type { BivouacSpot, TrailDetail } from "@epa/api-client";
 import { formatDurationMin } from "@epa/core";
 import Link from "next/link";
 
+import { ArrowLeftIcon } from "@/components/icons";
 import { TripPlanner } from "@/components/trip-planner";
 
 /**
@@ -23,8 +24,9 @@ export function PlanifierView({
       <nav className="text-sm">
         <Link
           href={`/sentiers/${trail.slug}`}
-          className="text-ink-faint underline-offset-4 hover:text-ink hover:underline">
-          ← {trail.name}
+          className="inline-flex items-center gap-1.5 text-ink-faint underline-offset-4 hover:text-ink hover:underline">
+          <ArrowLeftIcon size={14} />
+          {trail.name}
         </Link>
       </nav>
       <h1 className="mt-5 font-display text-4xl font-semibold tracking-tight">

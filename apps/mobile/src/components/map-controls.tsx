@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { CompassIcon, MountainIcon, TentIcon } from '@/components/icons';
+import {
+  CompassIcon,
+  FullscreenIcon,
+  MinusIcon,
+  MountainIcon,
+  PlusIcon,
+  TargetIcon,
+  TentIcon,
+} from '@/components/icons';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { INK_SOLID, ON_INK } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -84,11 +92,11 @@ export function MapControls({
       {onFitTrail && (
         <ControlButton
           face={face}
-          glyph="⛶"
           label={t('map.fitTrail')}
           testID="map-fit-trail"
           onPress={onFitTrail}
           haptic="selection"
+          renderIcon={(color) => <FullscreenIcon size={20} color={color} />}
         />
       )}
       {onToggleOrientation && (
@@ -105,13 +113,12 @@ export function MapControls({
       {onRecenter && (
         <ControlButton
           face={face}
-          glyph="⌖"
           label={t('map.recenter')}
           testID="map-recenter"
           onPress={onRecenter}
           haptic="selection"
           active={following}
-          glyphStyle={styles.targetGlyph}
+          renderIcon={(color) => <TargetIcon size={22} color={color} />}
         />
       )}
     </View>
@@ -126,7 +133,7 @@ export function MapControls({
  * `Pressable` brut et non `PressableScale` : mettre une moitié à l'échelle
  * ferait bouger le contenu à l'intérieur d'une pilule immobile (et déborderait
  * du filet de séparation). Le retour tactile est donc une variation d'opacité
- * du glyphe ; le conteneur, lui, reste statique.
+ * de l'icône ; le conteneur, lui, reste statique.
  */
 function ZoomStepper({
   face,
@@ -148,7 +155,7 @@ function ZoomStepper({
         // empiéterait sur la moitié voisine et rendrait la frontière ambiguë.
         hitSlop={{ top: 6, left: 6, right: 6 }}
         style={({ pressed }) => [styles.stepperHalf, pressed && styles.stepperHalfPressed]}>
-        <Text style={[styles.glyph, { color: face.fg }]}>＋</Text>
+        <PlusIcon size={20} color={face.fg} />
       </Pressable>
       <Pressable
         onPress={onZoomOut}
@@ -162,7 +169,7 @@ function ZoomStepper({
           { borderTopColor: face.border },
           pressed && styles.stepperHalfPressed,
         ]}>
-        <Text style={[styles.glyph, { color: face.fg }]}>－</Text>
+        <MinusIcon size={20} color={face.fg} />
       </Pressable>
     </View>
   );
@@ -170,23 +177,19 @@ function ZoomStepper({
 
 function ControlButton({
   face,
-  glyph,
   renderIcon,
   label,
   testID,
   onPress,
   active = false,
-  glyphStyle,
   haptic,
 }: {
   face: { bg: string; border: string; fg: string };
-  glyph?: string;
-  renderIcon?: (color: string) => ReactNode;
+  renderIcon: (color: string) => ReactNode;
   label: string;
   testID: string;
   onPress: () => void;
   active?: boolean;
-  glyphStyle?: object;
   haptic?: 'selection';
 }) {
   const fg = active ? ACTIVE_FG : face.fg;
@@ -208,11 +211,7 @@ function ControlButton({
         // a été essayée puis abandonnée : elle désalignait la colonne.
         active && { backgroundColor: INK_SOLID, borderColor: INK_SOLID },
       ]}>
-      {renderIcon ? (
-        renderIcon(fg)
-      ) : (
-        <Text style={[styles.glyph, { color: fg }, glyphStyle]}>{glyph}</Text>
-      )}
+      {renderIcon(fg)}
     </PressableScale>
   );
 }
@@ -266,13 +265,5 @@ const styles = StyleSheet.create({
   },
   stepperHalfPressed: {
     opacity: 0.4,
-  },
-  glyph: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  targetGlyph: {
-    fontSize: 22,
-    lineHeight: 24,
   },
 });

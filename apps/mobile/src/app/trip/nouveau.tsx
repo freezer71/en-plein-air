@@ -5,7 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { computeStages, pointAtM, suggestCuts } from '@epa/core';
 import { DateField } from '@/components/date-field';
 import { CutPicker } from '@/components/cut-picker';
-import { CampIcon, TentIcon, WaterIcon } from '@/components/icons';
+import { CampIcon, MinusIcon, PlusIcon, TentIcon, WaterIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TrailMap, MapMarker } from '@/components/trail-map';
@@ -247,7 +247,7 @@ function Stepper({
           accessibilityLabel={`${t('trips.decrease')} ${label.toLowerCase()}`}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
           <View style={button(value > min)}>
-            <ThemedText>−</ThemedText>
+            <MinusIcon size={18} color={theme.text} />
           </View>
         </PressableScale>
         <ThemedText type="subtitle" testID={`${testID}-value`} style={styles.stepValue}>
@@ -262,7 +262,7 @@ function Stepper({
           accessibilityLabel={`${t('trips.increase')} ${label.toLowerCase()}`}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
           <View style={button(value < max)}>
-            <ThemedText>＋</ThemedText>
+            <PlusIcon size={18} color={theme.text} />
           </View>
         </PressableScale>
       </View>

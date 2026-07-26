@@ -3,6 +3,7 @@
 import type { ChecklistSection, PackZone } from "@epa/core";
 
 import { ChecklistIcon } from "@/components/checklist-icon";
+import { CheckIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 
 /**
@@ -70,12 +71,12 @@ export function ChecklistView({
                     </span>
                     <span
                       aria-hidden="true"
-                      className={`print-checkbox flex h-6 w-6 items-center justify-center rounded-md border-2 text-sm font-bold ${
+                      className={`print-checkbox flex h-6 w-6 items-center justify-center rounded-md border-2 ${
                         isChecked
                           ? "border-blaze bg-blaze text-white"
                           : "border-contour text-transparent"
                       }`}>
-                      ✓
+                      <CheckIcon size={14} />
                     </span>
                   </button>
                 </li>

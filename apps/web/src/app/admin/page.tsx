@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
 import { api, useSession } from "@/lib/web-session";
 
 /** Taille de page du catalogue admin (offset/limit, pas de COUNT global). */
@@ -432,14 +433,16 @@ function TrailTable({
           <button
             onClick={onPrev}
             disabled={!hasPrev}
-            className="rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
-            ← Précédents
+            className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
+            <ArrowLeftIcon size={14} />
+            Précédents
           </button>
           <button
             onClick={onNext}
             disabled={!hasNext}
-            className="rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
-            Suivants →
+            className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 font-medium text-ink-soft transition-colors hover:border-ink disabled:opacity-40 disabled:hover:border-contour">
+            Suivants
+            <ArrowRightIcon size={14} />
           </button>
         </div>
       )}

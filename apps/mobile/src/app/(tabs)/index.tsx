@@ -20,6 +20,7 @@ import type { Place } from '@epa/api-client';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
 import { ExploreMap, type ExploreMapHandle } from '@/components/explore-map';
+import { CloseIcon } from '@/components/icons';
 import { OfflineBanner } from '@/components/offline-banner';
 import { SearchSuggestions } from '@/components/search-suggestions';
 import { ThemedText } from '@/components/themed-text';
@@ -183,8 +184,8 @@ export default function ExplorerScreen() {
 
   // Airbnb-style : déplacer la carte relance la recherche autour du centre,
   // dans le rayon du viewport. Écrase un éventuel lieu choisi (la puce
-  // disparaît) : la recherche n'est plus « autour de X ». Le bouton ⌖
-  // (recentered) ancre la recherche sur la position → puce « Autour de moi ».
+  // disparaît) : la recherche n'est plus « autour de X ». Le bouton de
+  // recentrage ancre la recherche sur la position → puce « Autour de moi ».
   const onUserMove = (move: {
     lat: number;
     lng: number;
@@ -380,9 +381,7 @@ export default function ExplorerScreen() {
                   onPress={() => setSelected(null)}
                   hitSlop={8}
                   testID="explore-close">
-                  <ThemedText type="small" themeColor="textSecondary">
-                    ✕
-                  </ThemedText>
+                  <CloseIcon size={16} color={theme.textSecondary} />
                 </Pressable>
               </View>
               <ThemedText type="small">
@@ -502,8 +501,9 @@ function SearchHeader(props: {
           <View style={styles.headerChips}>
             {props.placeLabel != null && (
               <Chip
-                label={`${props.placeLabel}  ✕`}
+                label={props.placeLabel}
                 active
+                showClear
                 onPress={props.onClearPlace}
                 accessibilityLabel={t('search.clearPlace')}
                 testID="chip-place"
@@ -544,12 +544,15 @@ function Chip({
   onPress,
   testID,
   accessibilityLabel,
+  showClear = false,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
   testID?: string;
   accessibilityLabel?: string;
+  /** Croix à droite du libellé : le tap retire le filtre (chip « lieu »). */
+  showClear?: boolean;
 }) {
   const colors = useTheme();
   return (
@@ -570,6 +573,7 @@ function Chip({
         themeColor={active ? undefined : 'textSecondary'}>
         {label}
       </ThemedText>
+      {showClear && <CloseIcon size={12} color={active ? ON_INK : colors.textSecondary} />}
     </Pressable>
   );
 }
@@ -649,7 +653,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: Spacing.three,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   chipLabelActive: {
     color: ON_INK,

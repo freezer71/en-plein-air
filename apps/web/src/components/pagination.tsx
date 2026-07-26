@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ArrowLeftIcon, ArrowRightIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 
 interface PaginationProps {
@@ -24,9 +25,9 @@ function pageHref(
 }
 
 const linkClass =
-  "rounded-full border border-contour bg-paper-raised px-4 py-1.5 text-sm text-ink-soft transition-colors hover:border-ink-faint";
+  "inline-flex items-center gap-1.5 rounded-full border border-contour bg-paper-raised px-4 py-1.5 text-sm text-ink-soft transition-colors hover:border-ink-faint";
 const disabledClass =
-  "rounded-full border border-contour px-4 py-1.5 text-sm text-ink-faint opacity-50";
+  "inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 text-sm text-ink-faint opacity-50";
 
 /** Pagination du catalogue : liens serveur Précédent/Suivant, filtres préservés. */
 export function Pagination({ page, hasNext, searchParams }: PaginationProps) {
@@ -35,21 +36,25 @@ export function Pagination({ page, hasNext, searchParams }: PaginationProps) {
     <nav aria-label={t("pagination.label")} className="mt-10 flex items-center justify-center gap-4">
       {page > 1 ? (
         <Link href={pageHref(searchParams, page - 1)} className={linkClass} rel="prev">
-          ← {t("pagination.previous")}
+          <ArrowLeftIcon size={14} />
+          {t("pagination.previous")}
         </Link>
       ) : (
         <span className={disabledClass} aria-hidden>
-          ← {t("pagination.previous")}
+          <ArrowLeftIcon size={14} />
+          {t("pagination.previous")}
         </span>
       )}
       <span className="text-sm text-ink-faint">{t("pagination.page", { page })}</span>
       {hasNext ? (
         <Link href={pageHref(searchParams, page + 1)} className={linkClass} rel="next">
-          {t("pagination.next")} →
+          {t("pagination.next")}
+          <ArrowRightIcon size={14} />
         </Link>
       ) : (
         <span className={disabledClass} aria-hidden>
-          {t("pagination.next")} →
+          {t("pagination.next")}
+          <ArrowRightIcon size={14} />
         </span>
       )}
     </nav>

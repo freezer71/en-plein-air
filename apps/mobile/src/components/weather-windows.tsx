@@ -10,6 +10,7 @@ import {
   type DailyOutlook,
   type DayLabel,
 } from '@epa/core';
+import { Icon, StarIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ON_INK, Radii, Spacing } from '@/constants/theme';
@@ -89,12 +90,17 @@ export function WeatherWindows({ daily, durationEstMin }: Props) {
                   ? { backgroundColor: color, borderColor: color }
                   : { backgroundColor: `${color}22`, borderColor: color },
               ]}>
-              <ThemedText
-                type="small"
-                style={isSelected ? styles.dayTextSelected : { color }}>
-                {isBest ? '★ ' : ''}
-                {dayLabel(s.date)}
-              </ThemedText>
+              <View style={styles.dayLabel}>
+                {/* Étoile sur le meilleur jour de la fenêtre. */}
+                {isBest && (
+                  <StarIcon size={11} color={isSelected ? ON_INK : color} />
+                )}
+                <ThemedText
+                  type="small"
+                  style={isSelected ? styles.dayTextSelected : { color }}>
+                  {dayLabel(s.date)}
+                </ThemedText>
+              </View>
             </Pressable>
           );
         })}
@@ -102,12 +108,18 @@ export function WeatherWindows({ daily, durationEstMin }: Props) {
 
       {/* Détail du jour sélectionné. */}
       <View style={[styles.detail, { borderColor: theme.contour }]} testID="weather-day-detail">
-        <ThemedText type="small">
-          {info.emoji} {info.label} · {Math.round(selected.temperatureMinC)}° /{' '}
-          {Math.round(selected.temperatureMaxC)}° · 💧{selected.precipitationProbability} % ·{' '}
-          {t('trail.windMax', { speed: Math.round(selected.windSpeedMaxKmh) })}
-          {selected.sunset ? ` · ${t('trail.sunsetAt', { time: selected.sunset.slice(11, 16) })}` : ''}
-        </ThemedText>
+        <View style={styles.detailLine}>
+          <Icon name={info.icon} size={16} color={theme.text} />
+          <ThemedText type="small" style={styles.detailText}>
+            {info.label} · {Math.round(selected.temperatureMinC)}° /{' '}
+            {Math.round(selected.temperatureMaxC)}° ·{' '}
+            {t('trail.rainChance', { percent: selected.precipitationProbability })} ·{' '}
+            {t('trail.windMax', { speed: Math.round(selected.windSpeedMaxKmh) })}
+            {selected.sunset
+              ? ` · ${t('trail.sunsetAt', { time: selected.sunset.slice(11, 16) })}`
+              : ''}
+          </ThemedText>
+        </View>
         <ThemedText type="small" themeColor="textSecondary">
           {t(`trail.dayScores.${selectedScore.label}`)} —{' '}
           {t('trail.bestDay', { day: dayLabel(best.date) })}
@@ -141,6 +153,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: Spacing.two,
     paddingVertical: 4,
+  },
+  dayLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  detailLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  detailText: {
+    // Le texte doit pouvoir passer à la ligne sous l'icône, pas la pousser.
+    flex: 1,
   },
   dayTextSelected: {
     // Texte sur pastille remplie d'une couleur de score pleine → ON_INK.

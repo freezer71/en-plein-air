@@ -1,5 +1,6 @@
 import { computeProvisions } from "@epa/core";
 
+import { WaterIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 
 /** Guide provisions d'un trip : rations par repas, total et conseil eau. */
@@ -41,6 +42,7 @@ export function ProvisionsBlock({
       <p className="mt-2 max-w-2xl text-sm text-ink-soft">
         {waterPointCount != null && waterPointCount > 0 && (
           <>
+            <WaterIcon size={14} className="mr-1 inline-block align-[-0.15em]" />
             {t("provisions.waterPoints", { count: waterPointCount })}
             <br />
           </>

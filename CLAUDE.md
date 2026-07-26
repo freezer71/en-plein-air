@@ -106,6 +106,7 @@ Ne jamais éditer `schema.d.ts` à la main.
 - Fichiers en kebab-case partout (`explore-map.tsx`, `use-loadable.ts`, `01-inscription.yaml`) ; alias `@/*` → `src/*` dans les deux apps.
 - URL de l'API : mobile `EXPO_PUBLIC_API_URL`, web `EPA_API_URL` (serveur) / `NEXT_PUBLIC_EPA_API_URL` (client) — défaut `http://localhost:8781/v1` partout.
 - Identité carto partagée : fond OpenFreeMap « liberty » par défaut + bascule Plan IGN ; chaque app a son propre `lib/map-styles.ts` (web) / `src/lib/map-styles.ts` (mobile).
+- **Aucun emoji dans l'UI** (ni dans les chaînes i18n, ni en dur dans les composants). Tout pictogramme vient du registre `UI_ICONS` de `@epa/core` (`packages/core/src/icons/`) : facture « carte topo » viewBox 24×24, trait 2, jointures rondes. Chaque app n'a que le rendu — `apps/mobile/src/components/icons.tsx` (react-native-svg) et `apps/web/src/components/icons.tsx` (SVG DOM, `currentColor`) — plus `iconSvgMarkup()` pour le HTML injecté (marqueurs MapLibre, infobulles). La règle est tenue par `packages/core/src/icons/no-emoji.test.ts`, qui scanne les sources en CI.
 - Modèle d'auth identique dans les deux apps : access token en mémoire + refresh rotatif, clés de stockage `epa.accessToken` / `epa.refreshToken` (secure-store côté mobile, localStorage côté web).
 
 ## CI (`.github/workflows/ci.yml`)

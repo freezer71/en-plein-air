@@ -4,6 +4,8 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 
+import { iconSvgMarkup } from "@epa/core";
+
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
@@ -167,8 +169,8 @@ async function selectTrail(
          <strong style="font-size:14px">${escapeHTML(trail.name)}</strong>
          <div style="color:var(--ink-soft);font-size:12px;margin-top:2px">${stats}</div>
          <a href="/sentiers/${trail.slug}"
-            style="display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--blaze)">
-           Voir la fiche →
+            style="display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;font-weight:600;color:var(--blaze)">
+           Voir la fiche${iconSvgMarkup("fleche-droite", { size: 12, color: "var(--blaze)" })}
          </a>
        </div>`,
     )

@@ -6,6 +6,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { iconSvgMarkup, type UiIconName } from "@epa/core";
+
+import { Icon, TentIcon, WaterIcon } from "@/components/icons";
 import { api, useSession } from "@/lib/web-session";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
 import { ZonesToggle } from "@/lib/zones-layer";
@@ -27,21 +30,28 @@ interface Props {
   underMap?: ReactNode;
 }
 
-export const CHECKPOINT_KINDS: { kind: CheckpointKind; emoji: string; label: string }[] = [
-  { kind: "bivouac", emoji: "⛺", label: "Bivouac" },
-  { kind: "eau", emoji: "💧", label: "Eau" },
-  { kind: "ravitaillement", emoji: "🥖", label: "Ravitaillement" },
-  { kind: "repos", emoji: "💤", label: "Repos" },
-  { kind: "vue", emoji: "🌄", label: "Point de vue" },
-  { kind: "autre", emoji: "📍", label: "Autre" },
+export const CHECKPOINT_KINDS: {
+  kind: CheckpointKind;
+  icon: UiIconName;
+  label: string;
+}[] = [
+  { kind: "bivouac", icon: "tente", label: "Bivouac" },
+  { kind: "eau", icon: "eau", label: "Eau" },
+  { kind: "ravitaillement", icon: "ravitaillement", label: "Ravitaillement" },
+  { kind: "repos", icon: "repos", label: "Repos" },
+  { kind: "vue", icon: "point-de-vue", label: "Point de vue" },
+  { kind: "autre", icon: "epingle", label: "Autre" },
 ];
+
+/** Encre des marqueurs posés sur un fond clair (pastille papier). */
+const MARKER_INK = "var(--ink)";
 
 const kindMeta = (kind: string) =>
   CHECKPOINT_KINDS.find((k) => k.kind === kind) ?? CHECKPOINT_KINDS[5];
 
 /**
- * Carte de la fiche sentier : tracé, spots bivouac suggérés (⛺ vert) et
- * checkpoints personnels — posés d'un clic en mode ajout.
+ * Carte de la fiche sentier : tracé, spots bivouac suggérés (tente sur pastille
+ * verte) et checkpoints personnels — posés d'un clic en mode ajout.
  */
 export function TrailPoiMap({
   slug,
@@ -120,9 +130,10 @@ export function TrailPoiMap({
       // toléré sous conditions) — les spots en zone interdite ne sont jamais
       // servis par l'API.
       el.className =
-        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white text-sm shadow-md " +
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-md " +
         (spot.reglemente ? "bg-warning" : "bg-success");
-      el.textContent = "⛺";
+      // Pastille de couleur pleine → tente blanche pour le contraste.
+      el.innerHTML = iconSvgMarkup("tente", { size: 16, color: "#ffffff" });
       el.title = spot.reglemente
         ? "Bivouac suggéré — zone réglementée"
         : "Emplacement de bivouac suggéré";
@@ -135,7 +146,10 @@ export function TrailPoiMap({
         .filter(Boolean)
         .join(" · ");
       const avertissement = spot.reglemente
-        ? `<br/><span style="font-size:12px">⚠️ En zone réglementée — bivouac toléré sous conditions, voir l'encart « Réglementation bivouac ».</span>`
+        ? `<br/><span style="display:inline-flex;align-items:flex-start;gap:4px;font-size:12px">${iconSvgMarkup(
+            "alerte",
+            { size: 13, color: "var(--warning)" },
+          )}<span>En zone réglementée — bivouac toléré sous conditions, voir l'encart « Réglementation bivouac ».</span></span>`
         : "";
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([spot.lng, spot.lat])
@@ -154,13 +168,18 @@ export function TrailPoiMap({
       const potable = poi.potable === true;
       // border-white fixe : contour blanc du marker pour le contraste sur la carte.
       el.className =
-        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 text-sm shadow-md " +
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 shadow-md " +
         (isCamp
           ? "border-white bg-warning"
           : potable
             ? "border-white bg-info"
             : "border-info bg-paper-raised");
-      el.textContent = isCamp ? "🏕" : "💧";
+      // Sur pastille pleine, l'icône passe en blanc ; sur fond papier (source
+      // non potable), elle reprend le bleu du liseré.
+      el.innerHTML = iconSvgMarkup(isCamp ? "camp" : "eau", {
+        size: 16,
+        color: isCamp || potable ? "#ffffff" : "var(--info)",
+      });
       const label = isCamp
         ? "Aire de bivouac"
         : potable
@@ -184,8 +203,8 @@ export function TrailPoiMap({
       const meta = kindMeta(cp.kind);
       const el = document.createElement("div");
       el.className =
-        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-paper-raised text-sm shadow-md";
-      el.textContent = meta.emoji;
+        "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-paper-raised shadow-md";
+      el.innerHTML = iconSvgMarkup(meta.icon, { size: 16, color: MARKER_INK });
       el.title = cp.name || meta.label;
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([cp.lng, cp.lat])
@@ -201,8 +220,11 @@ export function TrailPoiMap({
     if (draft) {
       const el = document.createElement("div");
       el.className =
-        "flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-blaze bg-paper-raised text-base shadow-md";
-      el.textContent = kindMeta(draftKind).emoji;
+        "flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-blaze bg-paper-raised shadow-md";
+      el.innerHTML = iconSvgMarkup(kindMeta(draftKind).icon, {
+        size: 18,
+        color: "var(--blaze)",
+      });
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([draft.lng, draft.lat])
         .addTo(map);
@@ -318,17 +340,18 @@ export function TrailPoiMap({
         {draft && (
           <div className="mt-4 flex flex-wrap items-center gap-3" data-testid="poi-draft-form">
             <div className="flex flex-wrap gap-1.5">
-              {CHECKPOINT_KINDS.map(({ kind, emoji, label }) => (
+              {CHECKPOINT_KINDS.map(({ kind, icon, label }) => (
                 <button
                   key={kind}
                   onClick={() => setDraftKind(kind)}
                   aria-pressed={draftKind === kind}
-                  className={`rounded-full border px-3 py-1 text-sm ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${
                     draftKind === kind
                       ? "border-ink bg-ink text-paper-raised"
                       : "border-contour bg-paper-raised text-ink-soft hover:border-ink"
                   }`}>
-                  {emoji} {label}
+                  <Icon name={icon} size={14} />
+                  {label}
                 </button>
               ))}
             </div>
@@ -351,19 +374,27 @@ export function TrailPoiMap({
         <ul className="mt-4 space-y-2">
           {spots.length > 0 && (
             <li className="text-xs text-ink-faint">
-              ⛺ {spots.length} emplacement{spots.length > 1 ? "s" : ""} de
-              bivouac suggéré{spots.length > 1 ? "s" : ""} sur le tracé —
-              terrain peu pentu, à distance raisonnable de l&apos;eau. La
-              légalité est traitée dans l&apos;encart « Réglementation
-              bivouac » ci-dessous.
+              <TentIcon size={13} className="mr-1 inline-block align-[-0.15em]" />
+              {spots.length} emplacement{spots.length > 1 ? "s" : ""} de bivouac
+              suggéré{spots.length > 1 ? "s" : ""}{" "}
+              sur le tracé — terrain peu pentu, à distance raisonnable de
+              l&apos;eau. La légalité est traitée dans l&apos;encart
+              « Réglementation bivouac » ci-dessous.
             </li>
           )}
           {pois.length > 0 && (
             <li className="text-xs text-ink-faint">
-              💧 {pois.filter((p) => p.kind === "water").length} point(s)
-              d&apos;eau · 🏕 {pois.filter((p) => p.kind === "camp").length}{" "}
-              aire(s) de bivouac (OpenStreetMap). Potabilité indicative, jamais
-              garantie — traitez l&apos;eau en montagne.
+              <WaterIcon size={13} className="mr-1 inline-block align-[-0.15em]" />
+              {pois.filter((p) => p.kind === "water").length}
+              {" point(s) d'eau · "}
+              <Icon
+                name="camp"
+                size={13}
+                className="mr-1 inline-block align-[-0.15em]"
+              />
+              {pois.filter((p) => p.kind === "camp").length}
+              {" aire(s) de bivouac (OpenStreetMap). Potabilité indicative, "}
+              {"jamais garantie — traitez l'eau en montagne."}
             </li>
           )}
           {checkpoints.map((cp) => {
@@ -372,8 +403,9 @@ export function TrailPoiMap({
               <li
                 key={cp.id}
                 className="flex items-center justify-between gap-3 rounded-xl border border-contour px-3 py-2 text-sm">
-                <span>
-                  {meta.emoji} <strong>{meta.label}</strong>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name={meta.icon} size={14} />
+                  <strong>{meta.label}</strong>
                   {cp.name && <span className="text-ink-soft"> — {cp.name}</span>}
                 </span>
                 <button

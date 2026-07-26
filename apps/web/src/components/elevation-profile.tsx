@@ -4,6 +4,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { pointAtDistanceM, type LatLng } from "@epa/core";
 
+import { IconGlyph } from "@/components/icons";
+
 /** Point remonté pendant le survol, pour surligner la carte. */
 export interface ScrubPoint {
   lat: number;
@@ -15,7 +17,7 @@ export interface ScrubPoint {
 interface Props {
   /** Échantillons [distance_m, altitude_m]. */
   profile: [number, number][];
-  /** Coupures d'étapes d'un trip (alongM) : repères ⛺ sur le profil. */
+  /** Coupures d'étapes d'un trip (alongM) : repères de bivouac sur le profil. */
   cutsM?: number[];
   /** Tracé carto, pour remonter lat/lng au point survolé. Optionnel : sans lui
    *  le profil reste un graphe autonome (planificateur de trip, page trip). */
@@ -225,9 +227,12 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
               strokeWidth="1.5"
               strokeDasharray="4 3"
             />
-            <text x={sx(cut)} y={PAD.top + 8} textAnchor="middle" fontSize="12">
-              ⛺
-            </text>
+            {/* Tente à l'échelle 13/24 du cadre d'icône, centrée sur la coupure. */}
+            <g
+              className="text-blaze"
+              transform={`translate(${sx(cut) - 6.5} ${PAD.top - 5}) scale(0.542)`}>
+              <IconGlyph name="tente" strokeWidth={2.6} />
+            </g>
           </g>
         ))}
 

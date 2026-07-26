@@ -14,6 +14,7 @@ import {
 } from "@epa/core";
 
 import { ElevationProfile } from "@/components/elevation-profile";
+import { MinusIcon, PlusIcon } from "@/components/icons";
 import { api, useSession } from "@/lib/web-session";
 import { t } from "@/lib/i18n";
 
@@ -226,8 +227,8 @@ function NumberField({
           type="button"
           onClick={() => onChange(Math.max(min, value - 1))}
           data-testid={`${testID}-minus`}
-          className="h-9 w-9 rounded-full border border-contour hover:border-ink">
-          −
+          className="grid h-9 w-9 place-items-center rounded-full border border-contour hover:border-ink">
+          <MinusIcon size={16} />
         </button>
         <span className="min-w-7 text-center font-display text-xl font-semibold" data-testid={`${testID}-value`}>
           {value}
@@ -236,8 +237,8 @@ function NumberField({
           type="button"
           onClick={() => onChange(Math.min(max, value + 1))}
           data-testid={`${testID}-plus`}
-          className="h-9 w-9 rounded-full border border-contour hover:border-ink">
-          ＋
+          className="grid h-9 w-9 place-items-center rounded-full border border-contour hover:border-ink">
+          <PlusIcon size={16} />
         </button>
       </div>
     </div>

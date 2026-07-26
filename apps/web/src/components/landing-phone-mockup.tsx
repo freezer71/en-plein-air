@@ -11,6 +11,9 @@ import {
 } from "motion/react";
 import * as m from "motion/react-m";
 
+import type { UiIconName } from "@epa/core";
+
+import { Icon } from "@/components/icons";
 import { t } from "@/lib/i18n";
 
 /** Écran du téléphone : mêmes proportions que le cadre (9 / 19.5). */
@@ -40,10 +43,14 @@ const NEAR = 0.032;
 
 /** Marqueurs posés pendant la sortie, à une fraction du tracé. */
 const MARKERS = [
-  { at: 0.28, labelKey: "outing.markerKinds.tente" },
-  { at: 0.55, labelKey: "landing.hero.phone.markerWater", emoji: "💧" },
-  { at: 0.79, labelKey: "outing.markerKinds.amis" },
-] as const;
+  { at: 0.28, labelKey: "outing.markerKinds.tente", icon: "tente" },
+  { at: 0.55, labelKey: "landing.hero.phone.markerWater", icon: "eau" },
+  { at: 0.79, labelKey: "outing.markerKinds.amis", icon: "groupe" },
+] as const satisfies readonly {
+  at: number;
+  labelKey: string;
+  icon: UiIconName;
+}[];
 
 /**
  * Mockup de téléphone : l'écran de guidage de l'app. Le puck parcourt le
@@ -238,7 +245,7 @@ export function LandingPhoneMockup() {
             return (
               <m.div
                 key={marker.labelKey}
-                className={`absolute whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-sm ${
+                className={`absolute inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-sm ${
                   active
                     ? "border-blaze bg-paper-raised text-blaze shadow-md"
                     : "border-contour bg-paper-raised/95"
@@ -250,7 +257,7 @@ export function LandingPhoneMockup() {
                 initial={false}
                 animate={{ x: "-50%", y: "-150%", scale: active ? 1.15 : 1 }}
                 transition={{ type: "spring", stiffness: 380, damping: 22 }}>
-                {"emoji" in marker ? `${marker.emoji} ` : ""}
+                <Icon name={marker.icon} size={12} />
                 {t(marker.labelKey)}
               </m.div>
             );

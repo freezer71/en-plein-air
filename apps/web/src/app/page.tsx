@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ArrowRightIcon } from "@/components/icons";
 import { LandingCounter } from "@/components/landing-counter";
 import { LandingCta } from "@/components/landing-cta";
 import { LandingFeature } from "@/components/landing-feature";
@@ -114,8 +115,9 @@ export default async function Home() {
               <LandingReveal className="mt-10">
                 <Link
                   href="/sentiers"
-                  className="font-semibold text-ink underline decoration-blaze decoration-2 underline-offset-8 transition-colors hover:text-blaze">
-                  {t("landing.featured.cta")} →
+                  className="inline-flex items-center gap-2 font-semibold text-ink underline decoration-blaze decoration-2 underline-offset-8 transition-colors hover:text-blaze">
+                  {t("landing.featured.cta")}
+                  <ArrowRightIcon size={16} />
                 </Link>
               </LandingReveal>
             </div>

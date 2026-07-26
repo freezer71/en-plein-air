@@ -73,7 +73,8 @@
         "ref": "RW16",
         "banner": "Hors ligne — données enregistrées il y a 2 h",
         "stats": "12,4 km · +860 m · 4 h 50",
-        "pois": "💧 3 points d'eau · ⛺ 2 aires de bivouac"
+        "poisWater": "3 points d'eau",
+        "poisCamp": "2 aires de bivouac"
       }
     },
     "weather": {
@@ -136,7 +137,8 @@
         "file": "ma-trace.gpx",
         "name": "Ma trace du week-end",
         "stats": "18,3 km · +1 240 m · 6 h 40",
-        "detected": "⛺ 3 spots suggérés · 💧 2 points d'eau"
+        "detectedSpots": "3 spots suggérés",
+        "detectedWater": "2 points d'eau"
       }
     },
     "badges": {
@@ -266,11 +268,11 @@
     "at": "à {{km}} km",
     "searchPlaceholder": "Rechercher un sentier ou un lieu…",
     "aroundMe": "Autour de moi",
-    "favoritesOnly": "★ Favoris",
+    "favoritesOnly": "Favoris",
     "effortLabels": ["Facile", "Modéré", "Soutenu", "Difficile", "Très difficile"],
     "effortLabelsShort": ["Facile", "Modéré", "Soutenu", "Difficile", "Très diff."],
     "filterEffort": "Effort",
-    "showList": "☰ Liste",
+    "showList": "Liste",
     "showMap": "Carte",
     "viewTrail": "Voir la fiche",
     "close": "Fermer",
@@ -290,8 +292,8 @@
     "signedOut": "Connectez-vous pour retrouver vos sentiers favoris.",
     "empty": "Aucun favori pour l'instant — explorez les sentiers et touchez « Sauvegarder ».",
     "explore": "Explorer les sentiers",
-    "inFavorites": "★ Dans vos favoris",
-    "addToFavorites": "☆ Ajouter aux favoris"
+    "inFavorites": "Dans vos favoris",
+    "addToFavorites": "Ajouter aux favoris"
   },
   "userTrails": {
     "title": "Mes traces",
@@ -304,8 +306,8 @@
     "cancel": "Annuler",
     "deleteConfirmTitle": "Supprimer la trace",
     "deleteConfirmMessage": "Cette trace sera définitivement supprimée.",
-    "visibilityPrivate": "🔒 Privée",
-    "visibilityPublic": "🌍 Publiée",
+    "visibilityPrivate": "Privée",
+    "visibilityPublic": "Publiée",
     "publish": "Publier",
     "makePrivate": "Repasser en privé",
     "publicHint": "Cette trace est visible de tous dans le catalogue.",
@@ -322,7 +324,7 @@
     "duration": "Durée est.",
     "effort": "Effort",
     "save": "Sauvegarder",
-    "saved": "Sauvegardé ✓",
+    "saved": "Sauvegardé",
     "start": "Démarrer le guidage",
     "refLabel": "Réf. {{ref}}",
     "weatherNow": "Météo sur place",
@@ -332,10 +334,10 @@
     "waterPotable": "Eau potable",
     "waterUntreated": "Source — eau à traiter",
     "campSite": "Aire de bivouac",
-    "poiWater_one": "💧 {{count}} point d'eau",
-    "poiWater_other": "💧 {{count}} points d'eau",
-    "poiCamp_one": "🏕 {{count}} aire de bivouac",
-    "poiCamp_other": "🏕 {{count}} aires de bivouac",
+    "poiWater_one": "{{count}} point d'eau",
+    "poiWater_other": "{{count}} points d'eau",
+    "poiCamp_one": "{{count}} aire de bivouac",
+    "poiCamp_other": "{{count}} aires de bivouac",
     "poiOnTrail": "{{items}} sur le tracé",
     "saveError": "Impossible de mettre à jour — vérifiez votre connexion.",
     "elevationProfileLabel": "Profil altimétrique du sentier, altitude de {{min}} à {{max}} mètres.",
@@ -357,6 +359,7 @@
     "today": "aujourd'hui",
     "sunsetAt": "coucher {{time}}",
     "windMax": "vent {{speed}} km/h",
+    "rainChance": "pluie {{percent}} %",
     "dayScores": {
       "ideal": "Idéal",
       "correct": "Correct",
@@ -365,8 +368,8 @@
   },
   "checkpoints": {
     "title": "Checkpoints & bivouac",
-    "suggested_one": "⛺ {{count}} emplacement de bivouac suggéré sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. La légalité est traitée dans l'encart « Réglementation bivouac ».",
-    "suggested_other": "⛺ {{count}} emplacements de bivouac suggérés sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. La légalité est traitée dans l'encart « Réglementation bivouac ».",
+    "suggested_one": "{{count}} emplacement de bivouac suggéré sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. La légalité est traitée dans l'encart « Réglementation bivouac ».",
+    "suggested_other": "{{count}} emplacements de bivouac suggérés sur le tracé — terrain peu pentu, à distance raisonnable de l'eau. La légalité est traitée dans l'encart « Réglementation bivouac ».",
     "signedOut": "Connectez-vous pour poser vos checkpoints sur ce sentier.",
     "hint": "Appuyez longuement sur la carte pour poser un checkpoint : bivouac, ravitaillement, pause…",
     "namePlaceholder": "Nom (optionnel)",
@@ -474,7 +477,7 @@
     "confirmDelete": "Supprimer ce trip ?",
     "empty": "Aucun trip planifié — ouvrez une fiche sentier et touchez « Planifier ce trip ».",
     "signedOut": "Connectez-vous pour planifier vos trips multi-jours.",
-    "syncPending": "✔ Enregistré sur l'appareil — synchronisation au retour du réseau",
+    "syncPending": "Enregistré sur l'appareil — synchronisation au retour du réseau",
     "guideLink": "Guide du sac à dos",
     "loadError": "Impossible de charger les trips.",
     "createError": "Création impossible. Réessayez.",
@@ -558,8 +561,8 @@
     "perPersonDay": "≈ {{grams}} g / pers / jour",
     "total": "{{kg}} kg pour {{people}} pers. × {{days}} j",
     "water": "Comptez 2 à 3 L d'eau par personne et par jour — remplissez à chaque point d'eau du tracé et traitez systématiquement l'eau en montagne.",
-    "waterPoints_one": "💧 {{count}} point d'eau sur le tracé",
-    "waterPoints_other": "💧 {{count}} points d'eau sur le tracé"
+    "waterPoints_one": "{{count}} point d'eau sur le tracé",
+    "waterPoints_other": "{{count}} points d'eau sur le tracé"
   },
   "outing": {
     "weatherButton": "Météo",

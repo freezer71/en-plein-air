@@ -168,7 +168,7 @@ mkdirSync(work, { recursive: true });
 for (const panel of PANELS) {
   const src = join(srcDir, panel.file);
   if (!existsSync(src)) {
-    console.error(`⚠️  ${panel.file} absent de ${srcDir} — panneau sauté`);
+    console.error(`Attention : ${panel.file} absent de ${srcDir} — panneau sauté`);
     continue;
   }
   const html = pageHtml(panel, readFileSync(src).toString('base64'));
@@ -183,6 +183,6 @@ for (const panel of PANELS) {
     `--screenshot=${out}`,
     `file://${resolve(page)}`,
   ], { stdio: 'ignore' });
-  console.log(`✓ ${panel.file}`);
+  console.log(`OK ${panel.file}`);
 }
 console.log(`Visuels écrits dans ${outDir}`);

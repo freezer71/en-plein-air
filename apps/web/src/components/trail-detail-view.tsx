@@ -16,9 +16,19 @@ import { EffortBadge } from "@/components/effort-badge";
 import { ElevationProfile, type ScrubPoint } from "@/components/elevation-profile";
 import { EmergencyCard } from "@/components/emergency-card";
 import { FavoriteButton } from "@/components/favorite-button";
+import {
+  ArrowLeftIcon,
+  BackpackIcon,
+  DownloadIcon,
+  GlobeIcon,
+  Icon,
+  LockIcon,
+  WaterIcon,
+} from "@/components/icons";
 import { TrailPoiMap } from "@/components/trail-poi-map";
 import { TrailRegulationCard } from "@/components/trail-regulation-card";
 import { WeatherWindows } from "@/components/weather-windows";
+import { t } from "@/lib/i18n";
 import { api, fetchWithAuth, useSession } from "@/lib/web-session";
 
 // URL de l'API vue du navigateur (l'export GPX d'une trace publique est un
@@ -167,8 +177,9 @@ export function TrailDetailView({
         <nav className="text-sm">
           <Link
             href={isOwner ? "/mes-traces" : "/sentiers"}
-            className="text-ink-faint underline-offset-4 hover:text-ink hover:underline">
-            ← {isOwner ? "Mes traces" : "Tous les sentiers"}
+            className="inline-flex items-center gap-1.5 text-ink-faint underline-offset-4 hover:text-ink hover:underline">
+            <ArrowLeftIcon size={14} />
+            {isOwner ? "Mes traces" : "Tous les sentiers"}
           </Link>
         </nav>
 
@@ -187,13 +198,15 @@ export function TrailDetailView({
                 <EffortBadge level={trail.effortLevel} />
               )}
               {isOwner && trail.visibility === "private" && (
-                <span className="rounded-full bg-paper-sunken px-2.5 py-1 text-xs font-semibold text-ink-soft">
-                  🔒 Privée
+                <span className="inline-flex items-center gap-1 rounded-full bg-paper-sunken px-2.5 py-1 text-xs font-semibold text-ink-soft">
+                  <LockIcon size={12} />
+                  {t("userTrails.visibilityPrivate")}
                 </span>
               )}
               {isOwner && trail.visibility === "public" && (
-                <span className="rounded-full bg-blaze/10 px-2.5 py-1 text-xs font-semibold text-blaze">
-                  🌍 Publiée
+                <span className="inline-flex items-center gap-1 rounded-full bg-blaze/10 px-2.5 py-1 text-xs font-semibold text-blaze">
+                  <GlobeIcon size={12} />
+                  {t("userTrails.visibilityPublic")}
                 </span>
               )}
             </div>
@@ -208,8 +221,9 @@ export function TrailDetailView({
               <Link
                 href={`/sentiers/${slug}/planifier`}
                 data-testid="trail-plan-trip"
-                className="rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper-raised transition-colors hover:bg-blaze">
-                🎒 Planifier ce trip
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper-raised transition-colors hover:bg-blaze">
+                <BackpackIcon size={16} />
+                Planifier ce trip
               </Link>
             )}
             {trail.visibility === "public" ? (
@@ -217,15 +231,17 @@ export function TrailDetailView({
                 href={`${PUBLIC_API_URL}/trails/${slug}/gpx`}
                 download={`${slug}.gpx`}
                 data-testid="trail-export-gpx"
-                className="rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
-                ↓ GPX
+                className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
+                <DownloadIcon size={15} />
+                GPX
               </a>
             ) : (
               <button
                 onClick={() => void downloadPrivateGpx()}
                 data-testid="trail-export-gpx"
-                className="rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
-                ↓ GPX
+                className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
+                <DownloadIcon size={15} />
+                GPX
               </button>
             )}
             <FavoriteButton trailId={trail.id} />
@@ -307,7 +323,13 @@ export function TrailDetailView({
         <div className="mt-4 text-sm text-ink-soft">
           {(waterCount > 0 || campCount > 0) && (
             <p>
-              💧 {waterCount} point{waterCount > 1 ? "s" : ""} d&apos;eau · 🏕{" "}
+              <WaterIcon size={14} className="mr-1 inline-block align-[-0.15em]" />
+              {waterCount} point{waterCount > 1 ? "s" : ""} d&apos;eau ·{" "}
+              <Icon
+                name="camp"
+                size={14}
+                className="mr-1 inline-block align-[-0.15em]"
+              />
               {campCount} aire{campCount > 1 ? "s" : ""} de bivouac sur le tracé
             </p>
           )}

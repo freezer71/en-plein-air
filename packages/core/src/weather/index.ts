@@ -5,6 +5,8 @@
  * partagée mobile/web et réutilisée par la planification multi-jours.
  */
 
+import type { WeatherIconName } from "../icons/index";
+
 export interface DailyOutlook {
   date: string;
   weatherCode: number;
@@ -212,18 +214,24 @@ export function buildHourlyChartModel(
   };
 }
 
-/** Nomenclature WMO d'Open-Meteo, condensée pour l'affichage. */
-export function weatherCodeInfo(code: number): { emoji: string; label: string } {
-  if (code === 0) return { emoji: "☀️", label: "Ciel clair" };
-  if (code <= 2) return { emoji: "🌤️", label: "Peu nuageux" };
-  if (code === 3) return { emoji: "☁️", label: "Couvert" };
-  if (code <= 48) return { emoji: "🌫️", label: "Brouillard" };
-  if (code <= 57) return { emoji: "🌦️", label: "Bruine" };
-  if (code <= 67) return { emoji: "🌧️", label: "Pluie" };
-  if (code <= 77) return { emoji: "🌨️", label: "Neige" };
-  if (code <= 82) return { emoji: "🌧️", label: "Averses" };
-  if (code <= 86) return { emoji: "🌨️", label: "Averses de neige" };
-  return { emoji: "⛈️", label: "Orage" };
+/**
+ * Nomenclature WMO d'Open-Meteo, condensée pour l'affichage. `icon` désigne un
+ * pictogramme du registre partagé (UI_ICONS) — jamais un emoji.
+ */
+export function weatherCodeInfo(code: number): {
+  icon: WeatherIconName;
+  label: string;
+} {
+  if (code === 0) return { icon: "soleil", label: "Ciel clair" };
+  if (code <= 2) return { icon: "peu-nuageux", label: "Peu nuageux" };
+  if (code === 3) return { icon: "couvert", label: "Couvert" };
+  if (code <= 48) return { icon: "brouillard", label: "Brouillard" };
+  if (code <= 57) return { icon: "bruine", label: "Bruine" };
+  if (code <= 67) return { icon: "pluie", label: "Pluie" };
+  if (code <= 77) return { icon: "neige", label: "Neige" };
+  if (code <= 82) return { icon: "averses", label: "Averses" };
+  if (code <= 86) return { icon: "averses-neige", label: "Averses de neige" };
+  return { icon: "orage", label: "Orage" };
 }
 
 const TIME_RE = /T(\d{2}):(\d{2})/;
