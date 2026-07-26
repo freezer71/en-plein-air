@@ -332,6 +332,14 @@ export default function OutingScreen() {
   const pois = useTrailPois(slug);
 
   // Position en continu → matcher → état de guidage.
+  //
+  // À la pause, on DÉGRADE l'abonnement (précision Balanced, cadence plus
+  // lâche) au lieu de le couper : la carte et la feuille Urgences gardent une
+  // position fraîche, pour un coût GPS minimal. En marche, `High` suffit —
+  // `BestForNavigation` est pensé pour la navigation véhicule branchée sur
+  // secteur et vide la batterie en rando. Rappel : sur iOS seul
+  // `distanceInterval` (distanceFilter) est pris en compte, `timeInterval` ne
+  // joue que sur Android.
   useEffect(() => {
     if (!matcher) return;
     let cancelled = false;
@@ -343,12 +351,18 @@ export default function OutingScreen() {
         setPermissionDenied(true);
         return;
       }
-      subscription.current = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.BestForNavigation,
-          timeInterval: 1000,
-          distanceInterval: 2,
-        },
+      const sub = await Location.watchPositionAsync(
+        paused
+          ? {
+              accuracy: Location.Accuracy.Balanced,
+              timeInterval: 5000,
+              distanceInterval: 5,
+            }
+          : {
+              accuracy: Location.Accuracy.High,
+              timeInterval: 2000,
+              distanceInterval: 3,
+            },
         (loc) => {
           const point = {
             lat: loc.coords.latitude,
@@ -372,6 +386,14 @@ export default function OutingScreen() {
           );
         },
       );
+      // Le cleanup a pu passer pendant l'await (démontage, ou simple bascule de
+      // `paused` qui re-déclenche l'effet) : on jette l'abonnement orphelin
+      // plutôt que de le publier dans la ref, sinon il fuite.
+      if (cancelled) {
+        sub.remove();
+        return;
+      }
+      subscription.current = sub;
     })();
 
     return () => {
@@ -379,7 +401,7 @@ export default function OutingScreen() {
       subscription.current?.remove();
       subscription.current = null;
     };
-  }, [matcher]);
+  }, [matcher, paused]);
 
   // À l'arrêt (distanceInterval: 2), le GPS ne délivre plus de fix : sans
   // updates répétés, l'hystérésis temporelle du TrackMatcher ne confirme
