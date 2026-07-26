@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 
-import type { LatLng } from '@epa/core';
+import { quantizeHeading, type LatLng } from '@epa/core';
 
 /**
  * Coordination de la permission de localisation entre le hook (potentiellement
@@ -95,7 +95,10 @@ export function useUserLocation(): {
         headingSub = await Location.watchHeadingAsync((h) => {
           if (cancelled) return;
           const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-          if (value >= 0) setHeading(value);
+          // « Collant » : lectures invalides ignorées. Et quantifié à 3° —
+          // sous ce pas, `quantizeHeading` rend le cap précédent à l'identique,
+          // donc le setState bail et la carte ne se re-rend pas pour du bruit.
+          if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
         });
       } catch {
         // Pas de boussole (simulateur) : repli sur le cap GPS.

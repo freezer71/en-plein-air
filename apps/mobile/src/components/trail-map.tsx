@@ -197,6 +197,10 @@ export function TrailMap({
     appliedBearingRef.current = value;
   };
 
+  // Dernier easeTo de suivi réellement appliqué — évite de relancer une
+  // animation caméra à chaque évènement boussole quand rien n'a changé.
+  const lastEaseRef = useRef<{ lat: number; lng: number; bearing: number } | null>(null);
+
   // Cap réel de la caméra, lu à chaque changement de région (rotation
   // programmée ou manuelle). C'est lui — et non le dernier cap demandé par le
   // code — qui oriente le pointeur, sinon la flèche pointe mal après une
@@ -284,6 +288,11 @@ export function TrailMap({
     } else {
       bearing = 0;
     }
+    const last = lastEaseRef.current;
+    const moved = !last || last.lat !== userFix.lat || last.lng !== userFix.lng;
+    const turned = !last || last.bearing !== bearing;
+    if (!moved && !turned) return; // évènement boussole < 8° sur fix inchangé : rien à animer
+    lastEaseRef.current = { lat: userFix.lat, lng: userFix.lng, bearing };
     applyBearing(bearing);
     swallow(
       cameraRef.current?.easeTo({

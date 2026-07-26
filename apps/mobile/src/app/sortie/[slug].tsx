@@ -39,6 +39,7 @@ import {
   multiPolygonBounds,
   pauseTimer,
   pointInMultiPolygon,
+  quantizeHeading,
   resumeTimer,
   startTimer,
   type GuidanceState,
@@ -348,8 +349,10 @@ export default function OutingScreen() {
           if (cancelled) return;
           const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
           // « Collant » : on ignore les lectures invalides plutôt que de
-          // perdre l'orientation affichée.
-          if (value >= 0) setHeading(value);
+          // perdre l'orientation affichée. Et filtré du bruit : sous 3° de
+          // variation, `quantizeHeading` rend le cap précédent à l'identique,
+          // donc le setState bail et l'écran ne se re-rend pas.
+          if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
         });
       } catch {
         // Pas de boussole : la flèche reste relative au nord.
