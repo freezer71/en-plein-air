@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import { forwardRef, memo, useImperativeHandle, useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -74,9 +74,18 @@ type Snap = 'collapsed' | 'expanded';
  * Piloté en impératif (`ref.open()`) plutôt que par une prop `visible` +
  * effet : muter une shared value dans un effet est proscrit sous React
  * Compiler. L'ouverture/fermeture se fait donc dans des gestionnaires.
+ *
+ * Enveloppé dans `memo` (qui se compose avec le `forwardRef` ci-dessous) :
+ * l'écran de guidage se re-rend à chaque fix GPS, et sans cela la feuille — même
+ * fermée — refaisait tout son travail de hooks une fois par seconde. Ses props
+ * sont volontairement stables entre deux fix (distance parcourue arrondie côté
+ * appelant), donc le re-rendu n'a lieu que quand l'affichage change vraiment.
  */
-export const GuidanceWeatherSheet = forwardRef<GuidanceWeatherSheetHandle, Props>(
-  function GuidanceWeatherSheet({ weather, spots, pois, traveledM, now = localNowIso() }, ref) {
+export const GuidanceWeatherSheet = memo(
+  forwardRef<GuidanceWeatherSheetHandle, Props>(function GuidanceWeatherSheet(
+    { weather, spots, pois, traveledM, now = localNowIso() },
+    ref,
+  ) {
     const theme = useTheme();
     const insets = useSafeAreaInsets();
 
@@ -284,7 +293,7 @@ export const GuidanceWeatherSheet = forwardRef<GuidanceWeatherSheetHandle, Props
         </GestureDetector>
       </View>
     );
-  },
+  }),
 );
 
 const styles = StyleSheet.create({

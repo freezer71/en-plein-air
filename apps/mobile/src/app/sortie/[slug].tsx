@@ -29,13 +29,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   TrackMatcher,
-  elapsedMs,
+  boundsContainPoint,
   elevationAtM,
-  formatClock,
   formatDistanceM,
   formatDurationMin,
+  haversineDistance,
   isPaused,
   markerDistanceBearing,
+  multiPolygonBounds,
   pauseTimer,
   pointInMultiPolygon,
   resumeTimer,
@@ -63,6 +64,7 @@ import {
   type IconProps,
 } from '@/components/icons';
 import { EmergencyCard } from '@/components/emergency-card';
+import { OutingClock } from '@/components/outing-clock';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
@@ -93,6 +95,14 @@ import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 
 const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
+
+/**
+ * Pas de ré-échantillonnage de la position servant au croisement avec les zones
+ * réglementaires, en mètres. Le test point-dans-polygone parcourt des milliers
+ * de sommets INPN : le refaire à chaque fix (~1/s) ne change jamais la réponse,
+ * deux fix consécutifs tombant dans la même zone.
+ */
+const ZONE_REFRESH_DISTANCE_M = 20;
 
 /**
  * Cible du mode « cap sur un point » : marqueur perso (supprimable) ou POI du
@@ -200,28 +210,64 @@ export default function OutingScreen() {
       saveActiveOuting({ slug, timer, markers });
     }
   }, [trail, slug, timer, markers]);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
 
   // Rappel de responsabilité au début du guidage : visible tant qu'on attend le
   // GPS, puis quelques secondes une fois le premier point reçu. Non bloquant —
-  // rien à acquitter, il s'efface tout seul (le tick du chrono suffit).
-  const outingStartedAtRef = useRef(nowMs);
-  const showSafetyDisclaimer = !guidance || nowMs - outingStartedAtRef.current < 15_000;
+  // rien à acquitter, il s'efface tout seul. Un unique timer au montage plutôt
+  // qu'une comparaison à l'horloge : le chrono ne re-rend plus l'écran.
+  const [safetyExpired, setSafetyExpired] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSafetyExpired(true), 15_000);
+    return () => clearTimeout(id);
+  }, []);
+  const showSafetyDisclaimer = !guidance || !safetyExpired;
+
+  // Pré-index des zones : une emprise rectangulaire par zone, calculée une fois
+  // par jeu de données. Elle sert de pré-filtre bon marché — quatre
+  // comparaisons — devant le test point-dans-polygone sur les anneaux exacts.
+  const zonesIndex = useMemo(
+    () =>
+      zonesData?.features.map((f) => ({
+        feature: f,
+        bounds: multiPolygonBounds(f.geometry.coordinates),
+      })) ?? null,
+    [zonesData],
+  );
+  // Position ré-échantillonnée au pas de 20 m pour le croisement. Le setState
+  // renvoyant la référence précédente tant qu'on n'a pas bougé d'autant, React
+  // abandonne le rendu : aucun re-rendu entre deux pas.
+  const [zoneFix, setZoneFix] = useState<LatLng | null>(null);
+  useEffect(() => {
+    if (!fix) return;
+    // Pas de cascade de rendus malgré le setState en effet : le réducteur rend
+    // `prev` à l'identique en dessous du seuil, et React abandonne alors le
+    // rendu — c'est justement le but du ré-échantillonnage.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setZoneFix((prev) =>
+      prev && haversineDistance(prev, fix) < ZONE_REFRESH_DISTANCE_M ? prev : fix,
+    );
+  }, [fix]);
 
   // Zones contenant la position courante, la plus restrictive en tête. Le
   // point est testé contre les polygones exacts : longer une limite ne doit
   // pas déclencher l'annonce, seul le fait d'être vraiment dedans compte.
+  //
+  // Latence d'entrée en zone ≤ 20 m, assumée : l'information compte au moment
+  // de planter la tente, pas au mètre près en marchant. En échange, le
+  // ray-casting sur les milliers de sommets INPN ne tourne plus qu'aux pas de
+  // 20 m, et seulement pour les zones dont l'emprise contient déjà le point.
   const currentZones = useMemo<ZoneFeatureProperties[]>(() => {
-    if (!fix || !zonesData) return [];
-    return zonesData.features
-      .filter((f) => pointInMultiPolygon(fix, f.geometry.coordinates))
-      .map((f) => f.properties)
+    if (!zoneFix || !zonesIndex) return [];
+    return zonesIndex
+      .filter(
+        ({ feature, bounds }) =>
+          bounds != null &&
+          boundsContainPoint(bounds, zoneFix) &&
+          pointInMultiPolygon(zoneFix, feature.geometry.coordinates),
+      )
+      .map(({ feature }) => feature.properties)
       .sort((a, b) => zoneSeverity(a.statut) - zoneSeverity(b.statut));
-  }, [fix, zonesData]);
+  }, [zoneFix, zonesIndex]);
   const currentZone = currentZones[0];
   const togglePause = () => {
     const next = paused ? resumeTimer(timer, Date.now()) : pauseTimer(timer, Date.now());
@@ -320,6 +366,11 @@ export default function OutingScreen() {
   const weatherSheetRef = useRef<GuidanceWeatherSheetHandle>(null);
   const traveledM =
     trail && guidance ? Math.max(0, trail.lengthM - guidance.remainingDistance) : null;
+  // Distance parcourue arrondie au palier de 25 m pour la SEULE feuille météo :
+  // ses props restent alors identiques d'un fix à l'autre, et son `memo` la
+  // dispense de tout re-rendu (hooks compris) tant qu'elle est fermée. Le récap
+  // de fin et le profil d'altitude gardent la valeur exacte.
+  const sheetTraveledM = traveledM != null ? Math.round(traveledM / 25) * 25 : null;
   const profile = (trail?.elevationProfile ?? null) as [number, number][] | null;
   const mid = line[Math.floor(line.length / 2)];
   const weatherLat = fix ? Math.round(fix.lat * 100) / 100 : mid?.lat;
@@ -441,6 +492,110 @@ export default function OutingScreen() {
     }
   }, [showNight]);
 
+  // Marqueurs de la carte mémoïsés hors du rendu de l'écran : POI du sentier et
+  // spots ne dépendent que de leurs données, les marqueurs perso que de la liste
+  // et du thème. Recréés inline, ces tableaux étaient neufs à chaque fix GPS et
+  // faisaient re-rendre autant de marqueurs MapLibre pour rien.
+  // `setReturnTarget` est un setter stable, donc pas une dépendance.
+  const poiMarkers = useMemo(
+    () =>
+      (pois.data ?? []).map((poi, i) => (
+        <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
+          <PressableScale
+            onPress={() =>
+              setReturnTarget({
+                id: null,
+                kind: poi.kind === 'camp' ? 'camp' : 'eau',
+                name:
+                  poi.name ??
+                  t(
+                    poi.kind === 'camp'
+                      ? 'trail.campSite'
+                      : poi.potable
+                        ? 'trail.waterPotable'
+                        : 'trail.waterUntreated',
+                  ),
+                lat: poi.lat,
+                lng: poi.lng,
+              })
+            }
+            haptic="selection"
+            hitSlop={8}
+            testID={`guidance-poi-${poi.kind}`}
+            accessibilityLabel={
+              poi.name ??
+              t(
+                poi.kind === 'camp'
+                  ? 'trail.campSite'
+                  : poi.potable
+                    ? 'trail.waterPotable'
+                    : 'trail.waterUntreated',
+              )
+            }
+            style={
+              poi.kind === 'camp'
+                ? styles.campMarker
+                : poi.potable
+                  ? styles.waterMarker
+                  : styles.waterMarkerUntreated
+            }>
+            {/* fixe : icônes sur pastilles POI (eau/camp), teintes de la fiche sentier */}
+            {poi.kind === 'camp' ? (
+              <CampIcon size={15} color="#ffffff" />
+            ) : (
+              <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+            )}
+          </PressableScale>
+        </MapMarker>
+      )),
+    [pois.data],
+  );
+  const spotMarkers = useMemo(
+    () =>
+      (spots.data ?? []).map((spot, i) => (
+        <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
+          <PressableScale
+            onPress={() =>
+              setReturnTarget({
+                id: null,
+                kind: 'spot',
+                name: t('trail.suggestedSpot'),
+                lat: spot.lat,
+                lng: spot.lng,
+              })
+            }
+            haptic="selection"
+            hitSlop={8}
+            testID="guidance-poi-spot"
+            accessibilityLabel={t('trail.suggestedSpot')}
+            style={[styles.spotMarker, spot.reglemente && styles.spotMarkerReglemente]}>
+            {/* fixe : icône sur pastille POI spot (teinte de la fiche) */}
+            <TentIcon size={15} color="#ffffff" />
+          </PressableScale>
+        </MapMarker>
+      )),
+    [spots.data],
+  );
+  const persoMarkers = useMemo(
+    () =>
+      markers.map((m) => (
+        <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
+          <PressableScale
+            onPress={() => setReturnTarget(m)}
+            haptic="selection"
+            testID={`outing-marker-${m.kind}`}
+            accessibilityLabel={m.name}
+            style={[
+              styles.markerBadge,
+              { backgroundColor: theme.backgroundElement, borderColor: theme.text },
+            ]}>
+            {markerIcon(m.kind, { size: 20, color: theme.text })}
+          </PressableScale>
+        </MapMarker>
+      )),
+    [markers, theme],
+  );
+
   const finishOuting = () => {
     const recap = snapshotOutingRecap({
       name: trail?.name ?? '',
@@ -528,92 +683,9 @@ export default function OutingScreen() {
               {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
                   mêmes pastilles que la fiche, rendus AVANT les marqueurs
                   perso pour rester dessous. Tap = cap sur le point. */}
-              {(pois.data ?? []).map((poi, i) => (
-                <MapMarker key={`poi-${i}`} lngLat={[poi.lng, poi.lat]}>
-                  <PressableScale
-                    onPress={() =>
-                      setReturnTarget({
-                        id: null,
-                        kind: poi.kind === 'camp' ? 'camp' : 'eau',
-                        name:
-                          poi.name ??
-                          t(
-                            poi.kind === 'camp'
-                              ? 'trail.campSite'
-                              : poi.potable
-                                ? 'trail.waterPotable'
-                                : 'trail.waterUntreated',
-                          ),
-                        lat: poi.lat,
-                        lng: poi.lng,
-                      })
-                    }
-                    haptic="selection"
-                    hitSlop={8}
-                    testID={`guidance-poi-${poi.kind}`}
-                    accessibilityLabel={
-                      poi.name ??
-                      t(
-                        poi.kind === 'camp'
-                          ? 'trail.campSite'
-                          : poi.potable
-                            ? 'trail.waterPotable'
-                            : 'trail.waterUntreated',
-                      )
-                    }
-                    style={
-                      poi.kind === 'camp'
-                        ? styles.campMarker
-                        : poi.potable
-                          ? styles.waterMarker
-                          : styles.waterMarkerUntreated
-                    }>
-                    {/* fixe : icônes sur pastilles POI (eau/camp), teintes de la fiche sentier */}
-                    {poi.kind === 'camp' ? (
-                      <CampIcon size={15} color="#ffffff" />
-                    ) : (
-                      <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
-                    )}
-                  </PressableScale>
-                </MapMarker>
-              ))}
-              {(spots.data ?? []).map((spot, i) => (
-                <MapMarker key={`spot-${i}`} lngLat={[spot.lng, spot.lat]}>
-                  <PressableScale
-                    onPress={() =>
-                      setReturnTarget({
-                        id: null,
-                        kind: 'spot',
-                        name: t('trail.suggestedSpot'),
-                        lat: spot.lat,
-                        lng: spot.lng,
-                      })
-                    }
-                    haptic="selection"
-                    hitSlop={8}
-                    testID="guidance-poi-spot"
-                    accessibilityLabel={t('trail.suggestedSpot')}
-                    style={[styles.spotMarker, spot.reglemente && styles.spotMarkerReglemente]}>
-                    {/* fixe : icône sur pastille POI spot (teinte de la fiche) */}
-                    <TentIcon size={15} color="#ffffff" />
-                  </PressableScale>
-                </MapMarker>
-              ))}
-              {markers.map((m) => (
-                <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
-                  <PressableScale
-                    onPress={() => setReturnTarget(m)}
-                    haptic="selection"
-                    testID={`outing-marker-${m.kind}`}
-                    accessibilityLabel={m.name}
-                    style={[
-                      styles.markerBadge,
-                      { backgroundColor: theme.backgroundElement, borderColor: theme.text },
-                    ]}>
-                    {markerIcon(m.kind, { size: 20, color: theme.text })}
-                  </PressableScale>
-                </MapMarker>
-              ))}
+              {poiMarkers}
+              {spotMarkers}
+              {persoMarkers}
               {fix && returnTarget && (
                 <MapLine
                   id="return-to-marker"
@@ -838,14 +910,7 @@ export default function OutingScreen() {
                 <ThemedText type="small" themeColor="textSecondary">
                   {t('outing.elapsed')}
                 </ThemedText>
-                <ThemedText
-                  style={styles.statValue}
-                  testID="outing-elapsed"
-                  themeColor={paused ? 'textSecondary' : undefined}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {formatClock(elapsedMs(timer, nowMs))}
-                </ThemedText>
+                <OutingClock timer={timer} dimmed={paused} />
               </View>
             </View>
           )}
@@ -880,7 +945,7 @@ export default function OutingScreen() {
           weather={weather}
           spots={spots.data}
           pois={pois.data}
-          traveledM={traveledM}
+          traveledM={sheetTraveledM}
         />
 
         {/* Feuille urgences : numéros de secours + position à transmettre.
