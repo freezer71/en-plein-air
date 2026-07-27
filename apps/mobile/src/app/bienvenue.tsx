@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
@@ -33,39 +33,44 @@ export default function BienvenueScreen() {
     <ThemedView style={styles.container} testID="welcome-screen">
       <Contours opacity={0.6} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.hero}>
-          <GrBlaze width={34} />
-          <ThemedText type="title" style={styles.title}>
-            {t('welcome.title')}
-          </ThemedText>
-          <ThemedText themeColor="textSecondary" style={styles.subtitle}>
-            {t('welcome.subtitle')}
-          </ThemedText>
-        </View>
+        {/* Scrollable : sur écran court ou en fenêtre iPad, les trois blocs
+            dépassent la hauteur disponible et le bouton d'entrée passerait
+            hors écran. */}
+        <ScrollView contentContainerStyle={styles.content} testID="welcome-scroll">
+          <View style={styles.hero}>
+            <GrBlaze width={34} />
+            <ThemedText type="title" style={styles.title}>
+              {t('welcome.title')}
+            </ThemedText>
+            <ThemedText themeColor="textSecondary" style={styles.subtitle}>
+              {t('welcome.subtitle')}
+            </ThemedText>
+          </View>
 
-        <View style={styles.promises}>
-          <PromiseRow
-            icon={<TentIcon size={26} color={theme.text} />}
-            text={t('welcome.promiseTrails')}
-          />
-          <PromiseRow
-            icon={<MountainIcon size={26} color={theme.text} />}
-            text={t('welcome.promiseOffline')}
-          />
-          <PromiseRow
-            icon={<SunsetIcon size={26} color={theme.text} />}
-            text={t('welcome.promiseWeather')}
-          />
-        </View>
+          <View style={styles.promises}>
+            <PromiseRow
+              icon={<TentIcon size={26} color={theme.text} />}
+              text={t('welcome.promiseTrails')}
+            />
+            <PromiseRow
+              icon={<MountainIcon size={26} color={theme.text} />}
+              text={t('welcome.promiseOffline')}
+            />
+            <PromiseRow
+              icon={<SunsetIcon size={26} color={theme.text} />}
+              text={t('welcome.promiseWeather')}
+            />
+          </View>
 
-        <View style={styles.actions}>
-          <Button
-            label={t('welcome.explore')}
-            fullWidth
-            onPress={dismiss}
-            testID="welcome-explore"
-          />
-        </View>
+          <View style={styles.actions}>
+            <Button
+              label={t('welcome.explore')}
+              fullWidth
+              onPress={dismiss}
+              testID="welcome-explore"
+            />
+          </View>
+        </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -86,6 +91,11 @@ const styles = StyleSheet.create({
   },
   safe: {
     flex: 1,
+  },
+  content: {
+    // flexGrow : tant que les trois blocs tiennent à l'écran, ils gardent leur
+    // répartition en space-between ; au-delà, la page défile.
+    flexGrow: 1,
     paddingHorizontal: Spacing.four,
     justifyContent: 'space-between',
   },

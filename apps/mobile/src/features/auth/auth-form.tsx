@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -109,199 +110,208 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       <KeyboardAvoidingView
         style={styles.avoider}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView style={styles.centered}>
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
-            ]}>
-            <View style={styles.cardHeader}>
-              <GrBlaze />
-              <ThemedText type="title" style={styles.cardTitle}>
-                {t(mode === 'login' ? 'auth.loginTitle' : 'auth.register')}
-              </ThemedText>
-            </View>
+        <SafeAreaView style={styles.safe}>
+          {/* Scrollable : clavier ouvert ou fenêtre iPad, la carte dépasse la
+              hauteur disponible et le bas du formulaire deviendrait
+              inatteignable. `handled` garde les taps (afficher, CGU, valider)
+              actifs sans devoir fermer le clavier d'abord. */}
+          <ScrollView
+            contentContainerStyle={styles.centered}
+            keyboardShouldPersistTaps="handled"
+            testID="auth-scroll">
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+              ]}>
+              <View style={styles.cardHeader}>
+                <GrBlaze />
+                <ThemedText type="title" style={styles.cardTitle}>
+                  {t(mode === 'login' ? 'auth.loginTitle' : 'auth.register')}
+                </ThemedText>
+              </View>
 
-            {mode === 'register' && (
+              {mode === 'register' && (
+                <View style={styles.field}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('auth.labels.displayName')}
+                  </ThemedText>
+                  <TextInput
+                    style={inputStyle}
+                    placeholder={t('auth.displayName')}
+                    placeholderTextColor={theme.textSecondary}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    spellCheck={false}
+                    textContentType="name"
+                    autoComplete="name"
+                    returnKeyType="next"
+                    onSubmitEditing={() => emailRef.current?.focus()}
+                    value={displayName}
+                    onChangeText={setDisplayName}
+                    testID="auth-displayName"
+                  />
+                </View>
+              )}
+
               <View style={styles.field}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {t('auth.labels.displayName')}
+                  {t('auth.labels.email')}
                 </ThemedText>
                 <TextInput
+                  ref={emailRef}
                   style={inputStyle}
-                  placeholder={t('auth.displayName')}
+                  placeholder={t('auth.email')}
                   placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="words"
+                  autoCapitalize="none"
+                  autoComplete="email"
                   autoCorrect={false}
                   spellCheck={false}
-                  textContentType="name"
-                  autoComplete="name"
+                  textContentType="emailAddress"
+                  keyboardType="email-address"
                   returnKeyType="next"
-                  onSubmitEditing={() => emailRef.current?.focus()}
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  testID="auth-displayName"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                  value={email}
+                  onChangeText={setEmail}
+                  testID="auth-email"
                 />
-              </View>
-            )}
-
-            <View style={styles.field}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('auth.labels.email')}
-              </ThemedText>
-              <TextInput
-                ref={emailRef}
-                style={inputStyle}
-                placeholder={t('auth.email')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                autoComplete="email"
-                autoCorrect={false}
-                spellCheck={false}
-                textContentType="emailAddress"
-                keyboardType="email-address"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-                value={email}
-                onChangeText={setEmail}
-                testID="auth-email"
-              />
-              {fieldErrors.email && (
-                <ThemedText type="small" style={{ color: theme.blaze }}>
-                  {t('auth.validation.email')}
-                </ThemedText>
-              )}
-            </View>
-
-            <View style={styles.field}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('auth.labels.password')}
-              </ThemedText>
-              <View style={styles.passwordWrap}>
-                <TextInput
-                  ref={passwordRef}
-                  style={[...inputStyle, styles.passwordInput]}
-                  placeholder={t('auth.password')}
-                  placeholderTextColor={theme.textSecondary}
-                  secureTextEntry={!showPassword}
-                  // Pas de textContentType côté iOS : `newPassword` impose
-                  // l'overlay « mot de passe fort » et `password` détourne le
-                  // premier tap vers l'AutoFill (focus avalé, constaté sur
-                  // simulateur iOS 26). iOS détecte de toute façon le champ
-                  // sécurisé et propose l'enregistrement au trousseau à la
-                  // soumission. L'autofill Android garde ses hints.
-                  autoComplete={
-                    Platform.OS === 'android'
-                      ? mode === 'login'
-                        ? 'password'
-                        : 'new-password'
-                      : 'off'
-                  }
-                  returnKeyType="go"
-                  onSubmitEditing={() => void submit()}
-                  value={password}
-                  onChangeText={setPassword}
-                  testID="auth-password"
-                />
-                <Pressable
-                  onPress={() => setShowPassword((v) => !v)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
-                  testID="auth-toggle-password"
-                  hitSlop={8}
-                  style={styles.passwordToggle}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t(showPassword ? 'auth.hide' : 'auth.show')}
-                  </ThemedText>
-                </Pressable>
-              </View>
-              {fieldErrors.password && (
-                <ThemedText type="small" style={{ color: theme.blaze }}>
-                  {t('auth.validation.password')}
-                </ThemedText>
-              )}
-              {mode === 'register' && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('auth.passwordHint')}
-                </ThemedText>
-              )}
-            </View>
-
-            {/* Acceptation explicite des CGU : preuve de consentement (RGPD
-                art. 7) et engagement sur les règles de contenu exigé par
-                l'App Store pour tout service qui publie du contenu. */}
-            {mode === 'register' && (
-              <View style={styles.terms}>
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: termsAccepted }}
-                  accessibilityLabel={`${t('auth.termsAccept')} ${t('auth.termsLink')}`}
-                  onPress={() => setTermsAccepted((v) => !v)}
-                  hitSlop={8}
-                  testID="auth-terms"
-                  style={styles.termsRow}>
-                  <View
-                    style={[
-                      styles.checkbox,
-                      {
-                        borderColor: termsAccepted ? theme.blaze : theme.contour,
-                        backgroundColor: termsAccepted ? theme.blaze : 'transparent',
-                      },
-                    ]}>
-                    {termsAccepted && <CheckIcon size={14} color="#ffffff" />}
-                  </View>
-                  <ThemedText type="small" style={styles.termsText}>
-                    {t('auth.termsAccept')} {t('auth.termsLink')}
-                  </ThemedText>
-                </Pressable>
-                {/* Lien à part, hors de la zone qui coche : un tap destiné à
-                    lire les CGU ne doit pas cocher la case par accident. */}
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => void openBrowserAsync(TERMS_URL)}
-                  hitSlop={8}
-                  testID="auth-terms-link">
-                  <ThemedText
-                    type="small"
-                    style={[styles.termsLink, { color: theme.blaze }]}>
-                    {t('auth.termsRead')}
-                  </ThemedText>
-                </Pressable>
-                {fieldErrors.terms && (
+                {fieldErrors.email && (
                   <ThemedText type="small" style={{ color: theme.blaze }}>
-                    {t('auth.validation.terms')}
+                    {t('auth.validation.email')}
                   </ThemedText>
                 )}
               </View>
-            )}
 
-            {errorCode && (
-              <ThemedText type="smallBold" style={{ color: theme.blaze }}>
-                {t(`auth.errors.${errorCode}`, {
-                  defaultValue: t('auth.errors.unknown'),
-                })}
-              </ThemedText>
-            )}
+              <View style={styles.field}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('auth.labels.password')}
+                </ThemedText>
+                <View style={styles.passwordWrap}>
+                  <TextInput
+                    ref={passwordRef}
+                    style={[...inputStyle, styles.passwordInput]}
+                    placeholder={t('auth.password')}
+                    placeholderTextColor={theme.textSecondary}
+                    secureTextEntry={!showPassword}
+                    // Pas de textContentType côté iOS : `newPassword` impose
+                    // l'overlay « mot de passe fort » et `password` détourne le
+                    // premier tap vers l'AutoFill (focus avalé, constaté sur
+                    // simulateur iOS 26). iOS détecte de toute façon le champ
+                    // sécurisé et propose l'enregistrement au trousseau à la
+                    // soumission. L'autofill Android garde ses hints.
+                    autoComplete={
+                      Platform.OS === 'android'
+                        ? mode === 'login'
+                          ? 'password'
+                          : 'new-password'
+                        : 'off'
+                    }
+                    returnKeyType="go"
+                    onSubmitEditing={() => void submit()}
+                    value={password}
+                    onChangeText={setPassword}
+                    testID="auth-password"
+                  />
+                  <Pressable
+                    onPress={() => setShowPassword((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(showPassword ? 'auth.hidePassword' : 'auth.showPassword')}
+                    testID="auth-toggle-password"
+                    hitSlop={8}
+                    style={styles.passwordToggle}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t(showPassword ? 'auth.hide' : 'auth.show')}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+                {fieldErrors.password && (
+                  <ThemedText type="small" style={{ color: theme.blaze }}>
+                    {t('auth.validation.password')}
+                  </ThemedText>
+                )}
+                {mode === 'register' && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('auth.passwordHint')}
+                  </ThemedText>
+                )}
+              </View>
 
-            <Button
-              label={t(mode === 'login' ? 'auth.login' : 'auth.register')}
-              onPress={() => void submit()}
-              loading={busy}
-              disabled={!email || !password || (mode === 'register' && !termsAccepted)}
-              fullWidth
-              testID="auth-submit"
-            />
+              {/* Acceptation explicite des CGU : preuve de consentement (RGPD
+                  art. 7) et engagement sur les règles de contenu exigé par
+                  l'App Store pour tout service qui publie du contenu. */}
+              {mode === 'register' && (
+                <View style={styles.terms}>
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: termsAccepted }}
+                    accessibilityLabel={`${t('auth.termsAccept')} ${t('auth.termsLink')}`}
+                    onPress={() => setTermsAccepted((v) => !v)}
+                    hitSlop={8}
+                    testID="auth-terms"
+                    style={styles.termsRow}>
+                    <View
+                      style={[
+                        styles.checkbox,
+                        {
+                          borderColor: termsAccepted ? theme.blaze : theme.contour,
+                          backgroundColor: termsAccepted ? theme.blaze : 'transparent',
+                        },
+                      ]}>
+                      {termsAccepted && <CheckIcon size={14} color="#ffffff" />}
+                    </View>
+                    <ThemedText type="small" style={styles.termsText}>
+                      {t('auth.termsAccept')} {t('auth.termsLink')}
+                    </ThemedText>
+                  </Pressable>
+                  {/* Lien à part, hors de la zone qui coche : un tap destiné à
+                      lire les CGU ne doit pas cocher la case par accident. */}
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => void openBrowserAsync(TERMS_URL)}
+                    hitSlop={8}
+                    testID="auth-terms-link">
+                    <ThemedText
+                      type="small"
+                      style={[styles.termsLink, { color: theme.blaze }]}>
+                      {t('auth.termsRead')}
+                    </ThemedText>
+                  </Pressable>
+                  {fieldErrors.terms && (
+                    <ThemedText type="small" style={{ color: theme.blaze }}>
+                      {t('auth.validation.terms')}
+                    </ThemedText>
+                  )}
+                </View>
+              )}
 
-            <Button
-              label={`${t(mode === 'login' ? 'auth.noAccount' : 'auth.haveAccount')} ${t(
-                mode === 'login' ? 'auth.register' : 'auth.login',
-              )}`}
-              variant="ghost"
-              size="sm"
-              fullWidth
-              onPress={() => router.replace(mode === 'login' ? '/register' : '/login')}
-            />
-          </View>
+              {errorCode && (
+                <ThemedText type="smallBold" style={{ color: theme.blaze }}>
+                  {t(`auth.errors.${errorCode}`, {
+                    defaultValue: t('auth.errors.unknown'),
+                  })}
+                </ThemedText>
+              )}
+
+              <Button
+                label={t(mode === 'login' ? 'auth.login' : 'auth.register')}
+                onPress={() => void submit()}
+                loading={busy}
+                disabled={!email || !password || (mode === 'register' && !termsAccepted)}
+                fullWidth
+                testID="auth-submit"
+              />
+
+              <Button
+                label={`${t(mode === 'login' ? 'auth.noAccount' : 'auth.haveAccount')} ${t(
+                  mode === 'login' ? 'auth.register' : 'auth.login',
+                )}`}
+                variant="ghost"
+                size="sm"
+                fullWidth
+                onPress={() => router.replace(mode === 'login' ? '/register' : '/login')}
+              />
+            </View>
+          </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </ThemedView>
@@ -338,8 +348,13 @@ const styles = StyleSheet.create({
   avoider: {
     flex: 1,
   },
-  centered: {
+  safe: {
     flex: 1,
+  },
+  centered: {
+    // flexGrow : tant que la carte tient à l'écran elle reste centrée comme
+    // avant ; au-delà, la page défile.
+    flexGrow: 1,
     justifyContent: 'center',
     padding: Spacing.four,
   },

@@ -1,6 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Contours } from '@/components/contours';
@@ -62,75 +69,83 @@ export default function VerifyEmailScreen() {
       <KeyboardAvoidingView
         style={styles.avoider}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView style={styles.centered}>
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
-            ]}>
-            <View style={styles.cardHeader}>
-              <GrBlaze />
-              <ThemedText type="title" style={styles.cardTitle}>
-                {t('verifyEmail.title')}
-              </ThemedText>
-            </View>
+        <SafeAreaView style={styles.safe}>
+          {/* Scrollable : le champ code est en autoFocus, donc le clavier
+              masque déjà une partie de la carte ; sans ce conteneur le bas
+              (renvoyer un code, note anti-spam) resterait inatteignable. */}
+          <ScrollView
+            contentContainerStyle={styles.centered}
+            keyboardShouldPersistTaps="handled"
+            testID="verify-scroll">
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+              ]}>
+              <View style={styles.cardHeader}>
+                <GrBlaze />
+                <ThemedText type="title" style={styles.cardTitle}>
+                  {t('verifyEmail.title')}
+                </ThemedText>
+              </View>
 
-            <ThemedText themeColor="textSecondary" style={styles.instructions}>
-              {pendingEmail
-                ? t('verifyEmail.instructions', { email: pendingEmail })
-                : t('verifyEmail.instructionsNoEmail')}
-            </ThemedText>
-
-            <View style={styles.field}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('verifyEmail.code')}
+              <ThemedText themeColor="textSecondary" style={styles.instructions}>
+                {pendingEmail
+                  ? t('verifyEmail.instructions', { email: pendingEmail })
+                  : t('verifyEmail.instructionsNoEmail')}
               </ThemedText>
-              <TextInput
-                style={inputStyle}
-                placeholder="000000"
-                placeholderTextColor={theme.textSecondary}
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="sms-otp"
-                maxLength={CODE_LENGTH}
-                autoFocus
-                returnKeyType="go"
-                onSubmitEditing={() => void submit()}
-                value={code}
-                onChangeText={setCode}
-                testID="verify-code"
+
+              <View style={styles.field}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('verifyEmail.code')}
+                </ThemedText>
+                <TextInput
+                  style={inputStyle}
+                  placeholder="000000"
+                  placeholderTextColor={theme.textSecondary}
+                  keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="sms-otp"
+                  maxLength={CODE_LENGTH}
+                  autoFocus
+                  returnKeyType="go"
+                  onSubmitEditing={() => void submit()}
+                  value={code}
+                  onChangeText={setCode}
+                  testID="verify-code"
+                />
+              </View>
+
+              {errorCode && (
+                <ThemedText type="smallBold" style={{ color: theme.blaze }}>
+                  {t(`auth.errors.${errorCode}`, { defaultValue: t('auth.errors.unknown') })}
+                </ThemedText>
+              )}
+
+              <Button
+                label={t('verifyEmail.submit')}
+                onPress={() => void submit()}
+                loading={busy}
+                disabled={code.length < CODE_LENGTH}
+                fullWidth
+                testID="verify-submit"
               />
-            </View>
 
-            {errorCode && (
-              <ThemedText type="smallBold" style={{ color: theme.blaze }}>
-                {t(`auth.errors.${errorCode}`, { defaultValue: t('auth.errors.unknown') })}
+              <Button
+                label={t('verifyEmail.resend')}
+                variant="ghost"
+                size="sm"
+                fullWidth
+                loading={resending}
+                onPress={() => void resend()}
+                testID="verify-resend"
+              />
+
+              <ThemedText type="small" themeColor="textSecondary" style={styles.spamNote}>
+                {t('verifyEmail.checkSpam')}
               </ThemedText>
-            )}
-
-            <Button
-              label={t('verifyEmail.submit')}
-              onPress={() => void submit()}
-              loading={busy}
-              disabled={code.length < CODE_LENGTH}
-              fullWidth
-              testID="verify-submit"
-            />
-
-            <Button
-              label={t('verifyEmail.resend')}
-              variant="ghost"
-              size="sm"
-              fullWidth
-              loading={resending}
-              onPress={() => void resend()}
-              testID="verify-resend"
-            />
-
-            <ThemedText type="small" themeColor="textSecondary" style={styles.spamNote}>
-              {t('verifyEmail.checkSpam')}
-            </ThemedText>
-          </View>
+            </View>
+          </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
     </ThemedView>
@@ -144,8 +159,13 @@ const styles = StyleSheet.create({
   avoider: {
     flex: 1,
   },
-  centered: {
+  safe: {
     flex: 1,
+  },
+  centered: {
+    // flexGrow : tant que la carte tient à l'écran elle reste centrée comme
+    // avant ; au-delà, la page défile.
+    flexGrow: 1,
     justifyContent: 'center',
     padding: Spacing.four,
   },
