@@ -43,6 +43,10 @@ appId: app.koumalabs.enpleinair
     timeout: 30000
 - assertVisible:
     id: "welcome-screen"
+# Garde-fou contre la régression « écran non scrollable » : l'écran de
+# bienvenue doit rester dans un conteneur de scroll (Apple 5.1.1(iv)).
+- assertVisible:
+    id: "welcome-scroll"
 # Bouton d'entrée unique. La géoloc n'est jamais proposée ici : plus de
 # « Utiliser ma position » ni de « Passer » (retirés pour Apple 5.1.1(iv)).
 - assertVisible:

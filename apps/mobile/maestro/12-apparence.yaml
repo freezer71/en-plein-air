@@ -19,6 +19,10 @@ appId: app.koumalabs.enpleinair
 - extendedWaitUntil:
     visible: "Apparence"
     timeout: 10000
+# Garde-fou contre la régression « écran non scrollable » : le Profil doit
+# rester dans un conteneur de scroll (Apple 5.1.1(iv)).
+- assertVisible:
+    id: "profil-scroll"
 - takeScreenshot: shots/apparence-initial
 # Forcer le mode sombre.
 - tapOn:
