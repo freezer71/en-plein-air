@@ -86,12 +86,13 @@ appId: app.koumalabs.enpleinair
     visible: "Mon compte"
     timeout: 10000
 # La zone de danger est en bas (sous infos + mot de passe) : on descend jusqu'au
-# bouton, qui ouvre la modale de confirmation.
+# bouton et le centre pour éviter un tap au bord, qui ouvre la modale de confirmation.
 - scrollUntilVisible:
     element:
       id: "account-delete-open"
     direction: DOWN
     timeout: 12000
+    centerElement: true
 - assertVisible: "Zone de danger"
 - takeScreenshot: shots/compte-zone-danger
 - tapOn:
