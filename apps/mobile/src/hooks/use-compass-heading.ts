@@ -51,6 +51,9 @@ export function useCompassHeading(enabled: boolean = true): number | null {
           // donc le setState bail et la carte ne se re-rend pas pour du bruit.
           if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
         });
+        // Même garde qu'au-dessus, précisée ici : le catch plus bas ne couvre
+        // que l'ABSENCE de boussole (le rejet de `watchHeadingAsync`), il ne
+        // change rien à ce repli si l'abonnement a bien été créé entretemps.
         if (cancelled) {
           headingWatch.remove();
           return;

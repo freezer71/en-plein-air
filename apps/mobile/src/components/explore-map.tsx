@@ -241,6 +241,15 @@ export function ExploreMap({
             }}>
             {/* fixe : point GPS (rendu carto) — halo blanc et disque encre
                 identiques clair/sombre, lisibles sur tout fond. */}
+            {/* Les `key` ci-dessous sont un garde-fou anti-crash : `GeoJSONSource`
+                filtre ses enfants falsy AVANT `Children.map`, donc à la bascule
+                null↔cap les `Layer` restants se ré-indexent et React réutiliserait
+                par position une instance de calque avec un autre `id` —
+                `useFrozenId` de MapLibre jette (« Render Error: id cannot be
+                changed »). Les `key` stables forcent un démontage/montage propre
+                à la place. Conditions dupliquées par calque plutôt qu'un Fragment
+                autour de la source : un Fragment recevrait la prop `source`, pas
+                les `Layer`. */}
             {userOrientation == null && (
               <Layer
                 key="user-halo"
