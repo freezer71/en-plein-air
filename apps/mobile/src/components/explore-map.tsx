@@ -125,7 +125,7 @@ export function ExploreMap({
     );
   }
 
-  const { Map: MapLibreMap, Camera, Marker, GeoJSONSource, Layer } = maplibre;
+  const { Map: MapLibreMap, Camera, Marker, GeoJSONSource, Layer, Images } = maplibre;
 
   const zoomBy = (delta: number) => {
     void (async () => {
@@ -186,6 +186,9 @@ export function ExploreMap({
           }}
         />
 
+        {/* Image de style pour le puck d'orientation (calque symbol ci-dessous). */}
+        <Images images={{ 'fleche-cap': require('@/assets/images/fleche-cap.png') }} />
+
         {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
         <TerrainLayer />
 
@@ -222,8 +225,9 @@ export function ExploreMap({
 
         {/* Position + orientation de l'utilisateur en CALQUES de carte (pas
             en Marker) : toujours rendus sous les pilules et transparents aux
-            taps — une annotation recouvrirait la pilule d'un sentier qui
-            démarre au même endroit et intercepterait sa sélection. */}
+            taps, y compris le calque symbol de la flèche de cap — une
+            annotation recouvrirait la pilule d'un sentier qui démarre au
+            même endroit et intercepterait sa sélection. */}
         {userFix && (
           <GeoJSONSource
             id="user-location"
@@ -235,38 +239,37 @@ export function ExploreMap({
                 coordinates: [userFix.lng, userFix.lat],
               },
             }}>
-            {/* fixe : point GPS (rendu carto) — halo blanc, disque encre et
-                point de cap identiques clair/sombre, lisibles sur tout fond. */}
-            <Layer
-              id="user-halo"
-              type="circle"
-              paint={{
-                'circle-radius': 9,
-                'circle-color': '#ffffff',
-                'circle-opacity': 0.95,
-              }}
-            />
-            <Layer
-              id="user-dot"
-              type="circle"
-              paint={{ 'circle-radius': 6, 'circle-color': '#1e3a2b' }}
-            />
-            {userOrientation != null && (
+            {/* fixe : point GPS (rendu carto) — halo blanc et disque encre
+                identiques clair/sombre, lisibles sur tout fond. */}
+            {userOrientation == null && (
               <Layer
-                id="user-heading"
+                id="user-halo"
                 type="circle"
                 paint={{
-                  'circle-radius': 3,
-                  'circle-color': '#1e3a2b',
-                  'circle-stroke-width': 1.5,
-                  'circle-stroke-color': '#ffffff',
-                  // Point de cap : décalage en PIXELS dans la direction du
-                  // téléphone (repère carte → indépendant du zoom).
-                  'circle-translate': [
-                    Math.round(Math.sin((userOrientation * Math.PI) / 180) * 13),
-                    Math.round(-Math.cos((userOrientation * Math.PI) / 180) * 13),
-                  ],
-                  'circle-translate-anchor': 'map',
+                  'circle-radius': 9,
+                  'circle-color': '#ffffff',
+                  'circle-opacity': 0.95,
+                }}
+              />
+            )}
+            {userOrientation == null && (
+              <Layer
+                id="user-dot"
+                type="circle"
+                paint={{ 'circle-radius': 6, 'circle-color': '#1e3a2b' }}
+              />
+            )}
+            {userOrientation != null && (
+              <Layer
+                id="user-puck"
+                type="symbol"
+                layout={{
+                  'icon-image': 'fleche-cap',
+                  'icon-rotate': userOrientation, // degrés horaires depuis le nord
+                  'icon-rotation-alignment': 'map', // reste juste si la carte est pivotée
+                  'icon-pitch-alignment': 'map',
+                  'icon-allow-overlap': true,
+                  'icon-ignore-placement': true,
                 }}
               />
             )}
