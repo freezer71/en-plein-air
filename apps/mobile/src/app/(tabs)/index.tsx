@@ -32,7 +32,8 @@ import { api, useSession } from '@/features/auth/session';
 import { hasSeenWelcome } from '@/features/onboarding/first-launch';
 import { loadActiveOuting } from '@/features/outing/active-outing';
 import { useTheme } from '@/hooks/use-theme';
-import { requestLocationPermission, useUserLocation } from '@/hooks/use-user-location';
+import { requestLocationPermission } from '@/hooks/use-location-permission';
+import { useUserLocation } from '@/hooks/use-user-location';
 import {
   DEFAULT_NEAR,
   toPolyline,
