@@ -243,6 +243,7 @@ export function ExploreMap({
                 identiques clair/sombre, lisibles sur tout fond. */}
             {userOrientation == null && (
               <Layer
+                key="user-halo"
                 id="user-halo"
                 type="circle"
                 paint={{
@@ -254,6 +255,7 @@ export function ExploreMap({
             )}
             {userOrientation == null && (
               <Layer
+                key="user-dot"
                 id="user-dot"
                 type="circle"
                 paint={{ 'circle-radius': 6, 'circle-color': '#1e3a2b' }}
@@ -261,6 +263,7 @@ export function ExploreMap({
             )}
             {userOrientation != null && (
               <Layer
+                key="user-puck"
                 id="user-puck"
                 type="symbol"
                 layout={{
