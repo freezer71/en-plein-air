@@ -4,7 +4,7 @@ import { LandingReveal } from "@/components/landing-reveal";
 import { LandingStoreBadges } from "@/components/landing-store-badges";
 import { t } from "@/lib/i18n";
 
-/** CTA final : l'application arrive — le web fait patienter. */
+/** CTA final : l'application est sur iOS — le web complète. */
 export function LandingCta() {
   return (
     <section className="bg-contours">

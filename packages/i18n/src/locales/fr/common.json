@@ -13,12 +13,12 @@
   "landing": {
     "meta": {
       "title": "En Plein Air — l'app de rando & bivouac qui suit le tracé",
-      "description": "Guidage GPS sur le tracé avec alerte hors-sentier, spots de bivouac suggérés, météo Météo-France corrigée de l'altitude, consultable sans réseau. L'application arrive sur iOS et Android — le catalogue est déjà sur le web."
+      "description": "Guidage GPS sur le tracé avec alerte hors-sentier, spots de bivouac suggérés, météo Météo-France corrigée de l'altitude, consultable sans réseau. L'application est disponible sur iOS — Android arrive — et le catalogue est déjà sur le web."
     },
     "hero": {
       "title": "La montagne, balisée dans votre poche.",
       "subtitle": "En Plein Air vous guide sur le tracé mètre par mètre, vous alerte si vous vous en écartez, et garde sentiers, météo et bivouacs lisibles même sans réseau.",
-      "appBadge": "Application mobile — bientôt sur iOS et Android",
+      "appBadge": "Application mobile — disponible sur iOS, bientôt sur Android",
       "ctaExplore": "Explorer les sentiers",
       "phone": {
         "alt": "Écran de guidage de l'application : carte avec tracé, flèche de position et statistiques de sortie",
@@ -34,7 +34,9 @@
     },
     "store": {
       "soon": "Bientôt disponible",
-      "ios": "iOS",
+      "availableOn": "Disponible sur",
+      "appStore": "App Store",
+      "iosAria": "Télécharger En Plein Air sur l'App Store",
       "android": "Android"
     },
     "proof": {
@@ -152,8 +154,8 @@
       "cta": "Tous les sentiers"
     },
     "cta": {
-      "title": "L'application arrive. Le terrain n'attend pas.",
-      "body": "En Plein Air sort bientôt sur iOS et Android. En attendant, explorez le catalogue, planifiez vos trips et préparez votre sac depuis le web — votre compte vous suivra dans l'application.",
+      "title": "L'application est là. Le terrain n'attend pas.",
+      "body": "En Plein Air est disponible sur iOS — Android arrive. Explorez le catalogue, planifiez vos trips et préparez votre sac depuis le web : votre compte vous suit dans l'application.",
       "secondary": "Explorer les sentiers",
       "createAccount": "Créer un compte"
     }
