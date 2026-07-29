@@ -39,7 +39,6 @@ import {
   multiPolygonBounds,
   pauseTimer,
   pointInMultiPolygon,
-  quantizeHeading,
   resumeTimer,
   startTimer,
   type GuidanceState,
@@ -92,6 +91,8 @@ import {
 import { useZonesBivouac, type ZoneFeatureProperties } from '@/features/zones/api';
 import { useZoneSelection } from '@/features/zones/selection';
 import { useMapStyle } from '@/lib/map-styles';
+import { useCompassHeading } from '@/hooks/use-compass-heading';
+import { requestLocationPermission } from '@/hooks/use-location-permission';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
@@ -341,32 +342,9 @@ export default function OutingScreen() {
   // Orientation : boussole (direction du téléphone) en priorité, sinon cap
   // GPS (direction de déplacement — seul disponible au simulateur), sinon
   // repli « relatif au nord ». Sert à la flèche ET au pointeur de position.
-  const [heading, setHeading] = useState<number | null>(null);
+  const heading = useCompassHeading();
   const [course, setCourse] = useState<number | null>(null);
   const orientation = heading ?? course;
-  useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
-    let cancelled = false;
-    (async () => {
-      try {
-        sub = await Location.watchHeadingAsync((h) => {
-          if (cancelled) return;
-          const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-          // « Collant » : on ignore les lectures invalides plutôt que de
-          // perdre l'orientation affichée. Et filtré du bruit : sous 3° de
-          // variation, `quantizeHeading` rend le cap précédent à l'identique,
-          // donc le setState bail et l'écran ne se re-rend pas.
-          if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
-        });
-      } catch {
-        // Pas de boussole : la flèche reste relative au nord.
-      }
-    })();
-    return () => {
-      cancelled = true;
-      sub?.remove();
-    };
-  }, []);
 
   // Panneau « Météo & bivouac » : météo au point du randonneur, arrondie
   // (~1 km et 50 m d'altitude) pour ne pas re-fetcher à chaque fix GPS.
@@ -405,9 +383,9 @@ export default function OutingScreen() {
     let cancelled = false;
 
     (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const granted = await requestLocationPermission();
       if (cancelled) return;
-      if (status !== 'granted') {
+      if (!granted) {
         setPermissionDenied(true);
         return;
       }
