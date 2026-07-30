@@ -6,6 +6,12 @@ import { quantizeHeading } from '@epa/core';
 
 import { useLocationPermissionGranted } from '@/hooks/use-location-permission';
 
+// Relances de l'abonnement boussole après un échec (rejet au démarrage ou
+// erreur du flux natif en cours de route) : le capteur peut n'être
+// indisponible que transitoirement, notamment juste après le lancement.
+// Tentatives épuisées → le repli cap GPS s'installe côté appelant.
+const RETRY_DELAYS_MS = [2000, 5000, 10000];
+
 /**
  * Cap boussole « collant » : lectures invalides ignorées, jamais de retour à
  * `null` une fois une valeur connue. Ne démarre le capteur que permission
@@ -13,6 +19,12 @@ import { useLocationPermissionGranted } from '@/hooks/use-location-permission';
  * `granted` (et sa présence dans les deps) qui garantit que l'abonnement
  * (re)démarre dès que la permission passe à granted, y compris si le hook a
  * été monté avant l'octroi.
+ *
+ * Les échecs ne sont plus silencieux : l'`errorHandler` de `watchHeadingAsync`
+ * capte les erreurs du flux natif émises APRÈS le démarrage (la promesse est
+ * alors déjà résolue, un try/catch seul ne voit rien), et chaque échec —
+ * démarrage comme flux — est retenté avec un délai croissant avant
+ * d'abandonner au repli cap GPS.
  */
 export function useCompassHeading(enabled: boolean = true): number | null {
   const granted = useLocationPermissionGranted();
@@ -32,8 +44,25 @@ export function useCompassHeading(enabled: boolean = true): number | null {
     if (!granted || !focused || !enabled) return;
     let cancelled = false;
     let headingSub: Location.LocationSubscription | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    // Diagnostic DEV : tracer les premières lectures (valides ou -1) et toutes
+    // les erreurs dans Metro — le simulateur n'a pas de boussole, seul un
+    // device réel exerce ce chemin.
+    let devReadingsLogged = 0;
 
-    (async () => {
+    const scheduleRetry = (reason: string) => {
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (delay == null) {
+        if (__DEV__) console.log(`[boussole] abandon après ${attempt} tentatives : ${reason}`);
+        return;
+      }
+      attempt += 1;
+      if (__DEV__) console.log(`[boussole] échec (${reason}), relance dans ${delay} ms`);
+      retryTimer = setTimeout(() => void subscribe(), delay);
+    };
+
+    const subscribe = async () => {
       try {
         // L'abonnement n'est publié dans la variable lue par le cleanup
         // SEULEMENT après une garde anti-race : depuis le gating focus/`enabled`
@@ -43,29 +72,50 @@ export function useCompassHeading(enabled: boolean = true): number | null {
         // juste après, et le capteur natif tournerait jusqu'à la mort du
         // process — `cancelled` ne fait taire que les setState, il n'arrête
         // aucun capteur.
-        const headingWatch = await Location.watchHeadingAsync((h) => {
-          if (cancelled) return;
-          const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-          // « Collant » : lectures invalides ignorées. Et quantifié à 3° —
-          // sous ce pas, `quantizeHeading` rend le cap précédent à l'identique,
-          // donc le setState bail et la carte ne se re-rend pas pour du bruit.
-          if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
-        });
-        // Même garde qu'au-dessus, précisée ici : le catch plus bas ne couvre
-        // que l'ABSENCE de boussole (le rejet de `watchHeadingAsync`), il ne
-        // change rien à ce repli si l'abonnement a bien été créé entretemps.
+        const headingWatch = await Location.watchHeadingAsync(
+          (h) => {
+            if (cancelled) return;
+            if (__DEV__ && devReadingsLogged < 3) {
+              devReadingsLogged += 1;
+              console.log(
+                `[boussole] lecture true=${h.trueHeading} mag=${h.magHeading} précision=${h.accuracy}`,
+              );
+            }
+            const value = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+            // « Collant » : lectures invalides ignorées. Et quantifié à 3° —
+            // sous ce pas, `quantizeHeading` rend le cap précédent à l'identique,
+            // donc le setState bail et la carte ne se re-rend pas pour du bruit.
+            if (value >= 0) setHeading((prev) => quantizeHeading(prev, value));
+          },
+          (reason) => {
+            // Erreur du flux natif après démarrage : l'abonnement est mort, on
+            // le jette et on retente — sans ce handler, l'échec serait invisible.
+            if (cancelled) return;
+            headingSub?.remove();
+            headingSub = null;
+            scheduleRetry(reason);
+          },
+        );
+        // Même garde qu'au-dessus : si le cleanup est passé pendant l'await,
+        // l'abonnement tout juste créé doit être fermé ici même.
         if (cancelled) {
           headingWatch.remove();
           return;
         }
         headingSub = headingWatch;
-      } catch {
-        // Pas de boussole (simulateur) : repli sur le cap GPS côté appelant.
+      } catch (error) {
+        // Rejet au démarrage : pas de boussole (simulateur) ou capteur
+        // momentanément indisponible — on retente avant d'abandonner.
+        if (cancelled) return;
+        scheduleRetry(String(error));
       }
-    })();
+    };
+
+    void subscribe();
 
     return () => {
       cancelled = true;
+      if (retryTimer != null) clearTimeout(retryTimer);
       headingSub?.remove();
     };
   }, [granted, focused, enabled]);
