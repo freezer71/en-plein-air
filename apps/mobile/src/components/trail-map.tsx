@@ -394,10 +394,21 @@ export function TrailMap({
       }
     : undefined;
 
-  // Le pointeur est dessiné dans le repère de la carte : sa rotation est le
-  // cap de l'utilisateur MOINS le cap réel de la caméra (≈ 0 en course-up).
+  // Le pointeur est dessiné dans le repère de l'écran. En suivi course-up, la
+  // caméra converge vers le cap : le pointeur est ÉPINGLÉ vers le haut plutôt
+  // que recalculé contre le cap réel de la caméra — sinon chaque événement
+  // boussole (pas de 3°) le fait pivoter instantanément puis « revenir »
+  // pendant les 600 ms d'animation caméra, et sous le seuil des 8° il
+  // tremblerait sans que la carte bouge. C'est la carte qui tourne, pas la
+  // flèche. Hors suivi (carte déplacée) ou nord en haut, rotation libre :
+  // cap de l'utilisateur MOINS cap réel de la caméra (rotations manuelles
+  // incluses).
   const puckRotation =
-    userCourse != null ? Math.round(userCourse - cameraBearing) : null;
+    userCourse == null
+      ? null
+      : following && courseUp
+        ? 0
+        : Math.round(userCourse - cameraBearing);
 
   return (
     <View style={styles.wrap}>
