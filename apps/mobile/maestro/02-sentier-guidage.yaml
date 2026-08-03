@@ -77,89 +77,95 @@ appId: app.koumalabs.enpleinair
 - swipe:
     start: 90%, 25%
     end: 50%, 92%
+# Le toast de rappel de responsabilité s'efface seul (~2,5 s) : aucun testID à
+# attendre, une pause suffit à laisser l'animation se terminer.
 - waitForAnimationToEnd:
-    timeout: 1500
-# HUD de marche : le guidage n'expose ni les bascules de couches ni la légende
-# (elles se règlent à froid, sur l'Explorer et la fiche) — les couches, elles,
-# restent bien peintes sur la carte.
+    timeout: 3000
+
+# HUD épuré : la carte ne garde ni contrôles ni bascules de couches — tout ce
+# qui n'est pas permanent (urgence, recentrage, actions, tiroir) est replié.
+- assertNotVisible:
+    id: "map-zoom-in"
+- assertNotVisible:
+    id: "map-orientation"
+- assertNotVisible:
+    id: "map-fit-trail"
+- assertNotVisible:
+    id: "map-recenter"
+- assertNotVisible:
+    id: "map-style-toggle"
 - assertNotVisible:
     id: "map-relief"
 - assertNotVisible:
     id: "map-zones"
 - assertNotVisible:
     id: "zones-legend"
-# Contrôles restants : zoom, recadrage, recentrage (suivi engagé).
 - assertVisible:
-    id: "map-zoom-in"
+    id: "guidance-emergency"
 - assertVisible:
-    id: "map-fit-trail"
+    id: "guidance-recenter"
 - assertVisible:
-    id: "map-recenter"
-- tapOn:
-    id: "map-zoom-out"
-- tapOn:
-    id: "map-recenter"
-# Bascule d'orientation : nord en haut puis retour direction en haut.
+    id: "guidance-actions"
 - assertVisible:
-    id: "map-orientation"
-- tapOn:
-    id: "map-orientation"
-- tapOn:
-    id: "map-orientation"
-- takeScreenshot: shots/guidage-sur-trace
-
-# Le rappel de responsabilité s'efface au bout de 15 s : le panneau bas rétrécit
-# et les pilules Météo/Marquer (ancrées au bas de la carte) glissent d'autant.
-# On attend cette stabilisation, sinon le tap suivant vise l'ancienne position.
-- extendedWaitUntil:
-    notVisible:
-      id: "outing-safety-disclaimer"
-    timeout: 25000
-
-# Relief : le panneau passe à quatre colonnes (Parcouru · Restant · Écart ·
-# Temps) et annonce la pente qui arrive.
-- assertVisible:
-    id: "outing-traveled"
+    id: "guidance-details-toggle"
 - assertVisible:
     id: "outing-next-segment"
-# Bascule d'unité : un tap sur une stat de distance passe tout le panneau en
-# mètres, un second tap revient en kilomètres.
+- takeScreenshot: shots/guidage-sur-trace
+
+# Tiroir Détails : parcouru/écart/chrono + profil altimétrique + bascule
+# d'unité + Pause/Terminer — tout ce qui n'est pas la distance restante.
 - tapOn:
-    id: "outing-traveled"
-- assertVisible:
-    id: "outing-traveled"
-- takeScreenshot: shots/guidage-unite-m
-- tapOn:
-    id: "outing-traveled"
-# Profil altimétrique repliable : la pilule déplie la carte (courbe + curseur de
-# position + récap passé/à venir), un second tap la referme. On la REFERME avant
-# la météo : dépliée, elle grandit le panneau du bas, rétrécit d'autant la carte
-# MapLibre et fait remonter les pilules qui y sont ancrées.
-- tapOn:
-    id: "guidance-profile-pill"
+    id: "guidance-details-toggle"
 - extendedWaitUntil:
     visible:
-      id: "guidance-profile-card"
+      id: "outing-traveled"
     timeout: 8000
+- assertVisible:
+    id: "outing-crosstrack"
+- assertVisible:
+    id: "outing-elapsed"
 - assertVisible:
     id: "elevation-profile"
 - assertVisible:
     id: "outing-profile-passe"
 - assertVisible:
     id: "outing-profile-avenir"
-- takeScreenshot: shots/guidage-profil
+# Bascule d'unité : un SegmentedControl explicite, plus de tap aveugle sur un
+# chiffre.
 - tapOn:
-    id: "guidance-profile-pill"
+    id: "outing-unit-m"
+- takeScreenshot: shots/guidage-unite-m
+- tapOn:
+    id: "outing-unit-km"
+# Chrono de sortie : visible, pausable, repris.
+- tapOn:
+    id: "outing-pause"
+- assertVisible: "Reprendre"
+- tapOn:
+    id: "outing-pause"
+- assertVisible: "Pause"
+- takeScreenshot: shots/guidage-details
+- tapOn:
+    id: "guidance-details-toggle"
 - extendedWaitUntil:
     notVisible:
-      id: "guidance-profile-card"
+      id: "outing-traveled"
     timeout: 8000
 
-# Panneau « Météo & bivouac » (bottom sheet maison) : jour restant, prochain
-# spot, prochaines heures. Ouverture par la pilule, fermeture par SWIPE bas
-# (taper « Fermer » ouvrirait le menu dev d'expo-dev-client).
+# Menu Actions : profil/bivouac/marquer/nuit/fond/orientation/recadrage/zoom
+# replié derrière un seul bouton rond.
 - tapOn:
-    id: "guidance-weather"
+    id: "guidance-actions"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-actions-menu"
+    timeout: 8000
+- takeScreenshot: shots/guidage-actions
+# Bivouac : la cellule referme le menu après l'action, puis ouvre la feuille
+# Météo & bivouac — fermeture par SWIPE bas (taper « Fermer » ouvrirait le
+# menu dev d'expo-dev-client).
+- tapOn:
+    id: "guidance-action-bivouac"
 - extendedWaitUntil:
     visible:
       id: "guidance-weather-sheet"
@@ -178,19 +184,15 @@ appId: app.koumalabs.enpleinair
       id: "outing-remaining"
     timeout: 8000
 
-# Chrono de sortie : visible, pausable, repris.
-- assertVisible:
-    id: "outing-elapsed"
-- tapOn:
-    id: "outing-pause"
-- assertVisible: "Reprendre"
-- tapOn:
-    id: "outing-pause"
-- assertVisible: "Pause"
-
 # Points de sortie : poser « Ma tente » à la position GPS courante…
 - tapOn:
-    id: "outing-mark"
+    id: "guidance-actions"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-actions-menu"
+    timeout: 8000
+- tapOn:
+    id: "guidance-action-marquer"
 - extendedWaitUntil:
     visible:
       id: "marker-sheet"
@@ -218,6 +220,27 @@ appId: app.koumalabs.enpleinair
       id: "return-banner"
     timeout: 8000
 
+# Contrôles repliés : zoom et orientation ne referment PAS le menu (réglages
+# qui se font en plusieurs coups) — fermeture explicite par le scrim.
+- tapOn:
+    id: "guidance-actions"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-actions-menu"
+    timeout: 8000
+- tapOn:
+    id: "guidance-zoom-out"
+- tapOn:
+    id: "guidance-zoom-in"
+- tapOn:
+    id: "guidance-action-orientation"
+- tapOn:
+    id: "guidance-action-orientation"
+- tapOn:
+    id: "guidance-actions-backdrop"
+- tapOn:
+    id: "guidance-recenter"
+
 # Reprise rapide : app tuée puis relancée → retour direct en guidage,
 # marqueurs de sortie conservés.
 - launchApp:
@@ -227,12 +250,19 @@ appId: app.koumalabs.enpleinair
       id: "outing-remaining"
     timeout: 25000
 - assertVisible:
-    id: "outing-elapsed"
+    id: "guidance-details-toggle"
 - assertVisible:
     id: "outing-marker-tente"
 - takeScreenshot: shots/guidage-reprise
 
-# Terminer : confirmation (Alert) → récap de sortie → fermeture vers Explorer.
+# Terminer : vit dans le tiroir Détails désormais — tiroir → confirmation
+# (Alert) → récap de sortie → fermeture vers Explorer.
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "outing-finish"
+    timeout: 8000
 - tapOn:
     id: "outing-finish"
 - extendedWaitUntil:

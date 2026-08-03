@@ -13,14 +13,21 @@ appId: app.koumalabs.enpleinair
       - tapOn:
           id: "welcome-explore"
 # Purger une éventuelle sortie active (reprise automatique du guidage) :
-# Terminer → confirmation → récap → fermeture.
+# le guidage se détecte par le tiroir Détails, puis Terminer → confirmation
+# → récap → fermeture.
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:
     when:
       visible:
-        id: "outing-finish"
+        id: "guidance-details-toggle"
     commands:
+      - tapOn:
+          id: "guidance-details-toggle"
+      - extendedWaitUntil:
+          visible:
+            id: "outing-finish"
+          timeout: 8000
       - tapOn:
           id: "outing-finish"
       - extendedWaitUntil:

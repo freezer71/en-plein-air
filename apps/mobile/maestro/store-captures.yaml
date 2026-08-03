@@ -198,8 +198,15 @@ appId: app.koumalabs.enpleinair
 - takeScreenshot: store/03-guidage
 
 # ── 6/8 Panneau « Météo & bivouac » du guidage ───────────────────────────────
+# Bivouac vit maintenant derrière le menu Actions, plus de pilule dédiée.
 - tapOn:
-    id: "guidance-weather"
+    id: "guidance-actions"
+- extendedWaitUntil:
+    visible:
+      id: "guidance-actions-menu"
+    timeout: 8000
+- tapOn:
+    id: "guidance-action-bivouac"
 - extendedWaitUntil:
     visible:
       id: "guidance-weather-sheet"
@@ -215,6 +222,13 @@ appId: app.koumalabs.enpleinair
     timeout: 8000
 
 # ── Nettoyage : terminer la sortie pour laisser un état propre ───────────────
+# Terminer vit dans le tiroir Détails, plus directement sur le panneau.
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "outing-finish"
+    timeout: 8000
 - tapOn:
     id: "outing-finish"
 - tapOn: "Terminer la sortie"

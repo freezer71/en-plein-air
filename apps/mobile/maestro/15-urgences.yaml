@@ -17,14 +17,21 @@ appId: app.koumalabs.enpleinair
       - tapOn:
           id: "welcome-explore"
 # Purger une éventuelle sortie active (la reprise auto rouvre le guidage) :
-# Terminer → confirmation → récap → fermeture.
+# le guidage se détecte par le tiroir Détails, puis Terminer → confirmation
+# → récap → fermeture.
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:
     when:
       visible:
-        id: "outing-finish"
+        id: "guidance-details-toggle"
     commands:
+      - tapOn:
+          id: "guidance-details-toggle"
+      - extendedWaitUntil:
+          visible:
+            id: "outing-finish"
+          timeout: 8000
       - tapOn:
           id: "outing-finish"
       - extendedWaitUntil:
@@ -61,4 +68,13 @@ appId: app.koumalabs.enpleinair
     id: "emergency-112"
 - assertVisible:
     id: "emergency-114"
+# Numéros spécialisés repliés (gendarmerie, pompiers, secours en mer) : dépliés
+# par « Autres numéros », puis repliés pour retrouver l'état par défaut avant
+# la capture.
+- tapOn:
+    id: "emergency-more"
+- assertVisible:
+    id: "emergency-17"
+- tapOn:
+    id: "emergency-more"
 - takeScreenshot: shots/urgences-profil

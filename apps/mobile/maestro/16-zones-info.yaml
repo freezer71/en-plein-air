@@ -19,13 +19,21 @@ appId: app.koumalabs.enpleinair
     commands:
       - tapOn:
           id: "welcome-explore"
+# Purger une éventuelle sortie active (reprise automatique du guidage) : le
+# guidage se détecte par le tiroir Détails, Terminer y vit désormais.
 - waitForAnimationToEnd:
     timeout: 6000
 - runFlow:
     when:
       visible:
-        id: "outing-finish"
+        id: "guidance-details-toggle"
     commands:
+      - tapOn:
+          id: "guidance-details-toggle"
+      - extendedWaitUntil:
+          visible:
+            id: "outing-finish"
+          timeout: 8000
       - tapOn:
           id: "outing-finish"
       - tapOn: "Terminer la sortie"
@@ -60,6 +68,20 @@ appId: app.koumalabs.enpleinair
       id: "trail-start"
 - tapOn:
     id: "trail-start"
+
+# La pastille de zone n'apparaît plus qu'à l'arrêt : mettre la sortie en pause
+# depuis le tiroir Détails avant de l'attendre.
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "outing-pause"
+    timeout: 8000
+- tapOn:
+    id: "outing-pause"
+- assertVisible: "Reprendre"
+- tapOn:
+    id: "guidance-details-toggle"
 
 # La position est DANS la réserve : la pastille doit apparaître.
 - extendedWaitUntil:
