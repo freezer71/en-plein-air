@@ -91,7 +91,16 @@ export function GuidanceStatusBlock({
         style={styles.remainingValue}
         themeColor={remainingM == null ? 'textSecondary' : undefined}
         numberOfLines={1}
-        adjustsFontSizeToFit
+        // PAS d'`adjustsFontSizeToFit` : sous la nouvelle architecture, iOS
+        // recalcule l'échelle à chaque relayout du panneau (ouverture du tiroir
+        // Détails, fermeture d'une modale) et s'effondre — vérification réelle :
+        // « 5,2 km » rendu à ~8 pt dans une boîte pourtant restée à 354×48 pt,
+        // et `minimumFontScale` n'est pas honoré. Le remède est de ne pas
+        // dépendre de l'auto-réduction : la valeur tient très largement dans la
+        // largeur du panneau à 42 pt (au pire « 12,3 km », ~180 pt sur 354), et
+        // `maxFontSizeMultiplier` empêche le Dynamic Type de la faire déborder
+        // du `lineHeight` de 48 dont dépend GUIDANCE_SLOT_MIN_HEIGHT.
+        maxFontSizeMultiplier={1}
         testID="outing-remaining">
         {remainingM == null ? '—' : formatDistanceIn(unit, remainingM)}
       </ThemedText>
