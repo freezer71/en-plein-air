@@ -32,6 +32,7 @@ import { useBlockedAuthorsStore } from '@/features/moderation/blocked-authors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
 import { showToast } from '@/lib/toast';
+import { useDistanceUnit } from '@/lib/distance-unit';
 import { useThemePreference } from '@/lib/theme-preference';
 
 SplashScreen.preventAutoHideAsync();
@@ -120,6 +121,9 @@ export default function RootLayout() {
     // Relit la préférence de thème (SecureStore) et applique l'override natif
     // avant le premier rendu — le splash natif masque cette lecture.
     void useThemePreference.getState().hydrate();
+    // Unité des distances du guidage : pas de gate splash, le défaut km
+    // affiché une fraction de seconde est sans conséquence.
+    void useDistanceUnit.getState().hydrate();
   }, [bootstrap]);
 
   // Fond des fenêtres natives (overscroll, transitions entre écrans) : le fond
