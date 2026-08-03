@@ -33,6 +33,27 @@ import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
 const FOLLOW_PITCH = 55;
 
 /**
+ * Position du bouton d'attribution NATIF de MapLibre en mode `externalControls`.
+ *
+ * CONTRAINTE LICENCE, la plus critique du fichier : le fond par défaut
+ * (OpenFreeMap/OSM) ne déclare AUCUNE attribution texte dans `MAP_STYLES` —
+ * `MapAttribution` y rend donc `null`, et ce bouton natif est alors la SEULE
+ * mention ODbL de la carte. À sa place par défaut (un coin bas, selon la
+ * plateforme) il tombe pile sous les boutons ronds que l'écran de guidage pose
+ * dans les DEUX coins du bas (`guidance-recenter` bottom 16/right 16 56×56,
+ * `guidance-actions` bottom 16/left 16 60×60) : masqué, il ne remplit plus son
+ * office.
+ *
+ * Relevé en haut-DROITE, coin justement libéré par `externalControls` (ni
+ * pilule de fond ni colonne `MapControls`), et qui reste libre : la pilule
+ * Urgence de l'écran occupe le haut-gauche, ses bandeaux commencent à top 60.
+ * Pas en bas-droite à 84 comme la mention texte : les deux s'y superposeraient
+ * sur le Plan IGN, qui affiche les deux à la fois.
+ * Cote solidaire de `sortie/[slug].tsx` — à revoir si ses surcouches bougent.
+ */
+const EXTERNAL_ATTRIBUTION_POSITION = { top: 8, right: 8 } as const;
+
+/**
  * Le module natif MapLibre n'existe pas dans Expo Go : chargement défensif
  * avec repli explicite (l'app complète tourne en dev build).
  */
@@ -477,7 +498,19 @@ export const TrailMap = forwardRef<TrailMapHandle, TrailMapProps>(function Trail
         // obligatoire (ODbL pour OSM, Licence Ouverte pour l'IGN) : le bouton
         // d'attribution natif est conservé, et la mention IGN est affichée par
         // MapStyleToggle quand le Plan IGN est actif.
+        // À ne jamais passer à false : sur le fond par défaut (OpenFreeMap),
+        // `MAP_STYLES` ne déclare pas d'attribution texte, donc ce bouton est
+        // la SEULE mention ODbL affichée. Il doit aussi rester dégagé — un
+        // bouton recouvert vaut un bouton absent (cf. `attributionPosition`).
         logo={false}
+        // Guidage : le bouton d'attribution natif est déplacé hors des deux
+        // coins du bas, que l'écran occupe avec ses boutons ronds — voir
+        // EXTERNAL_ATTRIBUTION_POSITION. Prop posée par spread et non à
+        // `undefined` : `exactOptionalPropertyTypes` refuse la seconde forme,
+        // et les autres écrans doivent garder la position native par défaut.
+        {...(externalControls
+          ? { attributionPosition: EXTERNAL_ATTRIBUTION_POSITION }
+          : {})}
         onRegionDidChange={(e) => {
           // Cap réel de la caméra (inclut les rotations manuelles) : sert à
           // orienter le pointeur de position.

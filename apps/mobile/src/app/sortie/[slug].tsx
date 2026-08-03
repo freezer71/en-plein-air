@@ -1034,7 +1034,8 @@ export default function OutingScreen() {
               `bottom: 88`, c'est-à-dire juste au-dessus du bouton ci-dessus.
               Le rideau reste au-dessus de lui — il est plus bas dans l'arbre,
               mais son zIndex 100 le hisse par-dessus ce conteneur-ci, dépourvu
-              de zIndex. */}
+              de zIndex. Contrepartie : son scrim ne couvre pas le panneau du
+              bas, que l'on neutralise donc à la main (voir plus bas). */}
           <GuidanceActionsMenu
             open={actionsOpen}
             onClose={() => setActionsOpen(false)}
@@ -1052,7 +1053,18 @@ export default function OutingScreen() {
           />
         </View>
 
-        <SafeAreaView edges={['bottom']} style={styles.panel}>
+        {/* Panneau neutralisé pendant que le menu d'actions est ouvert : son
+            scrim ne couvre que la carte (le menu y est monté, voir plus haut),
+            et ce panneau est un frère POSTÉRIEUR — il se peindrait donc
+            au-dessus et resterait tactile. Sans ça, menu ouvert + tiroir
+            ouvert, un tap sur « Terminer » clôturait la sortie derrière le
+            scrim. Coupé ici plutôt qu'en remontant le menu à la racine : son
+            panneau s'ancre à `bottom: 88` du parent, et le recaler
+            demanderait de connaître la hauteur — variable — de ce panneau. */}
+        <SafeAreaView
+          edges={['bottom']}
+          style={styles.panel}
+          pointerEvents={actionsOpen ? 'none' : 'auto'}>
           {permissionDenied && (
             <View style={styles.permissionBox}>
               <ThemedText style={[styles.alertText, { color: theme.blaze }]}>
@@ -1298,11 +1310,16 @@ const styles = StyleSheet.create({
   // Bouton rond « Recentrer », bas-droite : plus gros que les 44 pt des
   // ControlButton, il se touche sans regarder, pouce sur le bord de l'écran.
   //
-  // ATTENTION, cote solidaire de `trail-map.tsx` : la hauteur de ce bouton et
-  // de son voisin `actionsButton` fixe celle à laquelle `MapAttribution` est
-  // relevée en mode `externalControls` (`attributionAboveControls`, bottom 84).
-  // Grandir ou descendre l'un des deux SANS mettre cette cote à jour remet la
-  // mention de licence sous le bouton — ce qui revient à ne plus l'afficher.
+  // ATTENTION, cotes solidaires de `trail-map.tsx` — les DEUX attributions du
+  // fond de carte sont écartées en fonction de ce bouton et de son voisin
+  // `actionsButton`, qui occupent les deux coins du bas :
+  //  - la mention TEXTE (Plan IGN) relevée à `attributionAboveControls`
+  //    (bottom 84 = sommet du bouton Actions, 76, + 8) ;
+  //  - le BOUTON D'ATTRIBUTION NATIF MapLibre (seule mention ODbL sur le fond
+  //    par défaut, qui n'a pas de texte) renvoyé en haut-droite via
+  //    `EXTERNAL_ATTRIBUTION_POSITION`.
+  // Grandir ou déplacer l'un des deux boutons SANS revoir ces cotes remet une
+  // mention de licence dessous — ce qui revient à ne plus l'afficher.
   recenterButton: {
     position: 'absolute',
     bottom: 16,

@@ -49,6 +49,13 @@ export interface GuidanceActionsMenuProps {
  * recouvrir, ce qu'un Modal natif interdirait (il flotte au-dessus de tout).
  * D'où aussi le zIndex 20, franchement sous les 100 du rideau.
  *
+ * MONTÉ DANS LE CONTENEUR DE CARTE, pas à la racine de l'écran : le panneau
+ * ci-dessous s'ancre à `bottom: 88` de son parent pour se poser juste au-dessus
+ * du bouton qui l'ouvre, lequel vit à `bottom: 16` de la carte. Conséquence à
+ * connaître : `absoluteFill` ne couvre alors QUE la carte, donc le scrim ne
+ * neutralise pas le panneau du bas — c'est l'écran hôte qui s'en charge, en le
+ * passant en `pointerEvents="none"` tant que ce menu est ouvert.
+ *
  * Trois cellules ne referment PAS le menu : fond de carte, orientation et zoom
  * se règlent en regardant leur effet sur la carte, souvent en plusieurs coups.
  */
