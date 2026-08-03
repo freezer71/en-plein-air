@@ -71,6 +71,10 @@ appId: app.koumalabs.enpleinair
 
 # La pastille de zone n'apparaît plus qu'à l'arrêt : mettre la sortie en pause
 # depuis le tiroir Détails avant de l'attendre.
+- extendedWaitUntil:
+    visible:
+      id: "guidance-details-toggle"
+    timeout: 20000
 - tapOn:
     id: "guidance-details-toggle"
 - extendedWaitUntil:
