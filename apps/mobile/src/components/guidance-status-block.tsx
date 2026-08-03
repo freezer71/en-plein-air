@@ -1,0 +1,198 @@
+import { StyleSheet, View } from 'react-native';
+
+import {
+  formatDistanceIn,
+  formatDurationMin,
+  formatTimeOfDay,
+  type DistanceUnit,
+} from '@epa/core';
+import { SatelliteIcon, SunsetIcon } from '@/components/icons';
+import { ThemedText } from '@/components/themed-text';
+import { PressableScale } from '@/components/ui/pressable-scale';
+import { Fonts, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/lib/i18n';
+
+/**
+ * Hauteur réservée au « slot d'état » du panneau de guidage : le bloc statut et
+ * le bandeau hors-sentier s'y relaient, ils doivent donc mesurer pareil.
+ * SOURCE UNIQUE — `offtrack-banner.tsx` l'importe : un bandeau plus court
+ * ferait sauter la carte au-dessus à chaque bascule.
+ *
+ * 92 = libellé (18) + valeur Fraunces 42 (48) + ligne secondaire (24) + gap.
+ */
+export const GUIDANCE_SLOT_MIN_HEIGHT = 92;
+
+/** Hauteur réservée à la ligne secondaire, contenu présent ou non. */
+const SECONDARY_HEIGHT = 24;
+
+/** fixe : ambre « la nuit tombe », identique clair/sombre (repère d'alerte douce). */
+const NIGHT_AMBER = '#b26a00';
+
+export interface GuidanceStatusBlockProps {
+  /** Distance restante le long du tracé — null tant qu'aucun guidage. */
+  remainingM: number | null;
+  unit: DistanceUnit;
+  /** Heure d'arrivée estimée (epoch ms) — null sans estimation fiable. */
+  etaArrivalMs: number | null;
+  /** Arrivée après la tombée de la nuit : la ligne ETA passe en ambre. */
+  etaAfterDark: boolean;
+  altitudeM: number | null;
+  paused: boolean;
+  /** Minutes de jour restantes quand il en reste moins d'une heure, sinon null. */
+  nightMinutes: number | null;
+  /** Tap sur la ligne nuit : ouvre la feuille Météo & bivouac. */
+  onNightPress: () => void;
+  /** Précision GPS dégradée (m, déjà arrondie par l'écran) — null si correcte. */
+  gpsAccuracyM: number | null;
+}
+
+/**
+ * Bloc d'état du guidage : LA distance restante en gros, et une seule ligne
+ * secondaire sous elle. Un randonneur en marche lit un chiffre, pas un tableau
+ * de bord — le reste (parcouru, écart, chrono) vit dans le tiroir Détails.
+ *
+ * La ligne secondaire est un slot à hauteur fixe qui hiérarchise ce qui compte
+ * à cet instant : la pause d'abord (rien d'autre ne bouge), la nuit qui tombe
+ * ensuite (tappable, elle mène au bivouac), l'arrivée et l'altitude sinon. La
+ * précision GPS dégradée s'ajoute en suffixe : elle qualifie tout le reste.
+ */
+export function GuidanceStatusBlock({
+  remainingM,
+  unit,
+  etaArrivalMs,
+  etaAfterDark,
+  altitudeM,
+  paused,
+  nightMinutes,
+  onNightPress,
+  gpsAccuracyM,
+}: GuidanceStatusBlockProps) {
+  const theme = useTheme();
+
+  return (
+    <View style={styles.block}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {t('outing.remaining')}
+      </ThemedText>
+      {/* Jamais de vide : sans guidage, un cadratin discret tient la place du
+          chiffre plutôt que de laisser le panneau s'effondrer. */}
+      <ThemedText
+        style={styles.remainingValue}
+        themeColor={remainingM == null ? 'textSecondary' : undefined}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        testID="outing-remaining">
+        {remainingM == null ? '—' : formatDistanceIn(unit, remainingM)}
+      </ThemedText>
+
+      {/* Slot à hauteur fixe : le contenu change (pause / nuit / arrivée), la
+          hauteur non — sinon la carte au-dessus sauterait à chaque bascule. */}
+      <View style={styles.secondary}>
+        {paused ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {t('outing.paused')}
+          </ThemedText>
+        ) : nightMinutes != null ? (
+          <PressableScale
+            onPress={onNightPress}
+            haptic="selection"
+            testID="outing-night"
+            accessibilityRole="button"
+            // Pas d'accessibilityLabel : le texte enfant (« Nuit dans 45 min »)
+            // EST l'information ; le hint dit seulement où mène le tap.
+            accessibilityHint={t('outing.panelTitle')}
+            hitSlop={8}
+            style={styles.nightRow}>
+            <SunsetIcon size={14} color={NIGHT_AMBER} />
+            <ThemedText type="smallBold" style={styles.nightText} numberOfLines={1}>
+              {etaArrivalMs != null
+                ? t('outing.nightEta', {
+                    left: formatDurationMin(nightMinutes),
+                    time: formatTimeOfDay(etaArrivalMs),
+                  })
+                : t('outing.nightBanner', { left: formatDurationMin(nightMinutes) })}
+            </ThemedText>
+          </PressableScale>
+        ) : (
+          <>
+            {etaArrivalMs != null && (
+              <ThemedText
+                type="small"
+                style={etaAfterDark ? styles.etaAfterDark : undefined}
+                themeColor={etaAfterDark ? undefined : 'textSecondary'}
+                numberOfLines={1}
+                testID="outing-eta">
+                {t('outing.eta', { time: formatTimeOfDay(etaArrivalMs) })}
+              </ThemedText>
+            )}
+            {etaArrivalMs != null && altitudeM != null && (
+              <ThemedText type="small" themeColor="textSecondary">
+                ·
+              </ThemedText>
+            )}
+            {altitudeM != null && (
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                testID="outing-altitude">
+                {t('outing.altitudeM', { alt: Math.round(altitudeM) })}
+              </ThemedText>
+            )}
+          </>
+        )}
+
+        {/* Suffixe de fiabilité : une distance restante ne veut pas dire
+            grand-chose quand le fix flotte à ±50 m — on le dit, en blaze. */}
+        {gpsAccuracyM != null && (
+          <View style={styles.gpsRow} testID="gps-accuracy">
+            <SatelliteIcon size={14} color={theme.blaze} />
+            <ThemedText type="small" style={{ color: theme.blaze }} numberOfLines={1}>
+              {t('outing.gpsWeak', { accuracy: gpsAccuracyM })}
+            </ThemedText>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: {
+    minHeight: GUIDANCE_SLOT_MIN_HEIGHT,
+    gap: 2,
+  },
+  // 42 pt : la seule valeur que le randonneur lit d'un coup d'œil, bras tendu.
+  remainingValue: {
+    fontFamily: Fonts.display,
+    fontSize: 42,
+    lineHeight: 48,
+    fontVariant: ['tabular-nums'],
+  },
+  secondary: {
+    height: SECONDARY_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+  },
+  nightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    flexShrink: 1,
+  },
+  nightText: {
+    color: NIGHT_AMBER,
+    flexShrink: 1,
+  },
+  etaAfterDark: {
+    color: NIGHT_AMBER,
+  },
+  gpsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    flexShrink: 1,
+  },
+});
