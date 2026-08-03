@@ -19,9 +19,19 @@ import { t } from '@/lib/i18n';
  * SOURCE UNIQUE — `offtrack-banner.tsx` l'importe : un bandeau plus court
  * ferait sauter la carte au-dessus à chaque bascule.
  *
- * 92 = libellé (18) + valeur Fraunces 42 (48) + ligne secondaire (24) + gap.
+ * 94 = la hauteur NATURELLE du bloc statut, au pixel près :
+ *   libellé small (18) + gap (2) + valeur Fraunces 42 (48) + gap (2)
+ *   + ligne secondaire (24).
+ * Elle doit rester égale à cette somme, sinon la contrainte ne mord que d'un
+ * côté et la bascule saute : à 92, le bloc mesurait ses 94 naturels pendant que
+ * le bandeau (contenu 76) était clampé à 92.
+ *
+ * `minHeight` et non `height` des deux côtés : à très gros Dynamic Type le bloc
+ * doit pouvoir grandir plutôt que rogner son texte. Un saut résiduel aux tailles
+ * d'accessibilité extrêmes est un défaut cosmétique ; du texte coupé sur la
+ * distance restante serait un défaut d'usage.
  */
-export const GUIDANCE_SLOT_MIN_HEIGHT = 92;
+export const GUIDANCE_SLOT_MIN_HEIGHT = 94;
 
 /** Hauteur réservée à la ligne secondaire, contenu présent ou non. */
 const SECONDARY_HEIGHT = 24;
@@ -161,6 +171,8 @@ export function GuidanceStatusBlock({
 const styles = StyleSheet.create({
   block: {
     minHeight: GUIDANCE_SLOT_MIN_HEIGHT,
+    // Les deux gaps de 2 sont comptés dans GUIDANCE_SLOT_MIN_HEIGHT : les
+    // changer sans mettre la constante à jour réintroduit le saut de bascule.
     gap: 2,
   },
   // 42 pt : la seule valeur que le randonneur lit d'un coup d'œil, bras tendu.

@@ -110,7 +110,9 @@ export function GuidanceReturnBanner({
         accessibilityRole="button"
         accessibilityLabel={t('outing.stopReturn')}
         style={styles.close}>
-        <CloseIcon size={18} color={ON_INK} />
+        <View style={styles.closeBadge}>
+          <CloseIcon size={18} color={ON_INK} />
+        </View>
       </PressableScale>
     </View>
   );
@@ -122,9 +124,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     borderRadius: 12,
-    paddingLeft: 14,
-    paddingRight: Spacing.one,
-    paddingVertical: Spacing.one,
+    // Facture du bandeau retour de l'écran, reprise à l'identique.
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     backgroundColor: 'rgba(30, 58, 43, 0.95)', // fixe : aplat encre INK_SOLID, invariant clair/sombre
     shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.25,
@@ -146,12 +148,29 @@ const styles = StyleSheet.create({
   bearingHidden: {
     opacity: 0,
   },
-  // Cible de 44 pt : une croix se touche en marchant, gants compris.
+  /*
+   * Cible tactile de 44 pt — une croix se touche en marchant, gants compris —
+   * SANS épaissir le bandeau : les marges négatives font déborder le Pressable
+   * dans le padding, si bien que la hauteur totale reste celle de l'écran
+   * (34 + 2 × 10 = 54). La pastille visible, elle, garde ses 34 pt.
+   * Les -5 valent (44 - 34) / 2 : les changer désaligne la pastille.
+   */
   close: {
     width: 44,
     height: 44,
-    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    marginVertical: -5,
+    marginRight: -5,
+  },
+  // Voile clair sur l'aplat encre : sans lui, la croix blanche flotte sans
+  // affordance alors que c'est le seul contrôle du bandeau.
+  closeBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)', // fixe : voile semi-transparent sur l'encre
   },
 });
