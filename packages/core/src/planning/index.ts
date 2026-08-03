@@ -1,7 +1,5 @@
 import { elevationAtM } from "../geo";
-
-/** Profil altimétrique : paires [distance cumulée (m), altitude (m)]. */
-export type ElevationProfile = readonly (readonly [number, number])[];
+import type { ElevationProfile } from "../elevation/index";
 
 /** Étape journalière d'un trip multi-jours, dérivée des coupures. */
 export interface PlanStage<T extends { alongM: number } = { alongM: number }> {
