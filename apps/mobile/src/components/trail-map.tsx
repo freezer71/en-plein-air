@@ -548,7 +548,11 @@ export const TrailMap = forwardRef<TrailMapHandle, TrailMapProps>(function Trail
           // Contrôles pilotés par l'écran (guidage v2) : ni pilule de fond ni
           // colonne de contrôles, mais l'attribution reste — CONTRAINTE
           // LICENCE, elle ne doit jamais disparaître d'une carte affichée.
-          <MapAttribution />
+          // Relevée au-dessus des boutons ronds que l'écran pose dans les deux
+          // coins du bas : à sa cote par défaut (bottom 44), le bouton
+          // Recentrer du guidage (bottom 16, 56 de haut → sommet à 72) la
+          // recouvrait. Rendue « masquée » vaut « absente » côté licence.
+          <MapAttribution style={styles.attributionAboveControls} />
         ) : (
           <>
             <MapStyleToggle />
@@ -595,6 +599,20 @@ const styles = StyleSheet.create({
   },
   fallbackText: {
     textAlign: 'center',
+  },
+  /*
+   * Attribution relevée au-dessus des boutons ronds de l'écran hôte, en mode
+   * `externalControls`. Cote SOLIDAIRE de `sortie/[slug].tsx` — à revoir avec
+   * elle si les boutons bougent :
+   *   84 = bouton Actions (bottom 16, 60 de haut → sommet à 76) + le gap
+   *        habituel de 8. Le bouton Recentrer (bottom 16, 56 → sommet à 72)
+   *        passe a fortiori dessous.
+   * Décalage VERTICAL et non horizontal (`right: 80` aurait suffi aujourd'hui) :
+   * la mention garde alors toute la largeur, donc aucune chance de recoller au
+   * bouton si le texte d'attribution s'allonge ou grossit en Dynamic Type.
+   */
+  attributionAboveControls: {
+    bottom: 84,
   },
   // Surbrillance d'un point au-dessus du tracé : pastille rouge balisage
   // dans un halo blanc (contrat consommé par la piste Fiche).

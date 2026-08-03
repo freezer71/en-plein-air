@@ -1297,6 +1297,12 @@ const styles = StyleSheet.create({
   },
   // Bouton rond « Recentrer », bas-droite : plus gros que les 44 pt des
   // ControlButton, il se touche sans regarder, pouce sur le bord de l'écran.
+  //
+  // ATTENTION, cote solidaire de `trail-map.tsx` : la hauteur de ce bouton et
+  // de son voisin `actionsButton` fixe celle à laquelle `MapAttribution` est
+  // relevée en mode `externalControls` (`attributionAboveControls`, bottom 84).
+  // Grandir ou descendre l'un des deux SANS mettre cette cote à jour remet la
+  // mention de licence sous le bouton — ce qui revient à ne plus l'afficher.
   recenterButton: {
     position: 'absolute',
     bottom: 16,

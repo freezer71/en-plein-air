@@ -1,4 +1,4 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
 
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { useTheme } from '@/hooks/use-theme';
@@ -10,8 +10,15 @@ import { MAP_STYLES, otherMapStyle, useMapStyle } from '@/lib/map-styles';
  * IGN selon le fond affiché). CONTRAINTE LICENCE : doit rester rendue quel
  * que soit l'écran — jamais masquée, même quand les autres surcouches carte
  * (pilule, contrôles) sont pilotées par l'écran plutôt que par `TrailMap`.
+ * « Rendue » ne suffit pas : elle doit rester VISIBLE, donc aucun objet
+ * flottant de l'écran hôte ne doit se poser dessus — d'où `style`.
+ *
+ * `style` est fusionné EN DERNIER : un écran qui pose ses propres boutons dans
+ * le coin bas-droite peut donc déplacer la mention hors de leur emprise (voir
+ * `TrailMap` en `externalControls`). Omis, la position par défaut est
+ * inchangée — les autres écrans n'ont rien à faire.
  */
-export function MapAttribution() {
+export function MapAttribution({ style }: { style?: StyleProp<TextStyle> }) {
   const theme = useTheme();
   const styleId = useMapStyle((s) => s.styleId);
   const attribution = MAP_STYLES[styleId].attribution ?? null;
@@ -22,6 +29,7 @@ export function MapAttribution() {
       style={[
         styles.attribution,
         { color: theme.textSecondary, backgroundColor: theme.background + 'cc' },
+        style,
       ]}>
       {attribution}
     </Text>
