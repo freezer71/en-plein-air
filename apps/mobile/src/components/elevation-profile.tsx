@@ -7,7 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Path, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { elevationAtM, formatKmValue, pointAtDistanceM, type LatLng } from '@epa/core';
 import { Fonts, Radii, Spacing } from '@/constants/theme';
@@ -29,6 +29,8 @@ interface Props {
   line: readonly LatLng[];
   /** Position scrubée (ou null au relâchement). */
   onScrub?: (point: ScrubPoint | null) => void;
+  /** Abscisse (m, espace du profil) du curseur permanent de position ; null/absent : masqué. */
+  positionM?: number | null;
 }
 
 const HEIGHT = 120;
@@ -44,7 +46,7 @@ const BUBBLE_HALF = 56;
  * (activeOffsetX ±10 pour ne pas voler le scroll vertical) fait glisser une
  * bulle « {km} · {alt} m » et remonte le point survolé via `onScrub`.
  */
-export function ElevationProfile({ profile, line, onScrub }: Props) {
+export function ElevationProfile({ profile, line, onScrub, positionM }: Props) {
   const theme = useTheme();
   const [w, setW] = useState(0);
   const [label, setLabel] = useState<{ km: string; alt: number } | null>(null);
@@ -53,6 +55,16 @@ export function ElevationProfile({ profile, line, onScrub }: Props) {
   const active = useSharedValue(0);
 
   const model = useMemo(() => buildModel(profile, w), [profile, w]);
+
+  // Curseur permanent de position (tâche guidage) : point statique posé sur
+  // la ligne de crête via la MÊME transformée x/y que buildModel, pour tomber
+  // exactement sur la courbe malgré l'arrondi de minAlt/maxAlt exposés.
+  const positionCursor = useMemo(() => {
+    if (model == null || w <= 0 || positionM == null) return null;
+    const clampedM = Math.max(0, Math.min(model.totalM, positionM));
+    const alt = elevationAtM(profile, clampedM) ?? model.minAlt;
+    return { x: model.x(clampedM), y: model.y(alt) };
+  }, [model, w, positionM, profile]);
 
   const emitScrub = useCallback(
     (px: number) => {
@@ -140,6 +152,28 @@ export function ElevationProfile({ profile, line, onScrub }: Props) {
                 opacity={0.7}>
                 {`${model.minAlt} m`}
               </SvgText>
+              {positionCursor != null && (
+                <>
+                  <Line
+                    x1={positionCursor.x}
+                    y1={PAD_TOP}
+                    x2={positionCursor.x}
+                    y2={HEIGHT - PAD_BOTTOM}
+                    stroke={theme.text}
+                    strokeWidth={1}
+                    strokeOpacity={0.35}
+                    strokeDasharray="2 3"
+                  />
+                  <Circle
+                    cx={positionCursor.x}
+                    cy={positionCursor.y}
+                    r={4}
+                    fill={theme.blaze}
+                    stroke={theme.background}
+                    strokeWidth={1.5}
+                  />
+                </>
+              )}
             </Svg>
           )}
 
@@ -168,9 +202,14 @@ export function ElevationProfile({ profile, line, onScrub }: Props) {
 interface Model {
   linePath: string;
   areaPath: string;
+  /** Altitudes arrondies, pour l'affichage des repères min/max uniquement. */
   minAlt: number;
   maxAlt: number;
   totalM: number;
+  /** Distance cumulée (m) → abscisse SVG — transformée exacte du tracé. */
+  x: (d: number) => number;
+  /** Altitude (m, non arrondie) → ordonnée SVG — transformée exacte du tracé. */
+  y: (alt: number) => number;
 }
 
 /** Construit les chemins SVG à partir du profil et de la largeur mesurée. */
@@ -208,6 +247,8 @@ function buildModel(profile: readonly (readonly [number, number])[], w: number):
     minAlt: Math.round(minAlt),
     maxAlt: Math.round(maxAlt),
     totalM,
+    x,
+    y,
   };
 }
 
