@@ -583,6 +583,16 @@
     "remaining": "Restant",
     "offTrackDistance": "Écart",
     "offTrack": "Vous vous écartez du sentier !",
+    "traveled": "Parcouru",
+    "profileButton": "Profil",
+    "nextClimb": "Montée · {{distance}} · D+ {{dplus}} m · {{level}}",
+    "nextDescent": "Descente · {{distance}} · D- {{dminus}} m · {{level}}",
+    "slopeLevels": {
+      "douce": "douce",
+      "moderee": "modérée",
+      "soutenue": "soutenue",
+      "raide": "raide"
+    },
     "gpsWaiting": "En attente du signal GPS…",
     "permissionDenied": "La position est nécessaire pour le guidage. Autorisez-la dans Réglages.",
     "openSettings": "Ouvrir les réglages",
