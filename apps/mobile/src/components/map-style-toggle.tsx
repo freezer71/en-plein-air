@@ -6,6 +6,29 @@ import { t } from '@/lib/i18n';
 import { MAP_STYLES, otherMapStyle, useMapStyle } from '@/lib/map-styles';
 
 /**
+ * Mention d'attribution du fond de carte actif (ODbL OSM ou Licence Ouverte
+ * IGN selon le fond affiché). CONTRAINTE LICENCE : doit rester rendue quel
+ * que soit l'écran — jamais masquée, même quand les autres surcouches carte
+ * (pilule, contrôles) sont pilotées par l'écran plutôt que par `TrailMap`.
+ */
+export function MapAttribution() {
+  const theme = useTheme();
+  const styleId = useMapStyle((s) => s.styleId);
+  const attribution = MAP_STYLES[styleId].attribution ?? null;
+
+  if (!attribution) return null;
+  return (
+    <Text
+      style={[
+        styles.attribution,
+        { color: theme.textSecondary, backgroundColor: theme.background + 'cc' },
+      ]}>
+      {attribution}
+    </Text>
+  );
+}
+
+/**
  * Pilule de bascule du fond de carte, posée en surimpression des cartes.
  * Affiche le fond vers lequel on bascule (« IGN » quand la carte libre est
  * active, et inversement). Couleurs adaptées au thème (crème en clair, encre
@@ -16,7 +39,6 @@ export function MapStyleToggle() {
   const styleId = useMapStyle((s) => s.styleId);
   const toggle = useMapStyle((s) => s.toggle);
   const target = MAP_STYLES[otherMapStyle(styleId)];
-  const attribution = MAP_STYLES[styleId].attribution ?? null;
 
   return (
     <>
@@ -32,15 +54,7 @@ export function MapStyleToggle() {
         ]}>
         <Text style={[styles.text, { color: theme.text }]}>{t(target.shortKey)}</Text>
       </PressableScale>
-      {attribution && (
-        <Text
-          style={[
-            styles.attribution,
-            { color: theme.textSecondary, backgroundColor: theme.background + 'cc' },
-          ]}>
-          {attribution}
-        </Text>
-      )}
+      <MapAttribution />
     </>
   );
 }

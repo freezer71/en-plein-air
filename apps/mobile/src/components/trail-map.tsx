@@ -1,6 +1,8 @@
 import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
 import {
+  forwardRef,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -11,7 +13,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { angleDelta, type LatLng } from '@epa/core';
 import { MapControls } from '@/components/map-controls';
-import { MapStyleToggle } from '@/components/map-style-toggle';
+import { MapAttribution, MapStyleToggle } from '@/components/map-style-toggle';
 import { TerrainLayer } from '@/components/terrain-layer';
 import { ZonesLayer } from '@/components/zones-layer';
 import { ZonesLegend } from '@/components/zones-legend';
@@ -103,7 +105,37 @@ interface TrailMapProps {
    * second GET de la même emprise. Omise : la couche fetche elle-même.
    */
   zonesData?: ZonesFeatureCollection | null;
+  /**
+   * Contrôles pilotés par l'écran (guidage v2) : masque la colonne
+   * `MapControls` ET la pilule de fond ; seule l'attribution reste (contrainte
+   * de licence — jamais masquée). L'écran pilote alors la caméra via
+   * `TrailMapHandle`. Défaut : false.
+   */
+  externalControls?: boolean;
+  /** Notifie l'écran du suivi caméra (bouton recentrer externalisé). */
+  onFollowingChange?: (following: boolean) => void;
+  /** Notifie l'écran du mode d'orientation (libellé de l'action). */
+  onCourseUpChange?: (courseUp: boolean) => void;
   children?: ReactNode;
+}
+
+/**
+ * Poignée impérative de `TrailMap` (précédent : `GuidanceWeatherSheetHandle`
+ * dans `guidance-weather-sheet.tsx`) : permet à un écran en `externalControls`
+ * de piloter la caméra depuis ses propres boutons, sans dupliquer la logique
+ * de recentrage/recadrage/orientation/zoom qui vit ici. Chaque méthode est un
+ * no-op silencieux si la précondition n'est pas remplie (pas de fix GPS, tracé
+ * trop court…) — même garde que les fermetures internes qu'elle expose.
+ */
+export interface TrailMapHandle {
+  /** Recentre la caméra sur la position et réactive le suivi. */
+  recenter: () => void;
+  /** Recadre la caméra sur l'emprise du tracé. */
+  fitTrail: () => void;
+  /** Bascule course-up / nord en haut. */
+  toggleOrientation: () => void;
+  /** Zoom relatif (delta positif = avant, négatif = arrière). */
+  zoomBy: (delta: number) => void;
 }
 
 /** Marqueur MapLibre null-safe (repli Expo Go sans module natif). */
@@ -161,21 +193,27 @@ function swallow(result: unknown): void {
 }
 
 /** Carte MapLibre avec le tracé du sentier, cadrée sur son emprise. */
-export function TrailMap({
-  line,
-  center,
-  zoom = 11,
-  onLongPress,
-  userFix,
-  userCourse,
-  cinematicIntro = true,
-  highlightPoint,
-  overlayTopInset = 0,
-  minimalControls = false,
-  showFitTrail = true,
-  zonesData,
-  children,
-}: TrailMapProps) {
+export const TrailMap = forwardRef<TrailMapHandle, TrailMapProps>(function TrailMap(
+  {
+    line,
+    center,
+    zoom = 11,
+    onLongPress,
+    userFix,
+    userCourse,
+    cinematicIntro = true,
+    highlightPoint,
+    overlayTopInset = 0,
+    minimalControls = false,
+    showFitTrail = true,
+    zonesData,
+    externalControls = false,
+    onFollowingChange,
+    onCourseUpChange,
+    children,
+  },
+  ref,
+) {
   const styleId = useMapStyle((s) => s.styleId);
   const scheme = useColorScheme();
   const dark = scheme === 'dark';
@@ -191,6 +229,7 @@ export function TrailMap({
   const setFollow = (value: boolean) => {
     followingRef.current = value;
     setFollowing(value);
+    onFollowingChange?.(value);
   };
 
   // Orientation de la carte en suivi : direction de marche en haut
@@ -198,7 +237,11 @@ export function TrailMap({
   // caméra ne tourne que si le changement dépasse 8° (anti-tressautement).
   // Doublé ref (lectures dans les effets/handlers) + état (rotation du
   // pointeur pendant le rendu).
-  const [courseUp, setCourseUp] = useState(true);
+  const [courseUp, setCourseUpState] = useState(true);
+  const setCourseUp = (value: boolean) => {
+    setCourseUpState(value);
+    onCourseUpChange?.(value);
+  };
   const appliedBearingRef = useRef(0);
   const applyBearing = (value: number) => {
     appliedBearingRef.current = value;
@@ -312,26 +355,6 @@ export function TrailMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userFix?.lat, userFix?.lng, userCourse, courseUp]);
 
-  if (!maplibre) {
-    return (
-      <ThemedView style={styles.fallback}>
-        <ThemedText type="small" style={styles.fallbackText}>
-          {t('map.unavailable')}
-        </ThemedText>
-      </ThemedView>
-    );
-  }
-
-  const { Map: MapLibreMap, Camera, GeoJSONSource, Layer } = maplibre;
-
-  const initialViewState =
-    line.length >= 2
-      ? {
-          bounds: flatBounds(line),
-          padding: { top: 40, bottom: 40, left: 40, right: 40 },
-        }
-      : { center: (center ?? [6.8694, 45.9237]) as [number, number], zoom };
-
   const zoomBy = (delta: number) => {
     void (async () => {
       const current = await mapRef.current?.getZoom();
@@ -393,6 +416,38 @@ export function TrailMap({
         );
       }
     : undefined;
+
+  // Poignée impérative (guidage v2, tâche 5) : expose les fermetures
+  // ci-dessus telles quelles, avec leurs garde-fous existants (no-op si pas
+  // de fix GPS ou tracé trop court pour `fitTrail`/`recenter`/`toggleOrientation`).
+  // Placée AVANT le repli Expo Go ci-dessous : un hook ne peut pas suivre un
+  // retour conditionnel (règle des hooks).
+  useImperativeHandle(ref, () => ({
+    recenter: () => recenter?.(),
+    fitTrail: () => fitTrail?.(),
+    toggleOrientation: () => toggleOrientation?.(),
+    zoomBy,
+  }));
+
+  if (!maplibre) {
+    return (
+      <ThemedView style={styles.fallback}>
+        <ThemedText type="small" style={styles.fallbackText}>
+          {t('map.unavailable')}
+        </ThemedText>
+      </ThemedView>
+    );
+  }
+
+  const { Map: MapLibreMap, Camera, GeoJSONSource, Layer } = maplibre;
+
+  const initialViewState =
+    line.length >= 2
+      ? {
+          bounds: flatBounds(line),
+          padding: { top: 40, bottom: 40, left: 40, right: 40 },
+        }
+      : { center: (center ?? [6.8694, 45.9237]) as [number, number], zoom };
 
   // Le pointeur est dessiné dans le repère de l'écran. En suivi course-up, la
   // caméra converge vers le cap : le pointeur est ÉPINGLÉ vers le haut plutôt
@@ -489,18 +544,27 @@ export function TrailMap({
       </MapLibreMap>
       {/* Surcouches décalées sous un éventuel header transparent. */}
       <View style={[StyleSheet.absoluteFill, { top: overlayTopInset }]} pointerEvents="box-none">
-        <MapStyleToggle />
-        {!minimalControls && <ZonesLegend />}
-        <MapControls
-          onZoomIn={() => zoomBy(1)}
-          onZoomOut={() => zoomBy(-1)}
-          onFitTrail={showFitTrail ? fitTrail : undefined}
-          onRecenter={recenter}
-          following={userFix ? following : false}
-          onToggleOrientation={toggleOrientation}
-          courseUp={courseUp}
-          showLayerToggles={!minimalControls}
-        />
+        {externalControls ? (
+          // Contrôles pilotés par l'écran (guidage v2) : ni pilule de fond ni
+          // colonne de contrôles, mais l'attribution reste — CONTRAINTE
+          // LICENCE, elle ne doit jamais disparaître d'une carte affichée.
+          <MapAttribution />
+        ) : (
+          <>
+            <MapStyleToggle />
+            {!minimalControls && <ZonesLegend />}
+            <MapControls
+              onZoomIn={() => zoomBy(1)}
+              onZoomOut={() => zoomBy(-1)}
+              onFitTrail={showFitTrail ? fitTrail : undefined}
+              onRecenter={recenter}
+              following={userFix ? following : false}
+              onToggleOrientation={toggleOrientation}
+              courseUp={courseUp}
+              showLayerToggles={!minimalControls}
+            />
+          </>
+        )}
       </View>
       {/* Feuille des zones réglementées (appui sur un polygone), montée en
           frère de la surcouche : elle se pose en bas d'écran, sans hériter du
@@ -508,7 +572,7 @@ export function TrailMap({
       <ZoneInfoSheet />
     </View>
   );
-}
+});
 
 /** Emprise au format plat [ouest, sud, est, nord] attendu par MapLibre. */
 function flatBounds(line: LatLng[]): [number, number, number, number] {
