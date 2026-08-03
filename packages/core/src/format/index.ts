@@ -65,6 +65,20 @@ export function formatDistanceIn(unit: DistanceUnit, meters: number): string {
   return `${Math.round(km)} km`;
 }
 
+/**
+ * Heure locale « 21:15 » depuis un epoch ms (affichage ETA), 24 h,
+ * zéro-paddée. Volontairement en heure LOCALE de l'appareil (pas UTC) :
+ * l'ETA affichée doit correspondre à l'heure que le randonneur lira sur sa
+ * montre. « --:-- » si l'epoch n'est pas fini (ETA indisponible).
+ */
+export function formatTimeOfDay(epochMs: number): string {
+  if (!Number.isFinite(epochMs)) return "--:--";
+  const d = new Date(epochMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
 /** Distance lisible : « 45 m », « 1,2 km », « 231 km ». */
 export function formatDistanceM(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;

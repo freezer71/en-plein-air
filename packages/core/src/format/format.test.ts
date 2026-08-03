@@ -6,6 +6,7 @@ import {
   formatDurationMin,
   formatKgValue,
   formatKmValue,
+  formatTimeOfDay,
   isDistanceUnit,
 } from "./index";
 
@@ -134,6 +135,24 @@ describe("formatDistanceIn", () => {
     expect(formatDistanceIn("m", Number.NaN)).toBe("0 m");
     expect(formatDistanceIn("km", -12)).toBe("0,0 km");
     expect(formatDistanceIn("km", Number.NaN)).toBe("0,0 km");
+  });
+});
+
+describe("formatTimeOfDay", () => {
+  it("zéro-padde heures et minutes", () => {
+    const epochMs = new Date(2026, 0, 15, 9, 5).getTime();
+    expect(formatTimeOfDay(epochMs)).toBe("09:05");
+  });
+
+  it("affiche 21:15 sans padding nécessaire", () => {
+    const epochMs = new Date(2026, 0, 15, 21, 15).getTime();
+    expect(formatTimeOfDay(epochMs)).toBe("21:15");
+  });
+
+  it("affiche « --:-- » pour un epoch non fini (ETA indisponible)", () => {
+    expect(formatTimeOfDay(Number.NaN)).toBe("--:--");
+    expect(formatTimeOfDay(Number.POSITIVE_INFINITY)).toBe("--:--");
+    expect(formatTimeOfDay(Number.NEGATIVE_INFINITY)).toBe("--:--");
   });
 });
 

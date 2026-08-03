@@ -40,6 +40,23 @@ function dinMinutes(lengthM: number, ascentM: number, descentM: number): number 
 }
 
 /**
+ * Durée DIN 33466 en minutes, NON arrondie — calibrage de l'ETA.
+ *
+ * Alias public de `dinMinutes` : l'ETA (module `eta`) a besoin de comparer
+ * une durée DIN à un temps de marche réel sans que l'arrondi minute de
+ * `durationDIN33466` n'introduise un biais systématique sur des tronçons
+ * courts (ex. quelques dizaines de mètres, où ±0,5 min pèse lourd dans un
+ * ratio).
+ */
+export function dinDurationMinExact(
+  lengthM: number,
+  ascentM: number,
+  descentM: number,
+): number {
+  return dinMinutes(lengthM, ascentM, descentM);
+}
+
+/**
  * Durée de marche estimée en minutes (norme DIN 33466 / clubs alpins) —
  * miroir TS de seed.DurationDIN33466 du backend Go.
  */
