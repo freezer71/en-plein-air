@@ -1,10 +1,18 @@
 # Fiche sentier : stats + checkpoints + météo, puis démarrage du guidage.
-# Prérequis : session ouverte et position simulée posée au départ du sentier
-# (xcrun simctl location).
+# Prérequis : session ouverte. La position, elle, est posée par le flow (voir
+# `setLocation` ci-dessous) et non par l'environnement.
 appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+# Position posée au départ EXACT du Lac Cornu (comme `store-captures.yaml`), et
+# non à la position d'ambiance 45.94,6.80 du skill : celle-ci est à 3,8 km du
+# tracé, donc hors-sentier confirmé au bout de 15 s. Le HUD refondu remplace le
+# bloc statut par le bandeau hors-sentier — `outing-remaining` disparaîtrait en
+# cours de flow et la capture `guidage-sur-trace` mentirait sur son nom.
+- setLocation:
+    latitude: 45.924038
+    longitude: 6.86319
 - runFlow:
     when:
       visible:
@@ -78,12 +86,13 @@ appId: app.koumalabs.enpleinair
     visible:
       id: "outing-remaining"
     timeout: 20000
-# La bulle flottante d'expo-dev-client se repose sur la colonne de contrôles à
-# chaque changement d'écran et avale les taps (artefact de dev build, absent en
-# production) : on la range en bas avant de toucher aux boutons.
-- swipe:
-    start: 90%, 25%
-    end: 50%, 92%
+# AUCUN geste sur la carte ici, contrairement aux flows d'avant la refonte : le
+# HUD a libéré la colonne de droite, la bulle d'expo-dev-client n'y recouvre
+# plus rien (elle se pose entre l'attribution et le bouton Recentrer). Et le
+# swipe qui la rangeait ratait souvent sa cible : il draguait la CARTE d'environ
+# 1 km, coupait le suivi de position, et le marqueur posé plus bas se retrouvait
+# hors champ — les annotations MapLibre hors cadre n'existent pas pour
+# l'accessibilité, donc pour Maestro.
 # Le toast de rappel de responsabilité s'efface seul (~2,5 s) : aucun testID à
 # attendre, une pause suffit à laisser l'animation se terminer.
 - waitForAnimationToEnd:
@@ -206,10 +215,13 @@ appId: app.koumalabs.enpleinair
     timeout: 8000
 - tapOn:
     id: "marker-kind-tente"
+# « Ma tente » est une annotation MapLibre posée sous la position : elle n'est
+# lisible par Maestro que si la caméra est restée sur le randonneur — ce que le
+# suivi garantit tant que rien n'a déplacé la carte à la main.
 - extendedWaitUntil:
     visible:
       id: "outing-marker-tente"
-    timeout: 8000
+    timeout: 15000
 # … puis mode retour : bandeau de distance vers la tente.
 - tapOn:
     id: "outing-marker-tente"
@@ -249,17 +261,25 @@ appId: app.koumalabs.enpleinair
     id: "guidance-recenter"
 
 # Reprise rapide : app tuée puis relancée → retour direct en guidage,
-# marqueurs de sortie conservés.
+# marqueurs de sortie conservés. Le fix statique du simulateur est consommé au
+# relancement : on le repose, sinon CoreLocation retombe hors du tracé.
 - launchApp:
     stopApp: true
+- setLocation:
+    latitude: 45.924038
+    longitude: 6.86319
 - extendedWaitUntil:
     visible:
       id: "outing-remaining"
     timeout: 25000
 - assertVisible:
     id: "guidance-details-toggle"
-- assertVisible:
-    id: "outing-marker-tente"
+# La carte rejoue son intro au lancement et se pose sur la position : « Ma
+# tente », posée là, revient donc dans le champ toute seule.
+- extendedWaitUntil:
+    visible:
+      id: "outing-marker-tente"
+    timeout: 15000
 - takeScreenshot: shots/guidage-reprise
 
 # Terminer : vit dans le tiroir Détails désormais — tiroir → confirmation
