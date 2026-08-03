@@ -32,6 +32,7 @@ import {
   boundsContainPoint,
   buildElevationSegments,
   elevationAtM,
+  formatDistanceIn,
   formatDistanceM,
   formatDurationMin,
   haversineDistance,
@@ -42,6 +43,7 @@ import {
   pauseTimer,
   pointInMultiPolygon,
   resumeTimer,
+  segmentStats,
   startTimer,
   type GuidanceState,
   type LatLng,
@@ -98,6 +100,7 @@ import { useMapStyle } from '@/lib/map-styles';
 import { useCompassHeading } from '@/hooks/use-compass-heading';
 import { requestLocationPermission } from '@/hooks/use-location-permission';
 import { useTheme } from '@/hooks/use-theme';
+import { useDistanceUnit } from '@/lib/distance-unit';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
 
@@ -402,6 +405,27 @@ export default function OutingScreen() {
         ? nextSlopeAt(profile, segments, alongProfileM)
         : null,
     [profile, segments, alongProfileM],
+  );
+  // Unité d'affichage des distances du panneau (km/m), basculée d'un tap sur
+  // les stats. L'Écart reste sur le format adaptatif : c'est une précision de
+  // guidage, toujours en mètres en usage réel.
+  const unit = useDistanceUnit((s) => s.unit);
+  const toggleUnit = useDistanceUnit((s) => s.toggle);
+  const unitToggleLabel = t('outing.unitToggle', {
+    next: t(unit === 'km' ? 'outing.unitM' : 'outing.unitKm'),
+  });
+  // Récap de la carte profil : distance et D+/D− déjà traversés, et leur
+  // symétrique à venir. Mémoïsé sur l'abscisse quantifiée (10 m) — recalcul
+  // O(profil) tous les 10 m de progression, jamais à chaque fix.
+  const traverse = useMemo(
+    () =>
+      profile != null && alongProfileM != null
+        ? {
+            passe: segmentStats(profile, 0, alongProfileM),
+            avenir: segmentStats(profile, alongProfileM, profileTotalM),
+          }
+        : null,
+    [profile, alongProfileM, profileTotalM],
   );
   // Carte du profil sous les stats : repliée par défaut (la carte prime en
   // marche), dépliée à la demande par la pilule « Profil ».
@@ -992,6 +1016,34 @@ export default function OutingScreen() {
               testID="guidance-profile-card"
               style={[styles.profileCard, { borderColor: theme.contour }]}>
               <ElevationProfile profile={profile} line={line} positionM={alongProfileM} />
+              {/* Récap du tronçon traversé et de ce qui attend — absent tant
+                  qu'aucun fix GPS n'a situé le randonneur sur le profil. */}
+              {traverse && alongProfileM != null && (
+                <View style={styles.profileSummary}>
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    numberOfLines={1}
+                    testID="outing-profile-passe">
+                    {t('outing.profilePast', {
+                      distance: formatDistanceIn(unit, alongProfileM),
+                      dplus: Math.round(traverse.passe.ascentM),
+                      dminus: Math.round(traverse.passe.descentM),
+                    })}
+                  </ThemedText>
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    numberOfLines={1}
+                    testID="outing-profile-avenir">
+                    {t('outing.profileAhead', {
+                      distance: formatDistanceIn(unit, profileTotalM - alongProfileM),
+                      dplus: Math.round(traverse.avenir.ascentM),
+                      dminus: Math.round(traverse.avenir.descentM),
+                    })}
+                  </ThemedText>
+                </View>
+              )}
             </View>
           )}
 
@@ -1007,20 +1059,26 @@ export default function OutingScreen() {
                   testID="outing-next-segment">
                   {upcoming.kind === 'montee'
                     ? t('outing.nextClimb', {
-                        distance: formatDistanceM(upcoming.aheadDistanceM),
+                        distance: formatDistanceIn(unit, upcoming.aheadDistanceM),
                         dplus: Math.round(upcoming.aheadElevationM),
                         level: t(`outing.slopeLevels.${upcoming.level}`),
                       })
                     : t('outing.nextDescent', {
-                        distance: formatDistanceM(upcoming.aheadDistanceM),
+                        distance: formatDistanceIn(unit, upcoming.aheadDistanceM),
                         dminus: Math.round(upcoming.aheadElevationM),
                         level: t(`outing.slopeLevels.${upcoming.level}`),
                       })}
                 </ThemedText>
               )}
 
+              {/* Un tap sur n'importe quelle stat de distance bascule km/m
+                  (les trois d'un coup) ; la colonne Temps reste inerte. */}
               <View style={styles.statsRow}>
-                <View style={styles.stat}>
+                <PressableScale
+                  style={styles.stat}
+                  haptic="selection"
+                  onPress={toggleUnit}
+                  accessibilityLabel={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.traveled')}
                   </ThemedText>
@@ -1029,10 +1087,14 @@ export default function OutingScreen() {
                     testID="outing-traveled"
                     numberOfLines={1}
                     adjustsFontSizeToFit>
-                    {formatDistanceM(guidance.alongDistance)}
+                    {formatDistanceIn(unit, guidance.alongDistance)}
                   </ThemedText>
-                </View>
-                <View style={styles.stat}>
+                </PressableScale>
+                <PressableScale
+                  style={styles.stat}
+                  haptic="selection"
+                  onPress={toggleUnit}
+                  accessibilityLabel={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.remaining')}
                   </ThemedText>
@@ -1041,10 +1103,14 @@ export default function OutingScreen() {
                     testID="outing-remaining"
                     numberOfLines={1}
                     adjustsFontSizeToFit>
-                    {formatDistanceM(guidance.remainingDistance)}
+                    {formatDistanceIn(unit, guidance.remainingDistance)}
                   </ThemedText>
-                </View>
-                <View style={styles.stat}>
+                </PressableScale>
+                <PressableScale
+                  style={styles.stat}
+                  haptic="selection"
+                  onPress={toggleUnit}
+                  accessibilityLabel={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.offTrackDistance')}
                   </ThemedText>
@@ -1055,7 +1121,7 @@ export default function OutingScreen() {
                     adjustsFontSizeToFit>
                     {formatDistanceM(guidance.crossTrackDistance)}
                   </ThemedText>
-                </View>
+                </PressableScale>
                 <View style={styles.stat}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.elapsed')}
@@ -1528,6 +1594,11 @@ const styles = StyleSheet.create({
     borderRadius: Radii.card,
     borderWidth: 1,
     padding: Spacing.three,
+  },
+  // Récap passé/à venir sous la courbe du profil.
+  profileSummary: {
+    marginTop: Spacing.two,
+    gap: 2,
   },
   statsRow: {
     flexDirection: 'row',

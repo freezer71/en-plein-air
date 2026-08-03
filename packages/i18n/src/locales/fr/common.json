@@ -593,6 +593,11 @@
       "soutenue": "soutenue",
       "raide": "raide"
     },
+    "unitToggle": "Unité des distances : passer en {{next}}",
+    "unitKm": "kilomètres",
+    "unitM": "mètres",
+    "profilePast": "Passé · {{distance}} · D+ {{dplus}} m · D- {{dminus}} m",
+    "profileAhead": "À venir · {{distance}} · D+ {{dplus}} m · D- {{dminus}} m",
     "gpsWaiting": "En attente du signal GPS…",
     "permissionDenied": "La position est nécessaire pour le guidage. Autorisez-la dans Réglages.",
     "openSettings": "Ouvrir les réglages",
