@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import {
@@ -58,6 +58,23 @@ export interface GuidanceActionsMenuProps {
  *
  * Trois cellules ne referment PAS le menu : fond de carte, orientation et zoom
  * se règlent en regardant leur effet sur la carte, souvent en plusieurs coups.
+ *
+ * BORNAGE DE HAUTEUR : sur petit écran (iPhone SE...), la carte peut être plus
+ * basse que le panneau (grille + zoom) n'est haute, ce qui le ferait déborder
+ * PAR LE HAUT du conteneur — zone non tappable côté iOS. On ne peut pas donner
+ * un `maxHeight` en `%` directement au panneau : lui n'a qu'un `bottom` (pas de
+ * `top`), donc sa hauteur « container » n'est pas définie et le pourcentage ne
+ * se résout pas de façon fiable dans Yoga. Solution : un `panelZone` intercalaire,
+ * positionné en absolu avec `top: 0` ET `bottom: 88` — les DEUX bords donnent à
+ * Yoga une hauteur définie (= hauteur de la carte moins 88), sans jamais
+ * dépasser le haut du conteneur. Le panneau, enfant normal de cette zone,
+ * reçoit alors un `maxHeight: '100%'` qui SE RÉSOUT correctement contre cette
+ * hauteur définie ; `justifyContent: 'flex-end'` le colle en bas de la zone,
+ * exactement comme l'ancien `bottom: 88` direct. Tant que le contenu tient, le
+ * panneau garde sa hauteur naturelle (pas de hauteur imposée) : rien ne change
+ * visuellement sur grand écran. Seule la grille (pas la rangée zoom) est
+ * enveloppée dans un `ScrollView` : c'est elle qui grandit avec le nombre de
+ * cellules.
  */
 export function GuidanceActionsMenu({
   open,
@@ -97,85 +114,96 @@ export function GuidanceActionsMenu({
         accessibilityLabel={t('outing.close')}
       />
 
-      <Animated.View
-        entering={FadeInDown.duration(180)}
-        style={[
-          styles.panel,
-          { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
-        ]}
-        testID="guidance-actions-menu"
-        accessibilityLabel={t('outing.actions')}>
-        <View style={styles.grid}>
-          <ActionCell
-            label={t('outing.profileButton')}
-            testID="guidance-action-profil"
-            onPress={closeAfter(onProfile)}
-            icon={<MountainIcon size={24} color={theme.text} />}
-          />
-          <ActionCell
-            label={t('outing.actionBivouac')}
-            testID="guidance-action-bivouac"
-            onPress={closeAfter(onBivouac)}
-            icon={<TentIcon size={24} color={theme.text} />}
-          />
-          <ActionCell
-            label={t('outing.mark')}
-            testID="guidance-action-marquer"
-            onPress={closeAfter(onMark)}
-            disabled={!canMark}
-            icon={<PinIcon size={24} color={theme.text} />}
-          />
-          {canCurtain && (
+      {/* Zone intercalaire : `top`+`bottom` lui donnent une hauteur définie
+          (voir le commentaire de tête, § BORNAGE DE HAUTEUR), sans jamais
+          dépasser le haut du conteneur carte. `box-none` laisse les taps
+          traverser vers le scrim là où le panneau ne remplit pas la zone. */}
+      <View style={styles.panelZone} pointerEvents="box-none">
+        <Animated.View
+          entering={FadeInDown.duration(180)}
+          style={[
+            styles.panel,
+            { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+          ]}
+          testID="guidance-actions-menu"
+          accessibilityLabel={t('outing.actions')}>
+          <ScrollView
+            style={styles.gridScroll}
+            contentContainerStyle={styles.grid}
+            showsVerticalScrollIndicator
+            bounces={false}>
             <ActionCell
-              label={t('outing.curtain')}
-              testID="guidance-action-nuit"
-              onPress={closeAfter(onCurtain)}
-              icon={<MoonIcon size={24} color={theme.text} />}
+              label={t('outing.profileButton')}
+              testID="guidance-action-profil"
+              onPress={closeAfter(onProfile)}
+              icon={<MountainIcon size={24} color={theme.text} />}
             />
-          )}
-          {/* Libellé = le fond VERS lequel on bascule, comme MapStyleToggle. */}
-          <ActionCell
-            label={t('outing.actionMapStyle', { label: t(targetStyle.shortKey) })}
-            testID="guidance-action-fond"
-            onPress={toggleMapStyle}
-            icon={<LayersIcon size={24} color={theme.text} />}
-          />
-          <ActionCell
-            label={courseUp ? t('map.northUp') : t('map.courseUp')}
-            testID="guidance-action-orientation"
-            onPress={onToggleOrientation}
-            icon={<CompassIcon size={24} color={theme.text} />}
-          />
-          <ActionCell
-            label={t('map.fitTrailShort')}
-            testID="guidance-action-recadrer"
-            onPress={closeAfter(onFitTrail)}
-            icon={<FullscreenIcon size={24} color={theme.text} />}
-          />
-        </View>
+            <ActionCell
+              label={t('outing.actionBivouac')}
+              testID="guidance-action-bivouac"
+              onPress={closeAfter(onBivouac)}
+              icon={<TentIcon size={24} color={theme.text} />}
+            />
+            <ActionCell
+              label={t('outing.mark')}
+              testID="guidance-action-marquer"
+              onPress={closeAfter(onMark)}
+              disabled={!canMark}
+              icon={<PinIcon size={24} color={theme.text} />}
+            />
+            {canCurtain && (
+              <ActionCell
+                label={t('outing.curtain')}
+                testID="guidance-action-nuit"
+                onPress={closeAfter(onCurtain)}
+                icon={<MoonIcon size={24} color={theme.text} />}
+              />
+            )}
+            {/* Libellé = le fond VERS lequel on bascule, comme MapStyleToggle. */}
+            <ActionCell
+              label={t('outing.actionMapStyle', { label: t(targetStyle.shortKey) })}
+              testID="guidance-action-fond"
+              onPress={toggleMapStyle}
+              icon={<LayersIcon size={24} color={theme.text} />}
+            />
+            <ActionCell
+              label={courseUp ? t('map.northUp') : t('map.courseUp')}
+              testID="guidance-action-orientation"
+              onPress={onToggleOrientation}
+              icon={<CompassIcon size={24} color={theme.text} />}
+            />
+            <ActionCell
+              label={t('map.fitTrailShort')}
+              testID="guidance-action-recadrer"
+              onPress={closeAfter(onFitTrail)}
+              icon={<FullscreenIcon size={24} color={theme.text} />}
+            />
+          </ScrollView>
 
-        {/* Zoom : rangée pleine largeur fendue en deux, comme le stepper des
-            cartes — un contrôle mécanique se manipule à répétition. */}
-        <View style={[styles.zoomRow, { borderColor: theme.contour }]}>
-          <PressableScale
-            onPress={onZoomOut}
-            testID="guidance-zoom-out"
-            accessibilityRole="button"
-            accessibilityLabel={t('map.zoomOut')}
-            style={styles.zoomHalf}>
-            <MinusIcon size={24} color={theme.text} />
-          </PressableScale>
-          <View style={[styles.zoomDivider, { backgroundColor: theme.contour }]} />
-          <PressableScale
-            onPress={onZoomIn}
-            testID="guidance-zoom-in"
-            accessibilityRole="button"
-            accessibilityLabel={t('map.zoomIn')}
-            style={styles.zoomHalf}>
-            <PlusIcon size={24} color={theme.text} />
-          </PressableScale>
-        </View>
-      </Animated.View>
+          {/* Zoom : rangée pleine largeur fendue en deux, comme le stepper des
+              cartes — un contrôle mécanique se manipule à répétition. Hors du
+              ScrollView : toujours visible, jamais rognée par le défilement. */}
+          <View style={[styles.zoomRow, { borderColor: theme.contour }]}>
+            <PressableScale
+              onPress={onZoomOut}
+              testID="guidance-zoom-out"
+              accessibilityRole="button"
+              accessibilityLabel={t('map.zoomOut')}
+              style={styles.zoomHalf}>
+              <MinusIcon size={24} color={theme.text} />
+            </PressableScale>
+            <View style={[styles.zoomDivider, { backgroundColor: theme.contour }]} />
+            <PressableScale
+              onPress={onZoomIn}
+              testID="guidance-zoom-in"
+              accessibilityRole="button"
+              accessibilityLabel={t('map.zoomIn')}
+              style={styles.zoomHalf}>
+              <PlusIcon size={24} color={theme.text} />
+            </PressableScale>
+          </View>
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -232,12 +260,24 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0, 0, 0, 0.35)', // fixe : scrim d'overlay
   },
-  // Ancré bas-gauche, juste au-dessus du bouton qui l'ouvre.
-  panel: {
+  // Zone bas-gauche, juste au-dessus du bouton qui ouvre le menu : `top: 0` +
+  // `bottom: 88` donnent à Yoga une hauteur définie (hauteur de la carte moins
+  // 88), qui borne le panneau sans jamais dépasser le haut du conteneur.
+  // `flex-end` colle le panneau en bas de cette zone, comme l'ancien
+  // `bottom: 88` direct sur le panneau lui-même.
+  panelZone: {
     position: 'absolute',
     left: 16,
+    top: 0,
     bottom: 88,
     width: 260,
+    justifyContent: 'flex-end',
+  },
+  // Hauteur naturelle (contenu) tant qu'elle tient dans `panelZone` ; au-delà,
+  // `maxHeight: '100%'` la borne à la hauteur (définie) de `panelZone` — c'est
+  // alors `gridScroll` (flexShrink) qui cède la place, pas ce panneau.
+  panel: {
+    maxHeight: '100%',
     borderWidth: 1,
     borderRadius: Radii.card,
     padding: Spacing.two,
@@ -247,6 +287,13 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
     elevation: 8,
+  },
+  // `flexShrink: 1` (seul enfant élastique du panneau, avec la rangée zoom en
+  // face) : tant que tout tient, garde sa hauteur de contenu ; sinon, c'est ce
+  // conteneur qui rétrécit et fait apparaître le défilement — jamais la
+  // rangée zoom, toujours entièrement visible.
+  gridScroll: {
+    flexShrink: 1,
   },
   grid: {
     flexDirection: 'row',
