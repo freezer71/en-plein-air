@@ -30,6 +30,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   TrackMatcher,
   boundsContainPoint,
+  buildElevationSegments,
   elevationAtM,
   formatDistanceM,
   formatDurationMin,
@@ -37,6 +38,7 @@ import {
   isPaused,
   markerDistanceBearing,
   multiPolygonBounds,
+  nextSlopeAt,
   pauseTimer,
   pointInMultiPolygon,
   resumeTimer,
@@ -53,6 +55,7 @@ import {
 import {
   CampIcon,
   CloseIcon,
+  MountainIcon,
   PeopleIcon,
   PhotoIcon,
   PinIcon,
@@ -63,6 +66,7 @@ import {
   WaterIcon,
   type IconProps,
 } from '@/components/icons';
+import { ElevationProfile } from '@/components/elevation-profile';
 import { EmergencyCard } from '@/components/emergency-card';
 import { OutingClock } from '@/components/outing-clock';
 import { ScreenCurtain } from '@/components/screen-curtain';
@@ -349,6 +353,14 @@ export default function OutingScreen() {
   // Panneau « Météo & bivouac » : météo au point du randonneur, arrondie
   // (~1 km et 50 m d'altitude) pour ne pas re-fetcher à chaque fix GPS.
   const weatherSheetRef = useRef<GuidanceWeatherSheetHandle>(null);
+  // Deux espaces métriques cohabitent volontairement, ne pas les confondre :
+  //  - `guidance.alongDistance` — espace MATCHER (somme des haversines du tracé
+  //    OSM) : c'est lui qui sert au « Parcouru » affiché et au curseur du
+  //    profil, les deux devant coller à la géométrie réellement suivie ;
+  //  - `trail.lengthM − remainingDistance` (ci-dessous) — espace LONGUEUR
+  //    OFFICIELLE du sentier, conservé tel quel pour la feuille météo et le
+  //    récap de fin, qui parlent la même langue que la fiche du sentier.
+  // Les deux divergent de 1 à 2 % : chacun garde ses consommateurs.
   const traveledM =
     trail && guidance ? Math.max(0, trail.lengthM - guidance.remainingDistance) : null;
   // Distance parcourue arrondie au palier de 25 m pour la SEULE feuille météo :
@@ -366,6 +378,34 @@ export default function OutingScreen() {
   const { data: weather } = useWeather(weatherLat, weatherLng, weatherElevation);
   const spots = useBivouacSpots(slug);
   const pois = useTrailPois(slug);
+
+  // Relief : segments montée/descente du profil et pente annoncée devant le
+  // randonneur. Les segments ne dépendent que du sentier — calculés une seule
+  // fois, jamais à chaque fix GPS.
+  const hasProfile = profile != null && profile.length >= 2;
+  const profileTotalM = hasProfile ? profile[profile.length - 1]![0] : 0;
+  const segments = useMemo(
+    () => (profile != null && profile.length >= 2 ? buildElevationSegments(profile) : []),
+    [profile],
+  );
+  // Abscisse en ESPACE PROFIL : `alongDistance` (espace matcher) remise à
+  // l'échelle du profil, dont la longueur totale diffère de 1 à 2 %. Quantifiée
+  // au pas de 10 m pour que deux fix immobiles produisent la même valeur — le
+  // profil et sa ligne de pente ne se re-rendent alors pas pour rien.
+  const alongProfileM =
+    guidance && hasProfile && matcher && matcher.totalDistance > 0
+      ? Math.round(((guidance.alongDistance / matcher.totalDistance) * profileTotalM) / 10) * 10
+      : null;
+  const upcoming = useMemo(
+    () =>
+      profile != null && segments.length > 0 && alongProfileM != null
+        ? nextSlopeAt(profile, segments, alongProfileM)
+        : null,
+    [profile, segments, alongProfileM],
+  );
+  // Carte du profil sous les stats : repliée par défaut (la carte prime en
+  // marche), dépliée à la demande par la pilule « Profil ».
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // Position en continu → matcher → état de guidage.
   //
@@ -870,6 +910,26 @@ export default function OutingScreen() {
             </PressableScale>
           )}
 
+          {/* Profil altimétrique du sentier, replié/déplié dans le panneau du
+              bas. Rien à ouvrir si le sentier n'a pas de profil (import OSM
+              sans MNT) : la pilule disparaît alors, plutôt qu'une carte vide. */}
+          {hasProfile && (
+            <PressableScale
+              onPress={() => setProfileOpen((v) => !v)}
+              haptic="selection"
+              testID="guidance-profile-pill"
+              accessibilityLabel={t('outing.profileButton')}
+              style={[
+                styles.profilePill,
+                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
+              ]}>
+              <MountainIcon size={16} color={theme.text} />
+              <Text style={[styles.pillText, { color: theme.text }]}>
+                {t('outing.profileButton')}
+              </Text>
+            </PressableScale>
+          )}
+
           {/* Urgences : pilule haut-gauche (le coin est libre, IGN vit à
               droite) — ouvre la feuille numéros + position en un tap. */}
           <PressableScale
@@ -922,39 +982,87 @@ export default function OutingScreen() {
             </ThemedText>
           )}
 
-          {guidance && (
-            <View style={styles.statsRow}>
-              <View style={styles.stat}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('outing.remaining')}
-                </ThemedText>
-                <ThemedText
-                  style={styles.statValue}
-                  testID="outing-remaining"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {formatDistanceM(guidance.remainingDistance)}
-                </ThemedText>
-              </View>
-              <View style={styles.stat}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('outing.offTrackDistance')}
-                </ThemedText>
-                <ThemedText
-                  style={styles.statValue}
-                  testID="outing-crosstrack"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {formatDistanceM(guidance.crossTrackDistance)}
-                </ThemedText>
-              </View>
-              <View style={styles.stat}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('outing.elapsed')}
-                </ThemedText>
-                <OutingClock timer={timer} dimmed={paused} />
-              </View>
+          {/* Profil altimétrique déplié à la demande, curseur posé sur la
+              position courante — le randonneur voit d'un coup d'œil ce qui
+              reste à grimper. Pas de scrub ici : l'écran est manipulé en
+              marche, le geste appartient à la carte. */}
+          {profileOpen && hasProfile && (
+            <View
+              testID="guidance-profile-card"
+              style={[styles.profileCard, { borderColor: theme.contour }]}>
+              <ElevationProfile profile={profile} line={line} positionM={alongProfileM} />
             </View>
+          )}
+
+          {guidance && (
+            <>
+              {/* Pente à venir : masquée quand il n'y a plus rien de pentu
+                  devant (sentier plat, arrivée proche, profil absent). */}
+              {upcoming && (
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  numberOfLines={1}
+                  testID="outing-next-segment">
+                  {upcoming.kind === 'montee'
+                    ? t('outing.nextClimb', {
+                        distance: formatDistanceM(upcoming.aheadDistanceM),
+                        dplus: Math.round(upcoming.aheadElevationM),
+                        level: t(`outing.slopeLevels.${upcoming.level}`),
+                      })
+                    : t('outing.nextDescent', {
+                        distance: formatDistanceM(upcoming.aheadDistanceM),
+                        dminus: Math.round(upcoming.aheadElevationM),
+                        level: t(`outing.slopeLevels.${upcoming.level}`),
+                      })}
+                </ThemedText>
+              )}
+
+              <View style={styles.statsRow}>
+                <View style={styles.stat}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('outing.traveled')}
+                  </ThemedText>
+                  <ThemedText
+                    style={styles.statValue}
+                    testID="outing-traveled"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit>
+                    {formatDistanceM(guidance.alongDistance)}
+                  </ThemedText>
+                </View>
+                <View style={styles.stat}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('outing.remaining')}
+                  </ThemedText>
+                  <ThemedText
+                    style={styles.statValue}
+                    testID="outing-remaining"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit>
+                    {formatDistanceM(guidance.remainingDistance)}
+                  </ThemedText>
+                </View>
+                <View style={styles.stat}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('outing.offTrackDistance')}
+                  </ThemedText>
+                  <ThemedText
+                    style={styles.statValue}
+                    testID="outing-crosstrack"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit>
+                    {formatDistanceM(guidance.crossTrackDistance)}
+                  </ThemedText>
+                </View>
+                <View style={styles.stat}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {t('outing.elapsed')}
+                  </ThemedText>
+                  <OutingClock timer={timer} dimmed={paused} />
+                </View>
+              </View>
+            </>
           )}
 
           {/* Secours à portée pendant la sortie : les coordonnées affichées
@@ -1184,11 +1292,29 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  // Pilule « Écran nuit », en haut de la colonne bas-gauche (météo 44,
-  // marquer 96, rideau 148 : même pas de 52 que les deux autres).
+  // Pilule « Écran nuit », troisième de la colonne bas-gauche (météo 44,
+  // marquer 96, rideau 148, profil 200 : même pas de 52 pour les quatre).
   curtainPill: {
     position: 'absolute',
     bottom: 148,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 1,
+    shadowColor: '#000000', // fixe : ombre portée
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  // Pilule « Profil », en haut de la colonne bas-gauche.
+  profilePill: {
+    position: 'absolute',
+    bottom: 200,
     left: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1394,6 +1520,13 @@ const styles = StyleSheet.create({
   },
   alertText: {
     fontWeight: '600',
+  },
+  // Carte du profil dépliée dans le panneau : même facture que celle de la
+  // fiche sentier (fond hérité du panneau, bordure fine, rayon carte).
+  profileCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    padding: Spacing.three,
   },
   statsRow: {
     flexDirection: 'row',
