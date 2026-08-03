@@ -73,6 +73,9 @@ export type UiIconName =
   | "imprimante"
   | "document"
   | "navigation"
+  | "grille"
+  | "lune"
+  | "couches"
   // États et statuts
   | "alerte"
   | "interdit"
@@ -461,6 +464,29 @@ export const UI_ICONS: Record<UiIconName, IconDef> = {
   /** Cap : flèche de navigation pleine (position et orientation). */
   navigation: {
     paths: [{ d: "M12 3 L19 20 L12 16.2 L5 20 Z", filled: true }],
+  },
+  /** Grille d'actions du guidage : quatre tuiles carrées. */
+  grille: {
+    paths: [
+      { d: "M4 4 L10 4 L10 10 L4 10 Z" },
+      { d: "M14 4 L20 4 L20 10 L14 10 Z" },
+      { d: "M4 14 L10 14 L10 20 L4 20 Z" },
+      { d: "M14 14 L20 14 L20 20 L14 20 Z" },
+    ],
+  },
+  /** Écran nuit : croissant de lune. */
+  lune: {
+    paths: [
+      { d: "M20 14.5 A8.5 8.5 0 1 1 9.5 4 A7 7 0 0 0 20 14.5 Z" },
+    ],
+  },
+  /** Fond de carte : pile de trois couches rhombiques. */
+  couches: {
+    paths: [
+      { d: "M12 3 L21 8 L12 13 L3 8 Z" },
+      { d: "M3 12.5 L12 17.5 L21 12.5" },
+      { d: "M3 17 L12 22 L21 17" },
+    ],
   },
 
   // ── États et statuts ───────────────────────────────────────────────────────

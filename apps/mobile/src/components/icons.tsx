@@ -188,6 +188,21 @@ export function NavigationIcon(props: IconProps): ReactElement {
   return <Icon name="navigation" {...props} />;
 }
 
+/** Grille d'actions du guidage : quatre tuiles carrées. */
+export function GridIcon(props: IconProps): ReactElement {
+  return <Icon name="grille" {...props} />;
+}
+
+/** Écran nuit : croissant de lune. */
+export function MoonIcon(props: IconProps): ReactElement {
+  return <Icon name="lune" {...props} />;
+}
+
+/** Fond de carte : pile de trois couches rhombiques. */
+export function LayersIcon(props: IconProps): ReactElement {
+  return <Icon name="couches" {...props} />;
+}
+
 // ── États et statuts ─────────────────────────────────────────────────────────
 
 /** Alerte : triangle + point d'exclamation. */
