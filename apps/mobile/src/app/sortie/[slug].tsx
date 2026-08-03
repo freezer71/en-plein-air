@@ -1536,10 +1536,15 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  // 30 et non 38 depuis le passage à quatre colonnes : à 38, une colonne fait
+  // 82 pt et « 3,8 km » n'y tient pas — `adjustsFontSizeToFit` le rétrécissait
+  // seul, tandis que le chrono (« 0:16 », plus court) restait à taille pleine.
+  // La rangée s'en trouvait dépareillée, le Temps criant plus fort que le reste.
+  // Taille à garder synchronisée avec la copie de `outing-clock.tsx`.
   statValue: {
     fontFamily: Fonts.display,
-    fontSize: 38,
-    lineHeight: 44,
+    fontSize: 30,
+    lineHeight: 36,
     fontVariant: ['tabular-nums'],
   },
   actionsRow: {

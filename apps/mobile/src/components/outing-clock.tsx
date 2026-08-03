@@ -38,8 +38,8 @@ export function OutingClock({ timer, dimmed }: { timer: OutingTimer; dimmed?: bo
 const styles = StyleSheet.create({
   statValue: {
     fontFamily: Fonts.display,
-    fontSize: 38,
-    lineHeight: 44,
+    fontSize: 30,
+    lineHeight: 36,
     fontVariant: ['tabular-nums'],
   },
 });
