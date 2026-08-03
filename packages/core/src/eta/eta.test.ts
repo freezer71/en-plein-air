@@ -4,6 +4,7 @@ import { dinDurationMinExact, durationDIN33466, segmentStats } from "../planning
 import {
   ETA_CONFIDENT_MIN,
   ETA_FACTOR_MAX,
+  ETA_FACTOR_MIN,
   ETA_SMOOTHING_TAU_MIN,
   ETA_WARMUP_MIN,
   initialEtaState,
@@ -236,7 +237,11 @@ describe("updateEta", () => {
     }
   });
 
-  it("constantes exposées cohérentes avec l'algorithme", () => {
-    expect(ETA_WARMUP_MIN).toBeLessThan(ETA_CONFIDENT_MIN);
+  it("constantes exposées : valeurs exactes du barème (une régression doit échouer ici)", () => {
+    expect(ETA_WARMUP_MIN).toBe(5);
+    expect(ETA_CONFIDENT_MIN).toBe(20);
+    expect(ETA_FACTOR_MIN).toBe(0.4);
+    expect(ETA_FACTOR_MAX).toBe(3);
+    expect(ETA_SMOOTHING_TAU_MIN).toBe(3);
   });
 });
