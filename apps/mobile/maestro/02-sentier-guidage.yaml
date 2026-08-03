@@ -68,7 +68,8 @@ appId: app.koumalabs.enpleinair
 - tapOn:
     id: "trail-start"
 - extendedWaitUntil:
-    visible: "Restant"
+    visible:
+      id: "outing-remaining"
     timeout: 20000
 # La bulle flottante d'expo-dev-client se repose sur la colonne de contrôles à
 # chaque changement d'écran et avale les taps (artefact de dev build, absent en
@@ -121,10 +122,19 @@ appId: app.koumalabs.enpleinair
     id: "outing-traveled"
 - assertVisible:
     id: "outing-next-segment"
+# Bascule d'unité : un tap sur une stat de distance passe tout le panneau en
+# mètres, un second tap revient en kilomètres.
+- tapOn:
+    id: "outing-traveled"
+- assertVisible:
+    id: "outing-traveled"
+- takeScreenshot: shots/guidage-unite-m
+- tapOn:
+    id: "outing-traveled"
 # Profil altimétrique repliable : la pilule déplie la carte (courbe + curseur de
-# position), un second tap la referme. On la REFERME avant la météo : dépliée,
-# elle grandit le panneau du bas, rétrécit d'autant la carte MapLibre et fait
-# remonter les pilules qui y sont ancrées.
+# position + récap passé/à venir), un second tap la referme. On la REFERME avant
+# la météo : dépliée, elle grandit le panneau du bas, rétrécit d'autant la carte
+# MapLibre et fait remonter les pilules qui y sont ancrées.
 - tapOn:
     id: "guidance-profile-pill"
 - extendedWaitUntil:
@@ -133,6 +143,10 @@ appId: app.koumalabs.enpleinair
     timeout: 8000
 - assertVisible:
     id: "elevation-profile"
+- assertVisible:
+    id: "outing-profile-passe"
+- assertVisible:
+    id: "outing-profile-avenir"
 - takeScreenshot: shots/guidage-profil
 - tapOn:
     id: "guidance-profile-pill"
@@ -160,7 +174,8 @@ appId: app.koumalabs.enpleinair
     end: 50%, 98%
     duration: 200
 - extendedWaitUntil:
-    visible: "Restant"
+    visible:
+      id: "outing-remaining"
     timeout: 8000
 
 # Chrono de sortie : visible, pausable, repris.
@@ -208,7 +223,8 @@ appId: app.koumalabs.enpleinair
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Restant"
+    visible:
+      id: "outing-remaining"
     timeout: 25000
 - assertVisible:
     id: "outing-elapsed"

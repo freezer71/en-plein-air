@@ -1072,21 +1072,23 @@ export default function OutingScreen() {
               )}
 
               {/* Un tap sur n'importe quelle stat de distance bascule km/m
-                  (les trois d'un coup) ; la colonne Temps reste inerte. */}
+                  (les trois d'un coup) ; la colonne Temps reste inerte.
+                  Le Pressable regroupe ses enfants en un seul élément
+                  d'accessibilité : le testID vit donc sur le wrapper (les ids
+                  enfants seraient invisibles pour VoiceOver et Maestro), le
+                  libellé se concatène depuis les textes enfants et l'action de
+                  bascule s'annonce en hint. */}
               <View style={styles.statsRow}>
                 <PressableScale
                   style={styles.stat}
                   haptic="selection"
                   onPress={toggleUnit}
-                  accessibilityLabel={unitToggleLabel}>
+                  testID="outing-traveled"
+                  accessibilityHint={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.traveled')}
                   </ThemedText>
-                  <ThemedText
-                    style={styles.statValue}
-                    testID="outing-traveled"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit>
+                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
                     {formatDistanceIn(unit, guidance.alongDistance)}
                   </ThemedText>
                 </PressableScale>
@@ -1094,15 +1096,12 @@ export default function OutingScreen() {
                   style={styles.stat}
                   haptic="selection"
                   onPress={toggleUnit}
-                  accessibilityLabel={unitToggleLabel}>
+                  testID="outing-remaining"
+                  accessibilityHint={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.remaining')}
                   </ThemedText>
-                  <ThemedText
-                    style={styles.statValue}
-                    testID="outing-remaining"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit>
+                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
                     {formatDistanceIn(unit, guidance.remainingDistance)}
                   </ThemedText>
                 </PressableScale>
@@ -1110,15 +1109,12 @@ export default function OutingScreen() {
                   style={styles.stat}
                   haptic="selection"
                   onPress={toggleUnit}
-                  accessibilityLabel={unitToggleLabel}>
+                  testID="outing-crosstrack"
+                  accessibilityHint={unitToggleLabel}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {t('outing.offTrackDistance')}
                   </ThemedText>
-                  <ThemedText
-                    style={styles.statValue}
-                    testID="outing-crosstrack"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit>
+                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
                     {formatDistanceM(guidance.crossTrackDistance)}
                   </ThemedText>
                 </PressableScale>
