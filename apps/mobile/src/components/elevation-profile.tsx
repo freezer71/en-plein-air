@@ -59,12 +59,15 @@ export function ElevationProfile({ profile, line, onScrub, positionM }: Props) {
   // Curseur permanent de position (tâche guidage) : point statique posé sur
   // la ligne de crête via la MÊME transformée x/y que buildModel, pour tomber
   // exactement sur la courbe malgré l'arrondi de minAlt/maxAlt exposés.
+  // `model != null` garantit `profile.length >= 2`, donc `elevationAtM` ne
+  // renvoie jamais null ici ; la garde n'est qu'une satisfaction de type.
   const positionCursor = useMemo(() => {
     if (model == null || w <= 0 || positionM == null) return null;
     const clampedM = Math.max(0, Math.min(model.totalM, positionM));
-    const alt = elevationAtM(profile, clampedM) ?? model.minAlt;
+    const alt = elevationAtM(profile, clampedM);
+    if (alt == null) return null;
     return { x: model.x(clampedM), y: model.y(alt) };
-  }, [model, w, positionM, profile]);
+  }, [model, positionM, profile]);
 
   const emitScrub = useCallback(
     (px: number) => {

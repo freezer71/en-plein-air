@@ -248,7 +248,13 @@ export interface UpcomingSlope {
   startsInM: number;
   /** Distance restante du segment (segment entier s'il est encore à venir). */
   aheadDistanceM: number;
-  /** D+/D− restant du segment, via `elevationAtM` (pas de prorata linéaire). */
+  /**
+   * D+/D− restant du segment, via `elevationAtM` (pas de prorata linéaire).
+   * C'est un dénivelé NET : les contre-pentes déjà absorbées par le lissage
+   * de `buildElevationSegments` (rebonds < `MIN_SEGMENT_M` = 200 m, hystérésis
+   * `SEGMENT_HYSTERESIS_M` = 10 m) ne sont pas comptées, donc cette valeur
+   * minore le D+ cumulé réel restant sur le segment.
+   */
   aheadElevationM: number;
   segment: ElevationSegment;
 }

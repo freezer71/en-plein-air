@@ -919,6 +919,7 @@ export default function OutingScreen() {
               haptic="selection"
               testID="guidance-profile-pill"
               accessibilityLabel={t('outing.profileButton')}
+              accessibilityState={{ expanded: profileOpen }}
               style={[
                 styles.profilePill,
                 { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
