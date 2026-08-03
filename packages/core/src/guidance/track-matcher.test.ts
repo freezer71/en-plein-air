@@ -122,6 +122,50 @@ describe("TrackMatcher — distances", () => {
   });
 });
 
+describe("TrackMatcher — abscisse curviligne (alongDistance)", () => {
+  it("vaut environ 0 pour un fix au point de départ", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const s = m.update(fix(0, 0));
+    expect(s.alongDistance).toBeGreaterThanOrEqual(0);
+    expect(s.alongDistance).toBeLessThan(1);
+  });
+
+  it("à mi-parcours du premier segment : reflète la distance cumulée parcourue", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const s = m.update(fix(500, 5));
+    expect(s.alongDistance).toBeGreaterThan(495);
+    expect(s.alongDistance).toBeLessThan(505);
+  });
+
+  it("sur la branche retour de l'épingle : reflète la branche aval, pas un saut en arrière", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    m.update(fix(900, 0, 0));
+    m.update(fix(1000, 10, 60_000));
+    m.update(fix(1000, 35, 120_000));
+    const s = m.update(fix(800, 40, 180_000));
+    // along ≈ 1000 (aller) + 40 (virage) + 200 (retour) = 1240 m. Un saut en
+    // arrière sur l'aller donnerait ≈ 800 m — la marge exclut cette valeur.
+    expect(s.alongDistance).toBeGreaterThan(1150);
+    expect(s.alongDistance).toBeLessThan(1300);
+  });
+
+  it("invariant : alongDistance + remainingDistance == totalDistance, à ε près", () => {
+    const m = new TrackMatcher(HAIRPIN);
+    const fixes = [
+      fix(0, 0, 0),
+      fix(500, 5, 1000),
+      fix(995, 0, 2000),
+      fix(1000, 35, 3000),
+      fix(800, 40, 4000),
+      fix(5, 40, 5000),
+    ];
+    for (const f of fixes) {
+      const s = m.update(f);
+      expect(s.alongDistance + s.remainingDistance).toBeCloseTo(m.totalDistance, 9);
+    }
+  });
+});
+
 describe("TrackMatcher — continuité dans les lacets", () => {
   it("ne saute pas sur la branche retour de l'épingle", () => {
     const m = new TrackMatcher(HAIRPIN);

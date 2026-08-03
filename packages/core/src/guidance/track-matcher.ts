@@ -100,6 +100,7 @@ export class TrackMatcher {
       remainingDistance: this.totalDistance - bestAlong,
       targetBearing: this.bearingAt(bestAlong),
       offTrack: this.updateOffTrack(bestDistance, fix.timestamp, fix.accuracy),
+      alongDistance: bestAlong,
     };
   }
 

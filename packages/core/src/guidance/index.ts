@@ -19,6 +19,8 @@ export interface GuidanceState {
   targetBearing: number;
   /** Vrai quand l'écart dépasse le seuil avec hystérésis — déclenche l'alerte. */
   offTrack: boolean;
+  /** Progression le long du tracé depuis le départ, en mètres ([0, totalDistance]). */
+  alongDistance: number;
 }
 
 /** Seuils d'écart au tracé, avec hystérésis pour éviter les alertes en rafale. */
