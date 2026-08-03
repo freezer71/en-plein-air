@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 
 import { type LatLng } from '@epa/core';
 
+import { ArrowDownIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -20,9 +22,18 @@ const PRIMARY_NUMBERS = [
   { number: '114', labelKey: 'emergency.sms114', descKey: 'emergency.sms114Desc', url: 'sms:114' },
 ] as const;
 
-/** Numéros spécialisés, en liste compacte sous les deux réflexes principaux. */
+/**
+ * Numéro médical, gardé visible aux côtés du 112 et du 114 : c'est le troisième
+ * réflexe, celui d'une urgence médicale sans notion de secours en montagne.
+ */
+const MEDICAL_NUMBER = { number: '15', labelKey: 'emergency.samu', url: 'tel:15' } as const;
+
+/**
+ * Numéros spécialisés, repliés derrière « Autres numéros » : ils existent, mais
+ * les faire défiler en panique devant le 112 coûte des secondes. En rando, la
+ * gendarmerie, les pompiers et le secours en mer sont des cas de bord.
+ */
 const SECONDARY_NUMBERS = [
-  { number: '15', labelKey: 'emergency.samu', url: 'tel:15' },
   { number: '17', labelKey: 'emergency.police', url: 'tel:17' },
   { number: '18', labelKey: 'emergency.pompiers', url: 'tel:18' },
   { number: '196', labelKey: 'emergency.mer', url: 'tel:196' },
@@ -78,6 +89,9 @@ export interface EmergencyCardProps {
 export function EmergencyCard({ coords }: EmergencyCardProps) {
   const theme = useTheme();
   const separator = { borderTopWidth: 1, borderColor: theme.contour };
+  // Repli des numéros spécialisés : jamais persisté, la carte s'ouvre toujours
+  // sur les trois réflexes.
+  const [moreOpen, setMoreOpen] = useState(false);
 
   return (
     <ThemedView
@@ -110,23 +124,55 @@ export function EmergencyCard({ coords }: EmergencyCardProps) {
         </PressableScale>
       ))}
 
-      {SECONDARY_NUMBERS.map((entry) => (
-        <PressableScale
-          key={entry.number}
-          haptic="selection"
-          accessibilityRole="button"
-          accessibilityLabel={t('emergency.callLabel', { number: entry.number })}
-          testID={`emergency-${entry.number}`}
-          onPress={() => openUrgent(entry.url)}
-          style={[styles.row, separator]}>
-          <ThemedText type="small" style={styles.rowText}>
-            {t(entry.labelKey)}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            ›
-          </ThemedText>
-        </PressableScale>
-      ))}
+      <PressableScale
+        haptic="selection"
+        accessibilityRole="button"
+        accessibilityLabel={t('emergency.callLabel', { number: MEDICAL_NUMBER.number })}
+        testID={`emergency-${MEDICAL_NUMBER.number}`}
+        onPress={() => openUrgent(MEDICAL_NUMBER.url)}
+        style={[styles.row, separator]}>
+        <ThemedText type="small" style={styles.rowText}>
+          {t(MEDICAL_NUMBER.labelKey)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          ›
+        </ThemedText>
+      </PressableScale>
+
+      <PressableScale
+        haptic="selection"
+        accessibilityRole="button"
+        accessibilityLabel={t('emergency.moreNumbers')}
+        accessibilityState={{ expanded: moreOpen }}
+        testID="emergency-more"
+        onPress={() => setMoreOpen((v) => !v)}
+        style={[styles.row, separator]}>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.rowText}>
+          {t('emergency.moreNumbers')}
+        </ThemedText>
+        <View style={moreOpen ? styles.chevronOpen : undefined}>
+          <ArrowDownIcon size={16} color={theme.textSecondary} />
+        </View>
+      </PressableScale>
+
+      {moreOpen &&
+        SECONDARY_NUMBERS.map((entry) => (
+          <PressableScale
+            key={entry.number}
+            haptic="selection"
+            accessibilityRole="button"
+            accessibilityLabel={t('emergency.callLabel', { number: entry.number })}
+            testID={`emergency-${entry.number}`}
+            onPress={() => openUrgent(entry.url)}
+            style={[styles.row, separator]}>
+            <ThemedText type="small" style={styles.rowText}>
+              {t(entry.labelKey)}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              ›
+            </ThemedText>
+          </PressableScale>
+        ))}
 
       <ThemedText type="small" themeColor="textSecondary" style={styles.advice}>
         {t('emergency.advice')}
@@ -189,6 +235,9 @@ const styles = StyleSheet.create({
   },
   primaryLabel: {
     fontFamily: Fonts.sansSemiBold,
+  },
+  chevronOpen: {
+    transform: [{ rotate: '180deg' }],
   },
   advice: {
     paddingTop: Spacing.two,

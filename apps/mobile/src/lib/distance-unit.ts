@@ -41,6 +41,13 @@ function writeStored(value: string): void {
 interface DistanceUnitState {
   unit: DistanceUnit;
   hydrate: () => Promise<void>;
+  /** Choix explicite de l'unité (bascule segmentée du tiroir Détails). */
+  setUnit: (unit: DistanceUnit) => void;
+  /**
+   * @deprecated remplacé par `setUnit` — retiré avec l'écran v1 en tâche 5.
+   * Une bascule aveugle ne dit pas vers quoi elle bascule ; le contrôle
+   * segmenté du guidage refondu nomme les deux unités.
+   */
   toggle: () => void;
 }
 
@@ -57,10 +64,13 @@ export const useDistanceUnit = create<DistanceUnitState>((set, get) => ({
     if (isDistanceUnit(stored)) set({ unit: stored });
   },
 
-  toggle: () => {
-    const unit: DistanceUnit = get().unit === 'km' ? 'm' : 'km';
+  setUnit: (unit: DistanceUnit) => {
     // 1) bascule instantanée de l'UI ; 2) persistance best-effort, sans attendre.
     set({ unit });
     writeStored(unit);
+  },
+
+  toggle: () => {
+    get().setUnit(get().unit === 'km' ? 'm' : 'km');
   },
 }));

@@ -235,28 +235,10 @@ export const GuidanceWeatherSheet = memo(
             </View>
 
             <View style={styles.content}>
-              {current && info && (
-                <View style={styles.iconRow}>
-                  <Icon name={info.icon} size={20} color={theme.text} />
-                  <ThemedText>
-                    {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
-                    {Math.round(current.windSpeedKmh)} km/h
-                  </ThemedText>
-                </View>
-              )}
-
-              {weather?.sunset && daylight.minutes != null && (
-                <View style={styles.iconRow} testID="daylight-left">
-                  <SunsetIcon size={18} color={dim ? theme.blaze : theme.text} />
-                  <ThemedText style={dim ? { color: theme.blaze } : undefined}>
-                    {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
-                    {daylight.minutes > 0
-                      ? ` · ${t('outing.daylight', { left: formatDurationMin(daylight.minutes) })}`
-                      : ` · ${t('outing.nightFallen')}`}
-                  </ThemedText>
-                </View>
-              )}
-
+              {/* Bivouac EN TÊTE : la feuille s'ouvre au snap bas et n'y montre
+                  qu'une poignée de lignes. Celle qu'on vient chercher au
+                  crépuscule, c'est « où je dors » — la météo et le coucher du
+                  soleil la qualifient, ils ne la précèdent pas. */}
               {traveledM != null && (spots?.length ?? 0) > 0 && (
                 <View
                   style={[styles.spotCard, { borderColor: theme.contour }]}
@@ -291,6 +273,28 @@ export const GuidanceWeatherSheet = memo(
                       </ThemedText>
                     </View>
                   )}
+                </View>
+              )}
+
+              {current && info && (
+                <View style={styles.iconRow}>
+                  <Icon name={info.icon} size={20} color={theme.text} />
+                  <ThemedText>
+                    {Math.round(current.temperatureC)}°C · {info.label} ·{' '}
+                    {Math.round(current.windSpeedKmh)} km/h
+                  </ThemedText>
+                </View>
+              )}
+
+              {weather?.sunset && daylight.minutes != null && (
+                <View style={styles.iconRow} testID="daylight-left">
+                  <SunsetIcon size={18} color={dim ? theme.blaze : theme.text} />
+                  <ThemedText style={dim ? { color: theme.blaze } : undefined}>
+                    {t('trail.sunset')} : {weather.sunset.slice(11, 16)}
+                    {daylight.minutes > 0
+                      ? ` · ${t('outing.daylight', { left: formatDurationMin(daylight.minutes) })}`
+                      : ` · ${t('outing.nightFallen')}`}
+                  </ThemedText>
                 </View>
               )}
 
