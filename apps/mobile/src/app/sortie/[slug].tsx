@@ -19,7 +19,6 @@ import {
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
 import Animated, {
-  FadeInDown,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -31,11 +30,12 @@ import {
   TrackMatcher,
   boundsContainPoint,
   buildElevationSegments,
+  elapsedMs,
   elevationAtM,
   formatDistanceIn,
-  formatDistanceM,
-  formatDurationMin,
   haversineDistance,
+  headingRelativeBearing,
+  initialEtaState,
   isPaused,
   markerDistanceBearing,
   multiPolygonBounds,
@@ -45,40 +45,45 @@ import {
   resumeTimer,
   segmentStats,
   startTimer,
+  updateEta,
+  type DistanceUnit,
   type GuidanceState,
   type LatLng,
   type OutingMarker,
   type OutingTimer,
+  type UpcomingSlope,
 } from '@epa/core';
+import { GuidanceActionsMenu } from '@/components/guidance-actions-menu';
+import { GuidanceDetailsDrawer } from '@/components/guidance-details-drawer';
+import {
+  GuidanceReturnBanner,
+  markerIcon,
+  type ReturnTarget,
+} from '@/components/guidance-return-banner';
+import { GuidanceStatusBlock } from '@/components/guidance-status-block';
 import {
   GuidanceWeatherSheet,
   type GuidanceWeatherSheetHandle,
 } from '@/components/guidance-weather-sheet';
 import {
   CampIcon,
-  CloseIcon,
-  MountainIcon,
-  PeopleIcon,
-  PhotoIcon,
+  GridIcon,
   PinIcon,
-  SunsetIcon,
+  TargetIcon,
   TentIcon,
-  TrashIcon,
   WarningIcon,
   WaterIcon,
-  type IconProps,
 } from '@/components/icons';
-import { ElevationProfile } from '@/components/elevation-profile';
 import { EmergencyCard } from '@/components/emergency-card';
-import { OutingClock } from '@/components/outing-clock';
+import { OfftrackBanner } from '@/components/offtrack-banner';
 import { ScreenCurtain } from '@/components/screen-curtain';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { ThemedView } from '@/components/themed-view';
-import { MapLine, MapMarker, TrailMap } from '@/components/trail-map';
+import { MapLine, MapMarker, TrailMap, type TrailMapHandle } from '@/components/trail-map';
 import { ZONE_COLORS } from '@/components/zones-layer';
-import { Fonts, INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
+import { INK_SOLID, ON_INK, Radii, Spacing } from '@/constants/theme';
 import {
   clearActiveOuting,
   loadActiveOuting,
@@ -103,6 +108,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useDistanceUnit } from '@/lib/distance-unit';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { showToast } from '@/lib/toast';
 
 const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
 
@@ -115,43 +121,57 @@ const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
 const ZONE_REFRESH_DISTANCE_M = 20;
 
 /**
- * Cible du mode « cap sur un point » : marqueur perso (supprimable) ou POI du
- * sentier (eau/camp OSM, spot bivouac suggéré — id null, non supprimable).
+ * Pas de ré-échantillonnage de l'abscisse servant à l'ETA, en mètres. Même
+ * raison que ci-dessus : le barème DIN parcourt tout le profil, deux fix
+ * immobiles doivent produire la même entrée pour que l'effet ne se relance pas.
  */
-type ReturnTarget =
-  | OutingMarker
-  | { id: null; kind: 'eau' | 'camp' | 'spot'; name: string; lat: number; lng: number };
+const ETA_REFRESH_DISTANCE_M = 10;
+
+/** Cadence de rafraîchissement de l'ETA à l'arrêt (le temps actif, lui, court). */
+const ETA_TICK_MS = 60_000;
+
+/**
+ * Précision GPS (m) au-delà de laquelle on prévient le randonneur : sous
+ * couvert forestier ou en fond de vallée le fix flotte, et la distance
+ * restante affichée mérite alors d'être relativisée.
+ */
+const GPS_WEAK_ACCURACY_M = 30;
+
+/** Quantum de rotation des flèches (°) : sous ce pas, la boussole ne re-rend rien. */
+const BEARING_STEP_DEG = 5;
 
 /** Du plus restrictif au moins restrictif : c'est l'interdiction qui prime. */
 function zoneSeverity(statut: ZoneFeatureProperties['statut']): number {
   return statut === 'interdit' ? 0 : statut === 'reglemente' ? 1 : 2;
 }
 
-/** Icône du marqueur ou de la cible selon son type. */
-function markerIcon(kind: ReturnTarget['kind'], props: IconProps) {
-  switch (kind) {
-    case 'tente':
-      return <TentIcon {...props} />;
-    case 'amis':
-      return <PeopleIcon {...props} />;
-    case 'vue':
-      return <PhotoIcon {...props} />;
-    case 'eau':
-      return <WaterIcon {...props} />;
-    case 'camp':
-      return <CampIcon {...props} />;
-    case 'spot':
-      return <TentIcon {...props} />;
-    default:
-      return <PinIcon {...props} />;
+/**
+ * Ligne « pente à venir » du panneau. Deux formulations : le randonneur est
+ * DANS le segment (« Montée · 1,2 km · … ») ou il l'a encore devant lui
+ * (« Montée dans 400 m · … ») — sans quoi une montée annoncée à 2 km de là se
+ * lisait comme une montée déjà commencée.
+ */
+function slopeLine(upcoming: UpcomingSlope, unit: DistanceUnit): string {
+  const distance = formatDistanceIn(unit, upcoming.aheadDistanceM);
+  const level = t(`outing.slopeLevels.${upcoming.level}`);
+  const starts = formatDistanceIn(unit, upcoming.startsInM);
+  const elevation = Math.round(upcoming.aheadElevationM);
+  if (upcoming.kind === 'montee') {
+    return upcoming.inSegment
+      ? t('outing.nextClimb', { distance, dplus: elevation, level })
+      : t('outing.nextClimbIn', { starts, distance, dplus: elevation, level });
   }
+  return upcoming.inSegment
+    ? t('outing.nextDescent', { distance, dminus: elevation, level })
+    : t('outing.nextDescentIn', { starts, distance, dminus: elevation, level });
 }
 
 /**
  * Écran de guidage (premier plan) : position GPS en continu → TrackMatcher →
- * flèche vers le tracé, écart et distance restante. Écran maintenu allumé
- * pendant la sortie ; alertes hors-sentier et « nuit qui tombe » incarnées ;
- * panneau météo en bottom sheet ; récap à la fin.
+ * distance restante, heure d'arrivée estimée et alerte hors-sentier. Écran
+ * maintenu allumé pendant la sortie ; carte nue en marche (quatre zones
+ * permanentes seulement : carte, bloc statut, tiroir Détails, bouton Actions),
+ * tout le reste replié derrière le menu d'actions ou le tiroir.
  */
 export default function OutingScreen() {
   const theme = useTheme();
@@ -169,11 +189,20 @@ export default function OutingScreen() {
 
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [fix, setFix] = useState<LatLng | null>(null);
+  // Précision GPS quantifiée au pas de 10 m (et seulement quand elle est
+  // mauvaise) : le suffixe « GPS ±40 m » du bloc statut ne doit pas changer à
+  // chaque fix, sinon il clignote.
+  const [gpsAccuracyM, setGpsAccuracyM] = useState<number | null>(null);
   // Panneau urgences (numéros + position), ouvert par la pilule sur la carte.
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   // Rideau d'économie d'écran : voile noir plein écran, le guidage continue
   // derrière. Toujours retombé au réveil (jamais persisté).
   const [curtainOn, setCurtainOn] = useState(false);
+  // Menu d'actions (bouton rond bas-gauche) : tout ce qui n'est pas permanent.
+  const [actionsOpen, setActionsOpen] = useState(false);
+  // Tiroir « Détails » du panneau : parcouru, écart, chrono, profil, unité,
+  // Pause/Terminer. Replié par défaut — en marche, un chiffre suffit.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   // Zones réglementaires du secteur : sert à dire au randonneur qu'il se
   // trouve DANS une zone où le bivouac est interdit ou encadré. Le croisement
   // est local (polygones déjà en cache) — l'info reste donc disponible sans
@@ -192,6 +221,15 @@ export default function OutingScreen() {
   const lastFixRef = useRef<{ point: LatLng; accuracy: number; timestamp: number } | null>(
     null,
   );
+
+  // Caméra pilotée depuis l'écran (`externalControls`) : la carte n'affiche
+  // plus ses propres contrôles, ce sont le bouton Recentrer et le menu
+  // d'actions qui appellent la poignée.
+  const mapRef = useRef<TrailMapHandle>(null);
+  // Doublons locaux des états internes de TrailMap, poussés par ses callbacks —
+  // valeurs initiales alignées sur ses défauts (suivi engagé, course-up).
+  const [following, setFollowing] = useState(true);
+  const [courseUp, setCourseUp] = useState(true);
 
   // Chrono de sortie : repris du disque si la même sortie était en cours
   // (l'app a pu être fermée), démarré sinon. La persistance n'a lieu qu'une
@@ -224,16 +262,13 @@ export default function OutingScreen() {
     }
   }, [trail, slug, timer, markers]);
 
-  // Rappel de responsabilité au début du guidage : visible tant qu'on attend le
-  // GPS, puis quelques secondes une fois le premier point reçu. Non bloquant —
-  // rien à acquitter, il s'efface tout seul. Un unique timer au montage plutôt
-  // qu'une comparaison à l'horloge : le chrono ne re-rend plus l'écran.
-  const [safetyExpired, setSafetyExpired] = useState(false);
+  // Rappel de responsabilité au début du guidage : un toast éphémère au
+  // montage plutôt qu'un bloc dans le panneau. Il se dit une fois, s'efface
+  // seul, et ne prend aucune place permanente à l'écran — le panneau du bas
+  // est réservé à ce qui sert en marche.
   useEffect(() => {
-    const id = setTimeout(() => setSafetyExpired(true), 15_000);
-    return () => clearTimeout(id);
+    showToast(t('safety.disclaimerShort'));
   }, []);
-  const showSafetyDisclaimer = !guidance || !safetyExpired;
 
   // Pré-index des zones : une emprise rectangulaire par zone, calculée une fois
   // par jeu de données. Elle sert de pré-filtre bon marché — quatre
@@ -322,8 +357,21 @@ export default function OutingScreen() {
     setReturnTarget((target) => (target?.id === id ? null : target));
   };
 
+  /** Suppression d'un marqueur perso : appui long sur sa pastille, confirmé. */
+  const confirmRemoveMarker = (marker: OutingMarker) => {
+    Alert.alert(t('outing.deleteMarkerTitle'), marker.name, [
+      { text: t('outing.markerCancel'), style: 'cancel' },
+      {
+        text: t('outing.deleteMarkerConfirm'),
+        style: 'destructive',
+        onPress: () => removeMarker(marker.id),
+      },
+    ]);
+  };
+
   // Sheet de pose de marqueur : swipe vers le bas pour fermer (poignée).
   const markerTy = useSharedValue(0);
+  const openMarkerSheet = () => setMarkSheetOpen(true);
   const closeMarkerSheet = () => {
     markerTy.value = 0;
     setMarkSheetOpen(false);
@@ -348,7 +396,7 @@ export default function OutingScreen() {
 
   // Orientation : boussole (direction du téléphone) en priorité, sinon cap
   // GPS (direction de déplacement — seul disponible au simulateur), sinon
-  // repli « relatif au nord ». Sert à la flèche ET au pointeur de position.
+  // repli « relatif au nord ». Sert aux flèches ET au pointeur de position.
   const heading = useCompassHeading();
   const [course, setCourse] = useState<number | null>(null);
   const orientation = heading ?? course;
@@ -397,7 +445,10 @@ export default function OutingScreen() {
   // profil et sa ligne de pente ne se re-rendent alors pas pour rien.
   const alongProfileM =
     guidance && hasProfile && matcher && matcher.totalDistance > 0
-      ? Math.round(((guidance.alongDistance / matcher.totalDistance) * profileTotalM) / 10) * 10
+      ? Math.round(
+          ((guidance.alongDistance / matcher.totalDistance) * profileTotalM) /
+            ETA_REFRESH_DISTANCE_M,
+        ) * ETA_REFRESH_DISTANCE_M
       : null;
   const upcoming = useMemo(
     () =>
@@ -406,14 +457,10 @@ export default function OutingScreen() {
         : null,
     [profile, segments, alongProfileM],
   );
-  // Unité d'affichage des distances du panneau (km/m), basculée d'un tap sur
-  // les stats. L'Écart reste sur le format adaptatif : c'est une précision de
-  // guidage, toujours en mètres en usage réel.
+  // Unité d'affichage des distances (km/m) : choix explicite dans le tiroir
+  // Détails, plus de bascule aveugle au tap sur un chiffre.
   const unit = useDistanceUnit((s) => s.unit);
-  const toggleUnit = useDistanceUnit((s) => s.toggle);
-  const unitToggleLabel = t('outing.unitToggle', {
-    next: t(unit === 'km' ? 'outing.unitM' : 'outing.unitKm'),
-  });
+  const setUnit = useDistanceUnit((s) => s.setUnit);
   // Récap de la carte profil : distance et D+/D− déjà traversés, et leur
   // symétrique à venir. Mémoïsé sur l'abscisse quantifiée (10 m) — recalcul
   // O(profil) tous les 10 m de progression, jamais à chaque fix.
@@ -427,9 +474,6 @@ export default function OutingScreen() {
         : null,
     [profile, alongProfileM, profileTotalM],
   );
-  // Carte du profil sous les stats : repliée par défaut (la carte prime en
-  // marche), dépliée à la demande par la pilule « Profil ».
-  const [profileOpen, setProfileOpen] = useState(false);
 
   // Position en continu → matcher → état de guidage.
   //
@@ -474,6 +518,12 @@ export default function OutingScreen() {
             setFix(point);
             const accuracy = loc.coords.accuracy ?? 30;
             lastFixRef.current = { point, accuracy, timestamp: loc.timestamp };
+            // Précision annoncée seulement quand elle est mauvaise, et
+            // quantifiée au pas de 10 m : le réducteur rend `prev` à
+            // l'identique le reste du temps, React abandonne alors le rendu.
+            const rounded =
+              accuracy > GPS_WEAK_ACCURACY_M ? Math.round(accuracy / 10) * 10 : null;
+            setGpsAccuracyM((prev) => (prev === rounded ? prev : rounded));
             // Cap GPS (direction de déplacement) : -1 quand indisponible.
             // « Collant » : on garde la dernière direction connue à l'arrêt,
             // pour que le pointeur reste orienté.
@@ -531,6 +581,63 @@ export default function OutingScreen() {
     return () => clearInterval(id);
   }, [matcher, paused]);
 
+  // Heure d'arrivée estimée (barème DIN × facteur personnel appris en marche).
+  //
+  // L'estimateur est PUR : son état lissé vit en ref et l'effet ne pousse dans
+  // l'état React que le résultat, avec bail (même pattern que `zoneFix`).
+  // Deux et seulement deux choses le relancent : avancer d'un pas de 10 m
+  // (`etaAlongM`) et le tic de 60 s (`etaTick`, qui fait vieillir le temps
+  // actif même à l'arrêt). Jamais à chaque fix GPS : le barème DIN parcourt
+  // tout le profil à chaque appel.
+  //
+  // L'HEURE d'arrivée est figée ICI, à l'instant de l'estimation, et pas
+  // recalculée au rendu : `Date.now()` pendant le rendu est impur (le composant
+  // rend ~1/s au rythme des fix, l'heure affichée dériverait d'un rendu à
+  // l'autre sans qu'aucune estimation n'ait été refaite).
+  const etaStateRef = useRef(initialEtaState());
+  const [eta, setEta] = useState<{ remainingMin: number; arrivalMs: number } | null>(null);
+  const [etaTick, setEtaTick] = useState(0);
+  useEffect(() => {
+    if (paused) return;
+    const id = setInterval(() => setEtaTick((v) => v + 1), ETA_TICK_MS);
+    return () => clearInterval(id);
+  }, [paused]);
+
+  // Entrées de l'estimateur, quantifiées : sans profil, `alongProfileM` est
+  // null et c'est la progression du matcher qui sert, arrondie au même pas.
+  const etaAlongM =
+    guidance == null
+      ? null
+      : (alongProfileM ??
+        Math.round(guidance.alongDistance / ETA_REFRESH_DISTANCE_M) *
+          ETA_REFRESH_DISTANCE_M);
+  const etaTotalM = hasProfile ? profileTotalM : (matcher?.totalDistance ?? null);
+  useEffect(() => {
+    if (etaAlongM == null || etaTotalM == null) return;
+    const now = Date.now();
+    const est = updateEta(etaStateRef.current, {
+      alongM: etaAlongM,
+      totalM: etaTotalM,
+      activeMs: elapsedMs(timer, now),
+      profile,
+    });
+    etaStateRef.current = est.state;
+    // Arrondie à la minute pleine : l'affichage est en HH:MM, deux estimations
+    // de la même minute doivent produire la MÊME valeur, sinon le bail ne mord
+    // jamais.
+    const arrivalMs = Math.round((now + est.remainingMin * 60_000) / 60_000) * 60_000;
+    // Bail identique à `zoneFix` : l'estimation ne bouge que de minute en
+    // minute, le réducteur rend `prev` à l'identique le reste du temps et
+    // React abandonne alors le rendu.
+    setEta((prev) =>
+      prev && prev.remainingMin === est.remainingMin && prev.arrivalMs === arrivalMs
+        ? prev
+        : { remainingMin: est.remainingMin, arrivalMs },
+    );
+    // `etaTick` n'est pas lu dans le corps : c'est lui qui CADENCE l'effet
+    // (le temps actif vieillit même immobile). Le retirer figerait l'ETA.
+  }, [etaAlongM, etaTotalM, profile, timer, etaTick]);
+
   // Alerte hors-sentier : jamais en mode retour (on s'écarte volontairement).
   const offTrack = !!guidance?.offTrack && !returnTarget;
   const prevOffTrackRef = useRef(false);
@@ -540,9 +647,17 @@ export default function OutingScreen() {
     prevOffTrackRef.current = offTrack;
   }, [offTrack]);
 
-  // Bandeau « la nuit approche » : moins d'une heure de jour, sortie en cours.
+  // « La nuit approche » : moins d'une heure de jour, sortie en cours. Plus de
+  // bandeau sur la carte — l'information descend dans la ligne secondaire du
+  // bloc statut, où elle mène d'un tap au bivouac.
   const daylight = daylightLeft(weather);
   const showNight = !!guidance && !paused && daylight.nightSoon;
+  const nightMinutes = showNight ? daylight.minutes : null;
+  // Arrivée après la tombée de la nuit : la ligne ETA passe en ambre. Nuit déjà
+  // tombée, ou temps restant estimé au-delà du jour qui reste.
+  const etaAfterDark =
+    daylight.nightFallen ||
+    (daylight.minutes != null && eta != null && eta.remainingMin > daylight.minutes);
   const nightAlertedRef = useRef(false);
   useEffect(() => {
     if (showNight && !nightAlertedRef.current) {
@@ -564,6 +679,23 @@ export default function OutingScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (offTrack || showNight || paused) setCurtainOn(false);
   }, [offTrack, showNight, paused]);
+
+  // Rotations des deux flèches, quantifiées au pas de 5° : la boussole émet à
+  // ~3° près, sans quantification chaque événement re-rendrait le bandeau.
+  const offtrackRotation =
+    guidance && orientation != null
+      ? Math.round(
+          headingRelativeBearing(guidance.targetBearing, orientation) / BEARING_STEP_DEG,
+        ) * BEARING_STEP_DEG
+      : null;
+  // Cap et distance vers la cible du mode retour : un seul calcul par rendu.
+  const returnVector = fix && returnTarget ? markerDistanceBearing(fix, returnTarget) : null;
+  const returnRotation =
+    returnVector && orientation != null
+      ? Math.round(
+          headingRelativeBearing(returnVector.bearingDeg, orientation) / BEARING_STEP_DEG,
+        ) * BEARING_STEP_DEG
+      : null;
 
   // Marqueurs de la carte mémoïsés hors du rendu de l'écran : POI du sentier et
   // spots ne dépendent que de leurs données, les marqueurs perso que de la liste
@@ -649,15 +781,19 @@ export default function OutingScreen() {
       )),
     [spots.data],
   );
+  // Appui long = supprimer le point (avec confirmation) : la poubelle du
+  // bandeau retour se déclenchait par mégarde en marchant.
   const persoMarkers = useMemo(
     () =>
       markers.map((m) => (
         <MapMarker key={m.id} lngLat={[m.lng, m.lat]}>
           <PressableScale
             onPress={() => setReturnTarget(m)}
+            onLongPress={() => confirmRemoveMarker(m)}
             haptic="selection"
             testID={`outing-marker-${m.kind}`}
             accessibilityLabel={m.name}
+            accessibilityHint={t('outing.deleteMarker')}
             style={[
               styles.markerBadge,
               { backgroundColor: theme.backgroundElement, borderColor: theme.text },
@@ -666,7 +802,12 @@ export default function OutingScreen() {
           </PressableScale>
         </MapMarker>
       )),
-    [markers, theme],
+    // `confirmRemoveMarker` n'est volontairement pas listé (il est recréé à
+    // chaque rendu, il ferait tomber le mémo) : ce qu'il capture l'est en
+    // revanche — `markers`, `timer` et `slug` sont exactement ce que sa
+    // persistance réécrit, donc la fermeture retenue ici n'est jamais périmée.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [markers, theme, timer, slug],
   );
 
   const finishOuting = () => {
@@ -761,11 +902,15 @@ export default function OutingScreen() {
 
         <View style={styles.mapContainer}>
           <TrailMap
+            ref={mapRef}
             line={line}
             userFix={fix}
             userCourse={orientation}
             zonesData={zonesData}
-            minimalControls>
+            minimalControls
+            externalControls
+            onFollowingChange={setFollowing}
+            onCourseUpChange={setCourseUp}>
             <>
               {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
                   mêmes pastilles que la fiche, rendus AVANT les marqueurs
@@ -788,80 +933,30 @@ export default function OutingScreen() {
             </>
           </TrailMap>
 
-          {/* Bandeaux d'alerte empilés en haut de la carte. */}
+          {/* Bandeaux du haut de carte : il n'en reste QUE deux — le mode
+              retour et la zone réglementaire sous les pieds. Le hors-sentier a
+              rejoint le panneau du bas (il y remplace le bloc statut) et la
+              nuit qui tombe sa ligne secondaire.
+              Les deux cotes dépendent d'ailleurs :
+               - top 60 = pilule Urgence (top 10, ~42 de haut) + le gap de 8 ;
+               - right 10 = plus de colonne de contrôles à droite depuis
+                 `externalControls`, le bandeau peut aller au bord. */}
           <View style={styles.topBanners} pointerEvents="box-none">
-            {/* Mode retour : bandeau distance vers le point marqué. */}
             {returnTarget && (
-              <View style={styles.returnBanner} testID="return-banner">
-                {markerIcon(returnTarget.kind, { size: 18, color: ON_INK })}
-                <ThemedText
-                  type="smallBold"
-                  style={[styles.returnText, { color: ON_INK }]}
-                  testID="return-distance">
-                  {t('outing.backToMarker', {
-                    name: returnTarget.name,
-                    distance: fix
-                      ? formatDistanceM(markerDistanceBearing(fix, returnTarget).distanceM)
-                      : '…',
-                  })}
-                </ThemedText>
-                {/* Suppression : seulement pour les marqueurs perso — les POI
-                    du sentier (id null) ne se suppriment pas. */}
-                {returnTarget.id != null && (
-                  <PressableScale
-                    onPress={() => {
-                      if (returnTarget.id != null) removeMarker(returnTarget.id);
-                    }}
-                    haptic="warning"
-                    testID="return-delete"
-                    accessibilityLabel={t('outing.deleteMarker')}
-                    style={styles.returnAction}>
-                    <TrashIcon size={18} color={ON_INK} />
-                  </PressableScale>
-                )}
-                <PressableScale
-                  onPress={() => setReturnTarget(null)}
-                  haptic="selection"
-                  testID="return-close"
-                  accessibilityLabel={t('outing.stopReturn')}
-                  style={styles.returnAction}>
-                  <CloseIcon size={18} color={ON_INK} />
-                </PressableScale>
-              </View>
-            )}
-
-            {offTrack && (
-              <Animated.View
-                entering={FadeInDown.duration(220)}
-                style={[styles.alertBanner, { backgroundColor: theme.blaze }]}
-                testID="outing-offtrack">
-                <WarningIcon size={20} color={ON_INK} />
-                <ThemedText type="smallBold" style={[styles.bannerText, { color: ON_INK }]}>
-                  {t('outing.offTrack')}
-                </ThemedText>
-              </Animated.View>
-            )}
-
-            {showNight && (
-              <Animated.View
-                entering={FadeInDown.duration(220)}
-                style={[styles.alertBanner, styles.nightBanner]}
-                testID="outing-night">
-                <SunsetIcon size={20} color={ON_INK} />
-                <ThemedText type="smallBold" style={[styles.bannerText, { color: ON_INK }]}>
-                  {t('outing.nightBanner', {
-                    left: formatDurationMin(daylight.minutes ?? 0),
-                  })}
-                </ThemedText>
-              </Animated.View>
+              <GuidanceReturnBanner
+                target={returnTarget}
+                distanceM={returnVector?.distanceM ?? null}
+                rotationDeg={returnRotation}
+                onClose={() => setReturnTarget(null)}
+              />
             )}
 
             {/* Zone réglementaire sous les pieds du randonneur : pastille
-                compacte (l'information n'est pas urgente pendant la marche,
-                elle le devient au moment de planter la tente), colorée selon
-                le statut et tappable pour la règle complète. Rien ne s'affiche
-                hors zone. */}
-            {currentZone && (
+                compacte, affichée SEULEMENT à l'arrêt — en marche, la carte
+                doit rester nue, et l'information ne compte qu'au moment de
+                planter la tente. Colorée selon le statut, tappable pour la
+                règle complète. */}
+            {currentZone && paused && (
               <PressableScale
                 onPress={() => openZoneInfo(currentZones)}
                 haptic="selection"
@@ -871,7 +966,6 @@ export default function OutingScreen() {
                   name: currentZone.nomSite,
                 })}
                 style={[
-                  styles.alertBanner,
                   styles.zoneChip,
                   { backgroundColor: ZONE_COLORS[currentZone.statut] },
                 ]}>
@@ -883,80 +977,9 @@ export default function OutingScreen() {
             )}
           </View>
 
-          {/* Panneau météo & bivouac, ouvert par la pilule en bas de carte. */}
-          <PressableScale
-            onPress={() => weatherSheetRef.current?.open()}
-            haptic="selection"
-            testID="guidance-weather"
-            accessibilityLabel={t('outing.panelTitle')}
-            style={[
-              styles.weatherPill,
-              { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
-            ]}>
-            <SunsetIcon size={16} color={theme.text} />
-            <Text style={[styles.pillText, { color: theme.text }]}>
-              {t('outing.weatherButton')}
-            </Text>
-          </PressableScale>
-
-          {/* Poser un marqueur à la position GPS courante. */}
-          {fix && (
-            <PressableScale
-              onPress={() => setMarkSheetOpen(true)}
-              haptic="selection"
-              testID="outing-mark"
-              accessibilityLabel={t('outing.markTitle')}
-              style={[
-                styles.markPill,
-                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
-              ]}>
-              <PinIcon size={16} color={theme.text} />
-              <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.mark')}</Text>
-            </PressableScale>
-          )}
-
-          {/* Économie d'écran : baisse le rideau noir sur le guidage (le GPS,
-              le chrono et les alertes continuent derrière). Masquée à la pause :
-              le keep-awake y est relâché, l'écran se verrouillerait sous le
-              voile et le tap de réveil tomberait sur l'écran de verrouillage. */}
-          {!paused && (
-            <PressableScale
-              onPress={() => setCurtainOn(true)}
-              haptic="selection"
-              testID="outing-curtain"
-              accessibilityLabel={t('outing.curtain')}
-              style={[
-                styles.curtainPill,
-                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
-              ]}>
-              <SunsetIcon size={16} color={theme.text} />
-              <Text style={[styles.pillText, { color: theme.text }]}>{t('outing.curtain')}</Text>
-            </PressableScale>
-          )}
-
-          {/* Profil altimétrique du sentier, replié/déplié dans le panneau du
-              bas. Rien à ouvrir si le sentier n'a pas de profil (import OSM
-              sans MNT) : la pilule disparaît alors, plutôt qu'une carte vide. */}
-          {hasProfile && (
-            <PressableScale
-              onPress={() => setProfileOpen((v) => !v)}
-              haptic="selection"
-              testID="guidance-profile-pill"
-              accessibilityLabel={t('outing.profileButton')}
-              accessibilityState={{ expanded: profileOpen }}
-              style={[
-                styles.profilePill,
-                { backgroundColor: theme.background + 'f2', borderColor: theme.contour },
-              ]}>
-              <MountainIcon size={16} color={theme.text} />
-              <Text style={[styles.pillText, { color: theme.text }]}>
-                {t('outing.profileButton')}
-              </Text>
-            </PressableScale>
-          )}
-
-          {/* Urgences : pilule haut-gauche (le coin est libre, IGN vit à
-              droite) — ouvre la feuille numéros + position en un tap. */}
+          {/* Urgences : pilule haut-gauche (le coin est libre) — ouvre la
+              feuille numéros + position en un tap. Seule pilule survivante de
+              la refonte : elle doit s'atteindre sans ouvrir de menu. */}
           <PressableScale
             onPress={() => setEmergencyOpen(true)}
             haptic="selection"
@@ -971,6 +994,62 @@ export default function OutingScreen() {
               {t('emergency.button')}
             </Text>
           </PressableScale>
+
+          {/* Recentrer : le seul geste de carte assez fréquent pour mériter un
+              bouton permanent. Aplat encre quand le suivi est engagé — même
+              facture « actif » que les ControlButton de map-controls. */}
+          {fix && (
+            <PressableScale
+              onPress={() => mapRef.current?.recenter()}
+              haptic="selection"
+              testID="guidance-recenter"
+              accessibilityRole="button"
+              accessibilityLabel={t('map.recenter')}
+              accessibilityState={{ selected: following }}
+              style={[
+                styles.recenterButton,
+                { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+                following && styles.controlActive,
+              ]}>
+              <TargetIcon size={24} color={following ? ON_INK : theme.text} />
+            </PressableScale>
+          )}
+
+          {/* Actions : tout ce qui n'est pas permanent (profil, bivouac,
+              marquer, écran nuit, fond, orientation, recadrage, zoom). */}
+          <PressableScale
+            onPress={() => setActionsOpen(true)}
+            haptic="selection"
+            testID="guidance-actions"
+            accessibilityRole="button"
+            accessibilityLabel={t('outing.actions')}
+            style={[
+              styles.actionsButton,
+              { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
+            ]}>
+            <GridIcon size={26} color={theme.text} />
+          </PressableScale>
+
+          {/* Menu monté DANS le conteneur de carte : son panneau s'ancre à
+              `bottom: 88`, c'est-à-dire juste au-dessus du bouton ci-dessus.
+              Le rideau reste au-dessus de lui — il est plus bas dans l'arbre,
+              mais son zIndex 100 le hisse par-dessus ce conteneur-ci, dépourvu
+              de zIndex. */}
+          <GuidanceActionsMenu
+            open={actionsOpen}
+            onClose={() => setActionsOpen(false)}
+            onProfile={() => setDetailsOpen(true)}
+            onBivouac={() => weatherSheetRef.current?.open()}
+            onMark={openMarkerSheet}
+            canMark={fix != null}
+            onCurtain={() => setCurtainOn(true)}
+            canCurtain={!paused}
+            onToggleOrientation={() => mapRef.current?.toggleOrientation()}
+            courseUp={courseUp}
+            onFitTrail={() => mapRef.current?.fitTrail()}
+            onZoomIn={() => mapRef.current?.zoomBy(1)}
+            onZoomOut={() => mapRef.current?.zoomBy(-1)}
+          />
         </View>
 
         <SafeAreaView edges={['bottom']} style={styles.panel}>
@@ -998,159 +1077,57 @@ export default function OutingScreen() {
             </View>
           )}
 
-          {showSafetyDisclaimer && (
+          {/* Slot d'état : le bandeau hors-sentier PREND LA PLACE du bloc
+              statut (même hauteur mini, aucun saut) — écarté du tracé, la
+              distance restante n'a plus de sens, seul le retour compte. */}
+          {guidance &&
+            (offTrack ? (
+              <OfftrackBanner
+                crossTrackM={guidance.crossTrackDistance}
+                rotationDeg={offtrackRotation}
+              />
+            ) : (
+              <GuidanceStatusBlock
+                remainingM={guidance.remainingDistance}
+                unit={unit}
+                etaArrivalMs={eta?.arrivalMs ?? null}
+                etaAfterDark={etaAfterDark}
+                altitudeM={rawElevation != null ? Math.round(rawElevation) : null}
+                paused={paused}
+                nightMinutes={nightMinutes}
+                onNightPress={() => weatherSheetRef.current?.open()}
+                gpsAccuracyM={gpsAccuracyM}
+              />
+            ))}
+
+          {/* Pente à venir : masquée hors du tracé (elle décrit le profil du
+              sentier) et quand il n'y a plus rien de pentu devant. */}
+          {guidance && upcoming && !guidance.offTrack && (
             <ThemedText
               type="small"
               themeColor="textSecondary"
-              testID="outing-safety-disclaimer">
-              {t('safety.disclaimerShort')}
+              numberOfLines={1}
+              testID="outing-next-segment">
+              {slopeLine(upcoming, unit)}
             </ThemedText>
           )}
 
-          {/* Profil altimétrique déplié à la demande, curseur posé sur la
-              position courante — le randonneur voit d'un coup d'œil ce qui
-              reste à grimper. Pas de scrub ici : l'écran est manipulé en
-              marche, le geste appartient à la carte. */}
-          {profileOpen && hasProfile && (
-            <View
-              testID="guidance-profile-card"
-              style={[styles.profileCard, { borderColor: theme.contour }]}>
-              <ElevationProfile profile={profile} line={line} positionM={alongProfileM} />
-              {/* Récap du tronçon traversé et de ce qui attend — absent tant
-                  qu'aucun fix GPS n'a situé le randonneur sur le profil. */}
-              {traverse && alongProfileM != null && (
-                <View style={styles.profileSummary}>
-                  <ThemedText
-                    type="small"
-                    themeColor="textSecondary"
-                    numberOfLines={1}
-                    testID="outing-profile-passe">
-                    {t('outing.profilePast', {
-                      distance: formatDistanceIn(unit, alongProfileM),
-                      dplus: Math.round(traverse.passe.ascentM),
-                      dminus: Math.round(traverse.passe.descentM),
-                    })}
-                  </ThemedText>
-                  <ThemedText
-                    type="small"
-                    themeColor="textSecondary"
-                    numberOfLines={1}
-                    testID="outing-profile-avenir">
-                    {t('outing.profileAhead', {
-                      distance: formatDistanceIn(unit, profileTotalM - alongProfileM),
-                      dplus: Math.round(traverse.avenir.ascentM),
-                      dminus: Math.round(traverse.avenir.descentM),
-                    })}
-                  </ThemedText>
-                </View>
-              )}
-            </View>
-          )}
-
-          {guidance && (
-            <>
-              {/* Pente à venir : masquée quand il n'y a plus rien de pentu
-                  devant (sentier plat, arrivée proche, profil absent). */}
-              {upcoming && (
-                <ThemedText
-                  type="small"
-                  themeColor="textSecondary"
-                  numberOfLines={1}
-                  testID="outing-next-segment">
-                  {upcoming.kind === 'montee'
-                    ? t('outing.nextClimb', {
-                        distance: formatDistanceIn(unit, upcoming.aheadDistanceM),
-                        dplus: Math.round(upcoming.aheadElevationM),
-                        level: t(`outing.slopeLevels.${upcoming.level}`),
-                      })
-                    : t('outing.nextDescent', {
-                        distance: formatDistanceIn(unit, upcoming.aheadDistanceM),
-                        dminus: Math.round(upcoming.aheadElevationM),
-                        level: t(`outing.slopeLevels.${upcoming.level}`),
-                      })}
-                </ThemedText>
-              )}
-
-              {/* Un tap sur n'importe quelle stat de distance bascule km/m
-                  (les trois d'un coup) ; la colonne Temps reste inerte.
-                  Le Pressable regroupe ses enfants en un seul élément
-                  d'accessibilité : le testID vit donc sur le wrapper (les ids
-                  enfants seraient invisibles pour VoiceOver et Maestro), le
-                  libellé se concatène depuis les textes enfants et l'action de
-                  bascule s'annonce en hint. */}
-              <View style={styles.statsRow}>
-                <PressableScale
-                  style={styles.stat}
-                  haptic="selection"
-                  onPress={toggleUnit}
-                  testID="outing-traveled"
-                  accessibilityHint={unitToggleLabel}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t('outing.traveled')}
-                  </ThemedText>
-                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatDistanceIn(unit, guidance.alongDistance)}
-                  </ThemedText>
-                </PressableScale>
-                <PressableScale
-                  style={styles.stat}
-                  haptic="selection"
-                  onPress={toggleUnit}
-                  testID="outing-remaining"
-                  accessibilityHint={unitToggleLabel}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t('outing.remaining')}
-                  </ThemedText>
-                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatDistanceIn(unit, guidance.remainingDistance)}
-                  </ThemedText>
-                </PressableScale>
-                <PressableScale
-                  style={styles.stat}
-                  haptic="selection"
-                  onPress={toggleUnit}
-                  testID="outing-crosstrack"
-                  accessibilityHint={unitToggleLabel}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t('outing.offTrackDistance')}
-                  </ThemedText>
-                  <ThemedText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatDistanceM(guidance.crossTrackDistance)}
-                  </ThemedText>
-                </PressableScale>
-                <View style={styles.stat}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t('outing.elapsed')}
-                  </ThemedText>
-                  <OutingClock timer={timer} dimmed={paused} />
-                </View>
-              </View>
-            </>
-          )}
-
-          {/* Secours à portée pendant la sortie : les coordonnées affichées
-              sont le fix GPS live, à dicter ou à envoyer au 114. */}
-
-          <View style={styles.actionsRow}>
-            <View style={styles.flex}>
-              <Button
-                label={paused ? t('outing.resume') : t('outing.pause')}
-                variant="secondary"
-                fullWidth
-                onPress={togglePause}
-                testID="outing-pause"
-              />
-            </View>
-            <View style={styles.flex}>
-              <Button
-                label={t('outing.finish')}
-                variant="danger"
-                fullWidth
-                onPress={confirmFinish}
-                testID="outing-finish"
-              />
-            </View>
-          </View>
+          <GuidanceDetailsDrawer
+            open={detailsOpen}
+            onToggle={() => setDetailsOpen((v) => !v)}
+            traveledM={guidance?.alongDistance ?? null}
+            crossTrackM={guidance?.crossTrackDistance ?? null}
+            timer={timer}
+            paused={paused}
+            unit={unit}
+            onUnitChange={setUnit}
+            profile={profile}
+            line={line}
+            alongProfileM={alongProfileM}
+            traverse={traverse}
+            onTogglePause={togglePause}
+            onFinish={confirmFinish}
+          />
         </SafeAreaView>
 
         <GuidanceWeatherSheet
@@ -1255,9 +1232,9 @@ export default function OutingScreen() {
         </Modal>
 
         {/* Rideau d'économie d'écran : DERNIER enfant, donc au-dessus de la
-            carte, des bandeaux et des pilules. Les Modal natifs (urgences,
-            marqueur) passeraient par-dessus — acceptable : on ne baisse le
-            rideau que volontairement, feuilles fermées. */}
+            carte, des bandeaux et du menu d'actions. Les Modal natifs
+            (urgences, marqueur) passeraient par-dessus — acceptable : on ne
+            baisse le rideau que volontairement, feuilles fermées. */}
         <ScreenCurtain visible={curtainOn} onWake={() => setCurtainOn(false)} />
       </ThemedView>
     </GestureHandlerRootView>
@@ -1295,30 +1272,11 @@ const styles = StyleSheet.create({
   mapContainer: {
     flex: 1,
   },
-  // Pilule flottante sur la carte, thémée comme MapStyleToggle (crème en clair,
-  // encre en sombre) — posée au-dessus du logo MapLibre et de l'attribution.
-  // Couleurs (fond translucide + bordure + texte) inlinées via le thème.
-  // Pilule « Urgence », haut-gauche de la carte (IGN occupe le haut-droite).
+  // Pilule « Urgence », haut-gauche de la carte : thémée comme MapStyleToggle
+  // (crème en clair, encre en sombre). Couleurs inlinées via le thème.
   emergencyPill: {
     position: 'absolute',
     top: 10,
-    left: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderWidth: 1,
-    shadowColor: '#000000', // fixe : ombre portée
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
-  },
-  weatherPill: {
-    position: 'absolute',
-    bottom: 44,
     left: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1337,17 +1295,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  // Pilule « Marquer », empilée au-dessus de la pilule météo.
-  markPill: {
+  // Bouton rond « Recentrer », bas-droite : plus gros que les 44 pt des
+  // ControlButton, il se touche sans regarder, pouce sur le bord de l'écran.
+  recenterButton: {
     position: 'absolute',
-    bottom: 96,
-    left: 10,
-    flexDirection: 'row',
+    bottom: 16,
+    right: 16,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
-    gap: Spacing.one,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    justifyContent: 'center',
     borderWidth: 1,
     shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.2,
@@ -1355,36 +1313,23 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  // Pilule « Écran nuit », troisième de la colonne bas-gauche (météo 44,
-  // marquer 96, rideau 148, profil 200 : même pas de 52 pour les quatre).
-  curtainPill: {
-    position: 'absolute',
-    bottom: 148,
-    left: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderWidth: 1,
-    shadowColor: '#000000', // fixe : ombre portée
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
+  // Aplat encre vert sapin, identique clair/sombre : marque l'état actif (suivi
+  // engagé), comme les ControlButton de map-controls.
+  controlActive: {
+    backgroundColor: INK_SOLID,
+    borderColor: INK_SOLID,
   },
-  // Pilule « Profil », en haut de la colonne bas-gauche.
-  profilePill: {
+  // Bouton rond « Actions », bas-gauche : légèrement plus gros que Recentrer,
+  // c'est la porte d'entrée de tout ce que la carte ne montre plus.
+  actionsButton: {
     position: 'absolute',
-    bottom: 200,
-    left: 10,
-    flexDirection: 'row',
+    bottom: 16,
+    left: 16,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
-    gap: Spacing.one,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    justifyContent: 'center',
     borderWidth: 1,
     shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.2,
@@ -1453,71 +1398,28 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  // Les alertes se posent SOUS la rangée de pilules du haut, jamais dessus :
-  // une alerte doit rester lisible en entier, et le bouton Urgence atteignable
-  // au même instant. Les deux cotes dépendent d'ailleurs — à revoir ensemble si
-  // l'un des deux bouge :
-  //  - top 60  = pilule Urgence (top 10, ~42 de haut) + le gap habituel de 8 ;
-  //  - right 62 = colonne de contrôles de map-controls.tsx (right 10, large de
-  //    44) + 8, sinon le bandeau passerait sous le stepper de zoom.
   topBanners: {
     position: 'absolute',
     top: 60,
     left: 10,
-    right: 62,
+    right: 10,
     gap: Spacing.two,
   },
-  alertBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    shadowColor: '#000000', // fixe : ombre portée
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
-  },
-  // Épouse son contenu au lieu de tenir toute la largeur : c'est une
-  // information contextuelle, pas une alerte au même rang que le hors-sentier.
+  // Pastille de zone : épouse son contenu au lieu de tenir toute la largeur —
+  // c'est une information contextuelle, pas une alerte.
   zoneChip: {
     alignSelf: 'flex-start',
-  },
-  nightBanner: {
-    backgroundColor: '#b26a00', // fixe : bandeau d'alerte ambre (nuit qui tombe)
-  },
-  // Texte posé sur un aplat plein (blaze hors-sentier / ambre nuit) : couleur
-  // ON_INK inlinée dans le JSX.
-  bannerText: {
-    flex: 1,
-  },
-  returnBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(30, 58, 43, 0.95)', // fixe : aplat encre INK_SOLID, invariant clair/sombre
     shadowColor: '#000000', // fixe : ombre portée
     shadowOpacity: 0.25,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
-  },
-  // Texte sur l'aplat encre : couleur ON_INK inlinée dans le JSX.
-  returnText: {
-    flex: 1,
-  },
-  returnAction: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)', // fixe : voile semi-transparent sur l'encre
   },
   sheetBackdrop: {
     flex: 1,
@@ -1583,40 +1485,5 @@ const styles = StyleSheet.create({
   },
   alertText: {
     fontWeight: '600',
-  },
-  // Carte du profil dépliée dans le panneau : même facture que celle de la
-  // fiche sentier (fond hérité du panneau, bordure fine, rayon carte).
-  profileCard: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    padding: Spacing.three,
-  },
-  // Récap passé/à venir sous la courbe du profil.
-  profileSummary: {
-    marginTop: Spacing.two,
-    gap: 2,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  stat: {
-    flex: 1,
-    gap: 2,
-  },
-  // 30 et non 38 depuis le passage à quatre colonnes : à 38, une colonne fait
-  // 82 pt et « 3,8 km » n'y tient pas — `adjustsFontSizeToFit` le rétrécissait
-  // seul, tandis que le chrono (« 0:16 », plus court) restait à taille pleine.
-  // La rangée s'en trouvait dépareillée, le Temps criant plus fort que le reste.
-  // Taille à garder synchronisée avec la copie de `outing-clock.tsx`.
-  statValue: {
-    fontFamily: Fonts.display,
-    fontSize: 30,
-    lineHeight: 36,
-    fontVariant: ['tabular-nums'],
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: Spacing.three,
   },
 });

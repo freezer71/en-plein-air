@@ -594,9 +594,6 @@
       "soutenue": "soutenue",
       "raide": "raide"
     },
-    "unitToggle": "Unité des distances : passer en {{next}}",
-    "unitKm": "kilomètres",
-    "unitM": "mètres",
     "unitLabel": "Unité des distances",
     "unitKmShort": "km",
     "unitMShort": "m",
