@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   formatClock,
+  formatDistanceIn,
   formatDistanceM,
   formatDurationMin,
   formatKgValue,
   formatKmValue,
+  isDistanceUnit,
 } from "./index";
 
 describe("formatClock", () => {
@@ -101,5 +103,51 @@ describe("formatDistanceM", () => {
   it("borne les valeurs négatives ou invalides à 0 m", () => {
     expect(formatDistanceM(-12)).toBe("0 m");
     expect(formatDistanceM(Number.NaN)).toBe("0 m");
+  });
+});
+
+describe("formatDistanceIn", () => {
+  it("force les mètres entiers quelle que soit la distance", () => {
+    expect(formatDistanceIn("m", 0)).toBe("0 m");
+    expect(formatDistanceIn("m", 45.4)).toBe("45 m");
+    expect(formatDistanceIn("m", 9083.4)).toBe("9083 m");
+    expect(formatDistanceIn("m", 12_000)).toBe("12000 m");
+  });
+
+  it("force les kilomètres avec une décimale à virgule française", () => {
+    expect(formatDistanceIn("km", 0)).toBe("0,0 km");
+    expect(formatDistanceIn("km", 450)).toBe("0,5 km");
+    expect(formatDistanceIn("km", 1240)).toBe("1,2 km");
+    expect(formatDistanceIn("km", 9100)).toBe("9,1 km");
+  });
+
+  it("arrondit au kilomètre entier à partir de 10 km, comme formatDistanceM", () => {
+    // Seuil décidé sur la valeur arrondie : 9 999 m devient « 10,0 » → « 10 km ».
+    expect(formatDistanceIn("km", 9949)).toBe("9,9 km");
+    expect(formatDistanceIn("km", 9999)).toBe("10 km");
+    expect(formatDistanceIn("km", 10_000)).toBe("10 km");
+    expect(formatDistanceIn("km", 16_700)).toBe("17 km");
+  });
+
+  it("borne les valeurs négatives ou invalides à zéro", () => {
+    expect(formatDistanceIn("m", -12)).toBe("0 m");
+    expect(formatDistanceIn("m", Number.NaN)).toBe("0 m");
+    expect(formatDistanceIn("km", -12)).toBe("0,0 km");
+    expect(formatDistanceIn("km", Number.NaN)).toBe("0,0 km");
+  });
+});
+
+describe("isDistanceUnit", () => {
+  it("reconnaît les deux unités valides", () => {
+    expect(isDistanceUnit("km")).toBe(true);
+    expect(isDistanceUnit("m")).toBe(true);
+  });
+
+  it("rejette tout le reste", () => {
+    expect(isDistanceUnit("miles")).toBe(false);
+    expect(isDistanceUnit("")).toBe(false);
+    expect(isDistanceUnit(null)).toBe(false);
+    expect(isDistanceUnit(undefined)).toBe(false);
+    expect(isDistanceUnit(42)).toBe(false);
   });
 });

@@ -41,6 +41,30 @@ export function formatKgValue(grams: number): string {
   return (grams / 1000).toFixed(1).replace(".", ",");
 }
 
+/** Unité d'affichage des distances du guidage. */
+export type DistanceUnit = "km" | "m";
+
+/** Garde de type pour réhydrater une unité depuis le stockage. */
+export function isDistanceUnit(v: unknown): v is DistanceUnit {
+  return v === "km" || v === "m";
+}
+
+/**
+ * Distance dans une unité imposée — pour un affichage homogène quand
+ * plusieurs distances voisines ne doivent pas mélanger m et km :
+ * « m » → mètres entiers (« 9083 m ») ; « km » → une décimale à virgule
+ * (« 9,1 km »), kilomètre entier à partir de 10 km comme formatDistanceM.
+ */
+export function formatDistanceIn(unit: DistanceUnit, meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) meters = 0;
+  if (unit === "m") return `${Math.round(meters)} m`;
+  const km = meters / 1000;
+  // Même bascule décimale/entier que formatDistanceM, décidée sur la valeur
+  // arrondie : 9 999 m devient « 10,0 » puis « 10 km » (et non « 10,0 km »).
+  if (Math.round(km * 10) / 10 < 10) return `${km.toFixed(1).replace(".", ",")} km`;
+  return `${Math.round(km)} km`;
+}
+
 /** Distance lisible : « 45 m », « 1,2 km », « 231 km ». */
 export function formatDistanceM(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) meters = 0;
