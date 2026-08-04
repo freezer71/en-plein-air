@@ -35,7 +35,7 @@ api: ## Lancer l'API Go branchée sur la base locale
 seed: ## Importer le catalogue pilote OSM (géométrie + altimétrie)
 	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/seed
 
-backfill: ## Recalculer bivouacs + POI eau/camp de tout le catalogue (Overpass)
+backfill: ## Recalculer bivouacs (Overpass) + POI eau/camp (BD TOPO IGN) du catalogue
 	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/backfill-spots
 
 seed-full: ## Catalogue complet en une commande : seed puis enrichissement
