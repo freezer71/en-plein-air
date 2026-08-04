@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "En Plein Air",
   slug: "en-plein-air",
   owner: "tharsan71",
-  version: "0.1.1",
+  version: "1.0.2",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "enpleinair",
