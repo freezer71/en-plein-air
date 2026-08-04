@@ -8,10 +8,10 @@ import (
 )
 
 type fakePoiFetcher struct {
-	items []OsmPoi
+	items []RawPoi
 }
 
-func (f *fakePoiFetcher) Pois(_ context.Context, _, _, _, _ float64) ([]OsmPoi, error) {
+func (f *fakePoiFetcher) Pois(_ context.Context, _, _, _, _ float64) ([]RawPoi, error) {
 	return f.items, nil
 }
 
@@ -34,11 +34,11 @@ func testLine() ([]seed.Point, []float64) {
 
 func TestComputeTrailPoisFiltersByDistanceAndComputesAlong(t *testing.T) {
 	points, dists := testLine()
-	fetcher := &fakePoiFetcher{items: []OsmPoi{
+	fetcher := &fakePoiFetcher{items: []RawPoi{
 		// Fontaine à ~30 m au nord du 3e point (~0.0003° lat) : gardée.
-		{Kind: "water", Potable: boolPtr(true), Lat: 45.9203, Lng: 6.874, Name: "Fontaine du village"},
+		{Kind: "water", Nature: "fountain", Lat: 45.9203, Lng: 6.874, Name: "Fontaine du village"},
 		// Source à ~2 km au nord : écartée (au-delà de 200 m).
-		{Kind: "water", Lat: 45.94, Lng: 6.874},
+		{Kind: "water", Nature: "spring", Lat: 45.94, Lng: 6.874},
 		// Aire de bivouac à ~50 m du 8e point : gardée.
 		{Kind: "camp", Lat: 45.9204, Lng: 6.884, Name: "Aire du lac"},
 	}}
@@ -57,18 +57,21 @@ func TestComputeTrailPoisFiltersByDistanceAndComputesAlong(t *testing.T) {
 	if pois[0].AlongM <= 0 || pois[0].AlongM >= pois[1].AlongM {
 		t.Fatalf("alongM incohérents : %d puis %d", pois[0].AlongM, pois[1].AlongM)
 	}
-	if pois[0].Potable == nil || !*pois[0].Potable {
-		t.Fatalf("la fontaine doit être potable : %+v", pois[0])
+	if pois[0].Nature == nil || *pois[0].Nature != "fountain" {
+		t.Fatalf("la nature de la fontaine doit être propagée : %+v", pois[0])
 	}
 	if pois[0].Name == nil || *pois[0].Name != "Fontaine du village" {
 		t.Fatalf("nom perdu : %+v", pois[0])
 	}
+	if pois[1].Nature != nil {
+		t.Fatalf("l'aire de bivouac ne doit pas avoir de nature : %+v", pois[1])
+	}
 }
 
-// failingPoiFetcher simule Overpass injoignable (timeout).
+// failingPoiFetcher simule le WFS Géoplateforme injoignable (timeout).
 type failingPoiFetcher struct{}
 
-func (failingPoiFetcher) Pois(context.Context, float64, float64, float64, float64) ([]OsmPoi, error) {
+func (failingPoiFetcher) Pois(context.Context, float64, float64, float64, float64) ([]RawPoi, error) {
 	return nil, context.DeadlineExceeded
 }
 
@@ -84,5 +87,3 @@ func TestComputeTrailPoisBestEffort(t *testing.T) {
 		t.Fatalf("fetch en échec : attendu (nil, err), obtenu (%+v, %v)", pois, err)
 	}
 }
-
-func boolPtr(v bool) *bool { return &v }

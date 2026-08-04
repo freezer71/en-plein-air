@@ -184,10 +184,9 @@ func TestRecomputeMyTrail(t *testing.T) {
 	}
 	awaitEnrichment(t, enriched)
 
-	// Overpass « revient » : un point d'eau sur le tracé (2e point du GPX).
-	potable := true
-	mine.pois = &fakePoiFetcher{items: []OsmPoi{
-		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
+	// La BD TOPO « revient » : un point d'eau sur le tracé (2e point du GPX).
+	mine.pois = &fakePoiFetcher{items: []RawPoi{
+		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Nature: "fountain"},
 	}}
 
 	// Un autre utilisateur ne peut pas recalculer la trace d'Alice.
@@ -218,10 +217,9 @@ func TestImportComputesPois(t *testing.T) {
 	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
-	potable := true
 	mine := NewMineHandler(store, nil, failingWaterways{})
-	mine.pois = &fakePoiFetcher{items: []OsmPoi{
-		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
+	mine.pois = &fakePoiFetcher{items: []RawPoi{
+		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Nature: "fountain"},
 	}}
 	enriched := make(chan string, 1)
 	mine.enrichDone = func(slug string) { enriched <- slug }
@@ -263,6 +261,14 @@ func TestImportComputesPois(t *testing.T) {
 	if poi["kind"] != "water" || poi["name"] != "Fontaine" {
 		t.Fatalf("poi inattendu : %v", poi)
 	}
+	// Round-trip ReplacePois → ListPois : la nature BD TOPO survit au
+	// stockage, et potable (abandonné) n'apparaît plus jamais dans le JSON.
+	if poi["nature"] != "fountain" {
+		t.Fatalf("nature = %v, attendu fountain", poi["nature"])
+	}
+	if _, ok := poi["potable"]; ok {
+		t.Fatalf("potable ne doit plus apparaître dans le JSON du POI : %v", poi)
+	}
 	// bivouacSpots présent (vide ici : le tracé de test, rééchantillonné à
 	// 100 m, est raide de bout en bout — la pente réelle interpolée dépasse le
 	// seuil, contrairement à l'ancien calcul sur points bruts clairsemés où la
@@ -272,18 +278,18 @@ func TestImportComputesPois(t *testing.T) {
 	}
 }
 
-// Un recalcul dont le fetch POI échoue (Overpass indisponible) conserve les
-// POI déjà stockés au lieu de les effacer — même garde que cmd/backfill-spots.
+// Un recalcul dont le fetch POI échoue (WFS Géoplateforme indisponible)
+// conserve les POI déjà stockés au lieu de les effacer — même garde que
+// cmd/backfill-spots.
 func TestRecomputePreservesPoisOnFetchFailure(t *testing.T) {
 	store, pool := newTestStore(t)
 	issuer := auth.NewTokenIssuer([]byte("test"), 15*time.Minute, nil)
 	authSvc := auth.NewService(auth.NewPgStore(pool), issuer, nil, nil, time.Hour)
 	authHandler := auth.NewHandler(authSvc)
 
-	potable := true
 	mine := NewMineHandler(store, nil, failingWaterways{})
-	mine.pois = &fakePoiFetcher{items: []OsmPoi{
-		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Potable: &potable},
+	mine.pois = &fakePoiFetcher{items: []RawPoi{
+		{Kind: "water", Lat: 45.9220, Lng: 6.8750, Name: "Fontaine", Nature: "fountain"},
 	}}
 	enriched := make(chan string, 1)
 	mine.enrichDone = func(slug string) { enriched <- slug }

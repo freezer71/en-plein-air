@@ -91,7 +91,7 @@ func NewAdminHandler(store *PgStore, elevations ElevationFetcher, waterways Wate
 		store:      store,
 		elevations: elevations,
 		waterways:  waterways,
-		pois:       &OverpassPois{},
+		pois:       &GeoplateformePois{},
 	}
 }
 

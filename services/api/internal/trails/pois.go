@@ -2,12 +2,9 @@ package trails
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"sort"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -15,107 +12,32 @@ import (
 	"enpleinair/api/internal/seed"
 )
 
-// TrailPoi est un point d'intérêt OSM proche du tracé : point d'eau
-// (fontaine, source, robinet) ou aire de bivouac/camping officielle.
+// TrailPoi est un point d'intérêt proche du tracé : point d'eau (fontaine,
+// source, source captée) ou aire de bivouac/camping officielle, issu de la
+// BD TOPO IGN.
 type TrailPoi struct {
 	Kind   string  `json:"kind"` // water | camp
 	Lat    float64 `json:"lat"`
 	Lng    float64 `json:"lng"`
 	AlongM int     `json:"alongM"`
 	Name   *string `json:"name,omitempty"`
-	// Eau uniquement : true = potable explicite, false = non potable
-	// taggée, nil = source sans information (à traiter par défaut).
-	Potable *bool `json:"potable,omitempty"`
+	// Eau uniquement : typologie BD TOPO (fountain | spring | capturedSpring),
+	// absente pour camp et pour les lignes historiques pas encore recalculées.
+	Nature *string `json:"nature,omitempty"`
 }
 
-// OsmPoi est un POI brut renvoyé par le fetcher (avant association au tracé).
-type OsmPoi struct {
-	Kind    string
-	Lat     float64
-	Lng     float64
-	Name    string
-	Potable *bool
-	OsmID   int64
+// RawPoi est un POI brut renvoyé par le fetcher (avant association au tracé).
+type RawPoi struct {
+	Kind   string
+	Lat    float64
+	Lng    float64
+	Name   string
+	Nature string
 }
 
 // PoiFetcher charge les POI eau/bivouac d'une zone.
 type PoiFetcher interface {
-	Pois(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([]OsmPoi, error)
-}
-
-// OverpassPois interroge l'API Overpass (même étiquette que OverpassWaterways).
-type OverpassPois struct {
-	Client  *http.Client
-	BaseURL string
-}
-
-func (f *OverpassPois) Pois(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([]OsmPoi, error) {
-	client := f.Client
-	if client == nil {
-		client = &http.Client{Timeout: 60 * time.Second}
-	}
-
-	bbox := fmt.Sprintf("(%f,%f,%f,%f)", minLat, minLng, maxLat, maxLng)
-	query := `[out:json][timeout:45];(` +
-		`node["amenity"="drinking_water"]` + bbox + `;` +
-		`node["natural"="spring"]` + bbox + `;` +
-		`node["man_made"~"^(water_tap|water_point)$"]` + bbox + `;` +
-		`nwr["tourism"="camp_site"]` + bbox + `;` +
-		`);out center;`
-	body, err := overpassPost(ctx, client, f.BaseURL, query, "EnPleinAir-api/0.1 (points d'eau)")
-	if err != nil {
-		return nil, err
-	}
-
-	var out struct {
-		Elements []struct {
-			ID     int64                       `json:"id"`
-			Lat    float64                     `json:"lat"`
-			Lon    float64                     `json:"lon"`
-			Center *struct{ Lat, Lon float64 } `json:"center"`
-			Tags   map[string]string           `json:"tags"`
-		} `json:"elements"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return nil, err
-	}
-
-	pois := make([]OsmPoi, 0, len(out.Elements))
-	for _, el := range out.Elements {
-		lat, lng := el.Lat, el.Lon
-		if el.Center != nil {
-			lat, lng = el.Center.Lat, el.Center.Lon
-		}
-		if lat == 0 && lng == 0 {
-			continue
-		}
-		tags := el.Tags
-		poi := OsmPoi{Lat: lat, Lng: lng, Name: tags["name"], OsmID: el.ID}
-		switch {
-		case tags["tourism"] == "camp_site":
-			poi.Kind = "camp"
-		case tags["amenity"] == "drinking_water",
-			tags["man_made"] == "water_tap",
-			tags["man_made"] == "water_point":
-			poi.Kind = "water"
-			potable := tags["drinking_water"] != "no"
-			poi.Potable = &potable
-		case tags["natural"] == "spring":
-			poi.Kind = "water"
-			switch tags["drinking_water"] {
-			case "yes":
-				v := true
-				poi.Potable = &v
-			case "no":
-				v := false
-				poi.Potable = &v
-			}
-		default:
-			continue
-		}
-		pois = append(pois, poi)
-	}
-	return pois, nil
+	Pois(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([]RawPoi, error)
 }
 
 // Distance max entre un POI et le tracé pour être retenu.
@@ -159,15 +81,18 @@ func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
 			continue
 		}
 		item := TrailPoi{
-			Kind:    poi.Kind,
-			Lat:     poi.Lat,
-			Lng:     poi.Lng,
-			AlongM:  int(along),
-			Potable: poi.Potable,
+			Kind:   poi.Kind,
+			Lat:    poi.Lat,
+			Lng:    poi.Lng,
+			AlongM: int(along),
 		}
 		if poi.Name != "" {
 			name := poi.Name
 			item.Name = &name
+		}
+		if poi.Nature != "" {
+			n := poi.Nature
+			item.Nature = &n
 		}
 		out = append(out, item)
 	}
@@ -182,7 +107,7 @@ func (s *PgStore) ListPois(ctx context.Context, slug, viewerID string) ([]TrailP
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.kind, ST_Y(p.geom), ST_X(p.geom), p.along_m, p.name, p.potable
+		SELECT p.kind, ST_Y(p.geom), ST_X(p.geom), p.along_m, p.name, p.nature
 		FROM trail_pois p JOIN trails t ON t.id = p.trail_id
 		WHERE t.slug = $1
 		ORDER BY p.along_m`,
@@ -195,7 +120,7 @@ func (s *PgStore) ListPois(ctx context.Context, slug, viewerID string) ([]TrailP
 	out := []TrailPoi{}
 	for rows.Next() {
 		var p TrailPoi
-		if err := rows.Scan(&p.Kind, &p.Lat, &p.Lng, &p.AlongM, &p.Name, &p.Potable); err != nil {
+		if err := rows.Scan(&p.Kind, &p.Lat, &p.Lng, &p.AlongM, &p.Name, &p.Nature); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -215,9 +140,9 @@ func (s *PgStore) ReplacePois(ctx context.Context, trailID string, pois []TrailP
 	}
 	for _, p := range pois {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO trail_pois (trail_id, kind, potable, name, geom, along_m)
+			INSERT INTO trail_pois (trail_id, kind, nature, name, geom, along_m)
 			VALUES ($1, $2, $3, $4, ST_SetSRID(ST_MakePoint($5, $6), 4326), $7)`,
-			trailID, p.Kind, p.Potable, p.Name, p.Lng, p.Lat, p.AlongM); err != nil {
+			trailID, p.Kind, p.Nature, p.Name, p.Lng, p.Lat, p.AlongM); err != nil {
 			return err
 		}
 	}

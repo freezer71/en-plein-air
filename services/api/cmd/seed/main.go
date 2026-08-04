@@ -65,7 +65,7 @@ func main() {
 	defer pool.Close()
 	store := trails.NewPgStore(pool)
 	waterways := &trails.OverpassWaterways{}
-	poiFetcher := &trails.OverpassPois{}
+	poiFetcher := &trails.GeoplateformePois{}
 
 	relations, err := fetchOverpass(ctx)
 	if err != nil {
@@ -144,7 +144,7 @@ func main() {
 		} else if err := store.ReplacePois(ctx, trailID, pois); err != nil {
 			log.Printf("  %s : enregistrement POI échoué : %v", name, err)
 		}
-		time.Sleep(1 * time.Second) // politesse envers Overpass
+		time.Sleep(1 * time.Second) // pause avant le sentier suivant
 
 		log.Printf("  ✓ %s — %.1f km, +%.0f m, -%.0f m, %d min, effort %d, %d spots, %d POI",
 			name, length/1000, ascent, descent, duration, effort, len(spots), len(pois))

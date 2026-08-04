@@ -33,7 +33,7 @@ func main() {
 	defer pool.Close()
 	store := trails.NewPgStore(pool)
 	fetcher := &trails.OverpassWaterways{}
-	poiFetcher := &trails.OverpassPois{}
+	poiFetcher := &trails.GeoplateformePois{}
 
 	// Catalogue uniquement : les traces des utilisateurs (owner_id non nul) sont
 	// enrichies à l'import et via leur bouton « Recalculer » — un backfill sur
@@ -105,7 +105,7 @@ func main() {
 		pois, err := trails.ComputeTrailPois(ctx, poiFetcher, points, dists)
 		if err != nil {
 			log.Printf("  %s : POI amont indisponibles, POI existants conservés : %v", t.slug, err)
-			time.Sleep(1 * time.Second) // politesse envers Overpass
+			time.Sleep(1 * time.Second) // pause avant le sentier suivant
 			continue
 		}
 		if err := store.ReplacePois(ctx, t.id, pois); err != nil {
@@ -113,7 +113,7 @@ func main() {
 			continue
 		}
 		log.Printf("  ✓ %s : %d spots, %d POI", t.slug, len(spots), len(pois))
-		time.Sleep(1 * time.Second) // politesse envers Overpass
+		time.Sleep(1 * time.Second) // pause avant le sentier suivant
 	}
 	log.Printf("%d sentiers traités", len(list))
 }

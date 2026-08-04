@@ -57,7 +57,7 @@ func NewMineHandler(store *PgStore, elevations ElevationFetcher, waterways Water
 		store:      store,
 		elevations: elevations,
 		waterways:  waterways,
-		pois:       &OverpassPois{},
+		pois:       &GeoplateformePois{},
 	}
 }
 
