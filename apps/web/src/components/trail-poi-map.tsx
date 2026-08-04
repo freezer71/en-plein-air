@@ -1,5 +1,6 @@
 "use client";
 
+import type * as GeoJSON from "geojson";
 import type { BivouacSpot, Checkpoint, CheckpointKind, TrailPoi } from "@epa/api-client";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";

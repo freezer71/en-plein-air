@@ -1,3 +1,4 @@
+import type * as GeoJSON from "geojson";
 import maplibregl from "maplibre-gl";
 
 import { iconSvgMarkup } from "@epa/core";
