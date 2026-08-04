@@ -13,6 +13,7 @@
     "@epa/api-client": "workspace:*",
     "@epa/core": "workspace:*",
     "@epa/i18n": "workspace:*",
+    "@vercel/analytics": "^2.0.1",
     "maplibre-gl": "^5.24.0",
     "motion": "^12.42.2",
     "next": "16.2.10",
