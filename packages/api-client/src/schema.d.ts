@@ -707,7 +707,7 @@ export interface components {
             /** @description Échantillons [distance_m, altitude_m] */
             elevationProfile?: number[][];
             /**
-             * @description Statut de l'enrichissement Overpass (points d'eau, bivouacs) : « pending » le temps du calcul en tâche de fond après un import, puis « done » ou « failed » (la fiche propose alors « Recalculer »).
+             * @description Statut de l'enrichissement amont (points d'eau BD TOPO IGN, bivouacs OSM) : « pending » le temps du calcul en tâche de fond après un import, puis « done » ou « failed » (la fiche propose alors « Recalculer »).
              * @enum {string}
              */
             enrichmentStatus?: "pending" | "done" | "failed";

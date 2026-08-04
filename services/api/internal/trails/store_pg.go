@@ -52,8 +52,9 @@ type Detail struct {
 	RiskLevel        *int            `json:"riskLevel,omitempty"`
 	GeometryGeoJSON  json.RawMessage `json:"geometry"`
 	ElevationProfile [][2]float64    `json:"elevationProfile,omitempty"`
-	// Statut de l'enrichissement Overpass (eau, bivouacs) : "pending" le temps
-	// du calcul en tâche de fond après un import, puis "done" ou "failed".
+	// Statut de l'enrichissement amont (points d'eau BD TOPO IGN, bivouacs
+	// OSM) : "pending" le temps du calcul en tâche de fond après un import,
+	// puis "done" ou "failed".
 	EnrichmentStatus string `json:"enrichmentStatus,omitempty"`
 }
 

@@ -40,6 +40,10 @@ export default function DonneesOsm() {
           Ouverte. Le fond de carte « Plan IGN » et les couches de relief sont
           fournis par la Géoplateforme de l’IGN.
         </p>
+        <p>
+          Les points d’eau et campings signalés sur les tracés proviennent de
+          la BD TOPO® © IGN, sous Licence Ouverte (Etalab).
+        </p>
       </LegalSection>
 
       <LegalSection title="Fonds de carte">

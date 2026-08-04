@@ -348,7 +348,7 @@ export function TrailDetailView({
           {isOwner && !enriching && pois.length === 0 && (
             <p>
               {trail.enrichmentStatus === "failed"
-                ? "La recherche des points d'eau a échoué (sources OpenStreetMap indisponibles)."
+                ? "La recherche des points d'eau a échoué (source IGN indisponible)."
                 : "Aucun point d'eau ni aire de bivouac trouvé le long du tracé."}{" "}
               <button
                 onClick={() => void recompute()}

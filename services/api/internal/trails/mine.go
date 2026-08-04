@@ -17,13 +17,15 @@ import (
 	"enpleinair/api/internal/seed"
 )
 
-// enrichTimeout borne le temps passé sur les appels Overpass (bivouac + POI)
-// du recalcul synchrone, pour rester sous le timeout de requête global (30 s) :
+// enrichTimeout borne le temps passé sur les deux appels amont (cours d'eau
+// via Overpass pour les bivouacs, POI eau/camp via le WFS Géoplateforme) du
+// recalcul synchrone, pour rester sous le timeout de requête global (30 s) :
 // au-delà, on renvoie un enrichissement partiel plutôt que d'échouer.
 const enrichTimeout = 25 * time.Second
 
-// enrichBackgroundTimeout : budget Overpass de l'enrichissement en tâche de
-// fond après un import — plus généreux, aucune requête HTTP n'attend dessus.
+// enrichBackgroundTimeout : budget des deux requêtes amont (Overpass, WFS
+// Géoplateforme) de l'enrichissement en tâche de fond après un import — plus
+// généreux, aucune requête HTTP n'attend dessus.
 const enrichBackgroundTimeout = 60 * time.Second
 
 // gpxMax borne la taille du corps d'une importation GPX (5 Mo) : une trace
@@ -173,9 +175,10 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 	for i, d := range sampleDists {
 		sampleElevs[i] = seed.ElevationAt(enriched.Profile, d)
 	}
-	// Enrichissement en tâche de fond : les miroirs Overpass publics mettent
-	// parfois 10-30 s à répondre, voire échouent — bloquer la requête d'import
-	// là-dessus rendait l'upload interminable. On répond 201 tout de suite
+	// Enrichissement en tâche de fond : les services amont publics (miroirs
+	// Overpass, WFS Géoplateforme) mettent parfois 10-30 s à répondre, voire
+	// échouent — bloquer la requête d'import là-dessus rendait l'upload
+	// interminable. On répond 201 tout de suite
 	// (enrichmentStatus "pending"), la fiche suit l'avancement par polling.
 	go h.enrichInBackground(detail.ID, detail.Slug, samples, sampleDists, sampleElevs)
 
@@ -192,14 +195,15 @@ func (h *MineHandler) create(w http.ResponseWriter, r *http.Request) {
 // enrichInBackground calcule spots bivouac et POI eau/camp d'une trace tout
 // juste importée, hors du chemin de la requête, puis pose le statut final.
 // Le contexte est détaché (la réponse 201 est déjà partie) et dépasse le
-// budget Overpass pour que les écritures DB ne soient jamais coupées.
+// budget amont (Overpass, WFS Géoplateforme) pour que les écritures DB ne
+// soient jamais coupées.
 func (h *MineHandler) enrichInBackground(trailID, slug string, points []seed.Point, dists, elevations []float64) {
 	ctx, cancel := context.WithTimeout(context.Background(), enrichBackgroundTimeout+10*time.Second)
 	defer cancel()
 
 	// Trace neuve : rien à préserver, on écrit les listes telles quelles
-	// (vides si Overpass a échoué — statut "failed", la fiche proposera
-	// « Recalculer »).
+	// (vides si l'amont a échoué ; statut "failed" seulement si le fetch POI,
+	// WFS Géoplateforme, a échoué — la fiche proposera « Recalculer »).
 	spots, pois, poiErr := h.computeEnrichment(ctx, slug, points, dists, elevations, enrichBackgroundTimeout)
 	if err := h.store.ReplaceBivouacSpots(ctx, trailID, spots); err != nil {
 		slog.Error("import GPX : spots bivouac non enregistrés", "slug", slug, "err", err)
@@ -221,13 +225,14 @@ func (h *MineHandler) enrichInBackground(trailID, slug string, points []seed.Poi
 	}
 }
 
-// computeEnrichment lance en parallèle les deux requêtes Overpass (cours
-// d'eau pour les bivouacs, POI eau/camp), bornées ensemble par budget :
-// en séquence, la première pouvait épuiser le budget et priver la seconde
-// (points d'eau vides en prod). Best effort — les échecs sont loggués et
-// laissent des listes vides, jamais d'erreur bloquante. poiErr distingue
-// « fetch POI en échec » (l'appelant peut préserver les POI stockés) d'un
-// résultat réellement vide. Les listes renvoyées ne sont jamais nulles.
+// computeEnrichment lance en parallèle les deux requêtes amont (cours d'eau
+// via Overpass pour les bivouacs, POI eau/camp via le WFS Géoplateforme),
+// bornées ensemble par budget : en séquence, la première pouvait épuiser le
+// budget et priver la seconde (points d'eau vides en prod). Best effort — les
+// échecs sont loggués et laissent des listes vides, jamais d'erreur bloquante.
+// poiErr distingue « fetch POI en échec » (l'appelant peut préserver les POI
+// stockés) d'un résultat réellement vide. Les listes renvoyées ne sont jamais
+// nulles.
 func (h *MineHandler) computeEnrichment(ctx context.Context, slug string,
 	points []seed.Point, dists, elevations []float64, budget time.Duration) (spots []BivouacSpot, pois []TrailPoi, poiErr error) {
 
@@ -369,7 +374,8 @@ const recomputeStepM = 100
 
 // recompute relance le calcul des suggestions de bivouac et des POI eau/camp
 // d'une trace, à partir du tracé et du profil déjà stockés — utile quand
-// l'enrichissement initial a échoué (Overpass indisponible à l'import).
+// l'enrichissement initial a échoué (amont — Overpass ou WFS Géoplateforme —
+// indisponible à l'import).
 func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 	userID, _ := auth.UserIDFromContext(r.Context())
 	id := chi.URLParam(r, "trailID")
@@ -401,7 +407,7 @@ func (h *MineHandler) recompute(w http.ResponseWriter, r *http.Request) {
 		elevations[i] = seed.ElevationAt(trail.ElevationProfile, d)
 	}
 	// L'écriture DB utilise le contexte de requête (non annulé) pour ne pas
-	// échouer si Overpass a épuisé le budget de computeEnrichment.
+	// échouer si l'amont a épuisé le budget de computeEnrichment.
 	spots, pois, poiErr := h.computeEnrichment(r.Context(), trail.Slug, points, dists, elevations, enrichTimeout)
 	if err := h.store.ReplaceBivouacSpots(r.Context(), trail.ID, spots); err != nil {
 		slog.Error("recalcul : spots bivouac non enregistrés", "slug", trail.Slug, "err", err)

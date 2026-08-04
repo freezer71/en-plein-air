@@ -18,7 +18,7 @@ interface Props {
   geometry: GeoJSON.MultiLineString;
   /** Emplacements de bivouac suggérés (calculés côté serveur). */
   spots: BivouacSpot[];
-  /** POI OSM proches du tracé : points d'eau, aires de bivouac. */
+  /** POI BD TOPO proches du tracé : points d'eau, aires de bivouac. */
   pois: TrailPoi[];
   /** Point à surligner sur le tracé (survol du profil altimétrique). */
   highlightPoint?: { lat: number; lng: number } | null;
@@ -174,8 +174,9 @@ export function TrailPoiMap({
           : filled
             ? "border-white bg-info"
             : "border-info bg-paper-raised");
-      // Sur pastille pleine, l'icône passe en blanc ; sur fond papier (source
-      // non potable), elle reprend le bleu du liseré.
+      // Sur pastille pleine (fontaine, source captée), l'icône passe en blanc ;
+      // sur fond papier (source naturelle non aménagée — nature "spring" ou
+      // absente), elle reprend le bleu du liseré.
       el.innerHTML = iconSvgMarkup(isCamp ? "camp" : "eau", {
         size: 16,
         color: isCamp || filled ? "#ffffff" : "var(--info)",

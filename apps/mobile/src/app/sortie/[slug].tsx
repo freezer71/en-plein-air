@@ -900,7 +900,7 @@ export default function OutingScreen() {
             onFollowingChange={setFollowing}
             onCourseUpChange={setCourseUp}>
             <>
-              {/* POI du sentier (eau/camp OSM) et spots bivouac suggérés :
+              {/* POI du sentier (eau/camp BD TOPO) et spots bivouac suggérés :
                   mêmes pastilles que la fiche, rendus AVANT les marqueurs
                   perso pour rester dessous. Tap = cap sur le point. */}
               {poiMarkers}

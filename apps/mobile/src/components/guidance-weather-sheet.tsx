@@ -33,7 +33,7 @@ import { waterLabelKey } from '@/lib/poi';
 interface Props {
   weather: Forecast | null;
   spots: BivouacSpot[] | null;
-  /** POI OSM du sentier (points d'eau, aires de bivouac). */
+  /** POI BD TOPO du sentier (points d'eau, aires de bivouac). */
   pois: TrailPoi[] | null;
   /** Distance parcourue le long du tracé (null tant que pas de fix GPS). */
   traveledM: number | null;

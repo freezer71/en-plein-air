@@ -140,7 +140,7 @@ export default function TrailDetailScreen() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
 
-  // Checkpoints personnels + spots bivouac suggérés + POI OSM (eau, camp).
+  // Checkpoints personnels + spots bivouac suggérés + POI BD TOPO (eau, camp).
   const spots = useBivouacSpots(slug);
   const pois = useTrailPois(slug);
   const checkpoints = useCheckpoints(slug, signedIn);
