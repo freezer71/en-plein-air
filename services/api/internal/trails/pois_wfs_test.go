@@ -76,6 +76,10 @@ func TestGeoplateformePoisFetchesWaterAndCamp(t *testing.T) {
 		if q.Get("OUTPUTFORMAT") != "application/json" || q.Get("SERVICE") != "WFS" {
 			t.Errorf("paramètres WFS inattendus : %s", r.URL.RawQuery)
 		}
+		if q.Get("SRSNAME") != "EPSG:4326" {
+			t.Errorf("SRSNAME = %q, attendu EPSG:4326 (sans lui, un changement du CRS de sortie "+
+				"par défaut de la couche décale silencieusement toutes les coordonnées)", q.Get("SRSNAME"))
+		}
 		switch q.Get("TYPENAMES") {
 		case "BDTOPO_V3:detail_hydrographique":
 			bboxHydro = q.Get("BBOX")

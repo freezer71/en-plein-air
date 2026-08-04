@@ -138,6 +138,7 @@ func fetchWFSPage(ctx context.Context, client *http.Client, base, typeName strin
 		"REQUEST":      {"GetFeature"},
 		"TYPENAMES":    {typeName},
 		"OUTPUTFORMAT": {"application/json"},
+		"SRSNAME":      {"EPSG:4326"},
 		"BBOX":         {fmt.Sprintf("%f,%f,%f,%f,urn:ogc:def:crs:EPSG::4326", minLat, minLng, maxLat, maxLng)},
 		"COUNT":        {fmt.Sprint(poisWFSPageSize)},
 		"STARTINDEX":   {fmt.Sprint(start)},
