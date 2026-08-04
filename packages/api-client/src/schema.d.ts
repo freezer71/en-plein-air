@@ -423,8 +423,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Points d'eau et aires de bivouac OSM proches du tracé
-         * @description Points d'intérêt dérivés d'OpenStreetMap à moins de 200 m du tracé : eau (fontaines, sources, robinets — potabilité indicative, jamais garantie) et aires de bivouac/camping officielles.
+         * Points d'eau et aires de bivouac proches du tracé
+         * @description Points d'intérêt à moins de 200 m du tracé : eau selon la BD TOPO IGN (Géoplateforme) et aires de bivouac/camping officielles.
          */
         get: operations["listTrailPois"];
         put?: never;
@@ -756,7 +756,15 @@ export interface components {
             /** @description Distance depuis le départ le long du tracé */
             alongM: number;
             name?: string;
-            /** @description Eau uniquement — true : potable explicite (OSM), false : non potable taggée, absent : source sans information (à traiter). */
+            /**
+             * @description Eau uniquement — nature du point selon la BD TOPO IGN (fontaine, source, source captée). Absent pour kind=camp et pour les POI historiques pas encore recalculés.
+             * @enum {string}
+             */
+            nature?: "fountain" | "spring" | "capturedSpring";
+            /**
+             * @deprecated
+             * @description Obsolète — plus jamais émis depuis la bascule vers la BD TOPO IGN, qui ne porte aucune information de potabilité. Conservé pour les anciens clients.
+             */
             potable?: boolean;
         };
         BivouacSpot: {
