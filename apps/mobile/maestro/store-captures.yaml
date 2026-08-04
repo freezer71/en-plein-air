@@ -13,7 +13,7 @@
 # dossier de travail dédié. Ordre des fichiers = ordre d'upload ASC.
 appId: app.koumalabs.enpleinair
 ---
-# ── 8/8 Onboarding (clearState → écran de bienvenue) ─────────────────────────
+# ── 9/9 Onboarding (clearState → écran de bienvenue) ─────────────────────────
 - launchApp:
     clearState: true
 # Le fix GPS statique du simulateur est consommé à chaque relance : sans ça,
@@ -22,11 +22,13 @@ appId: app.koumalabs.enpleinair
     latitude: 45.94
     longitude: 6.80
 # clearState oublie l'URL Metro : le dev client rouvre sur son écran de saisie.
+# La découverte Bonjour des serveurs Metro est capricieuse (« Searching for
+# development servers… » sans fin) : reconnexion déterministe par deep link.
 - runFlow:
     when:
       visible: "Enter URL manually"
     commands:
-      - tapOn: "http://.*:8081"
+      - openLink: "enpleinair://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
 # Le bundle JS se construit, puis le dev client superpose tutoriel et menu à
 # des moments variables : les écarter en boucle jusqu'à l'écran de bienvenue.
 - repeat:
@@ -73,9 +75,9 @@ appId: app.koumalabs.enpleinair
     timeout: 1500
 - assertVisible:
     id: "welcome-screen"
-- takeScreenshot: store/08-onboarding
+- takeScreenshot: store/09-onboarding
 
-# ── 1/8 Explorer carte ───────────────────────────────────────────────────────
+# ── 1/9 Explorer carte ───────────────────────────────────────────────────────
 - tapOn:
     id: "welcome-explore"
 - extendedWaitUntil:
@@ -107,7 +109,7 @@ appId: app.koumalabs.enpleinair
     visible: "Apparence"
     timeout: 15000
 
-# ── 7/8 Explorer carte en sombre ─────────────────────────────────────────────
+# ── 8/9 Explorer carte en sombre ─────────────────────────────────────────────
 - tapOn:
     id: "theme-mode-dark"
 - tapOn: "Explorer"
@@ -116,7 +118,7 @@ appId: app.koumalabs.enpleinair
     timeout: 10000
 - waitForAnimationToEnd:
     timeout: 6000
-- takeScreenshot: store/07-explorer-sombre
+- takeScreenshot: store/08-explorer-sombre
 # Retour au clair pour la suite.
 - tapOn: "Profil"
 - extendedWaitUntil:
@@ -129,15 +131,15 @@ appId: app.koumalabs.enpleinair
     visible: "Rechercher un sentier ou un lieu…"
     timeout: 10000
 
-# ── 5/8 Explorer liste ───────────────────────────────────────────────────────
+# ── 6/9 Explorer liste ───────────────────────────────────────────────────────
 - tapOn:
     id: "explore-toggle-mode"
 - extendedWaitUntil:
     visible: "Sentier des Gardes.*"
     timeout: 15000
-- takeScreenshot: store/05-explorer-liste
+- takeScreenshot: store/06-explorer-liste
 
-# ── 2/8 Fiche sentier (Lac Cornu : carte, marqueurs eau/bivouac, stats) ──────
+# ── 2/9 Fiche sentier (Lac Cornu : carte, marqueurs eau/bivouac, stats) ──────
 - tapOn:
     id: "trail-lac-cornu-5370153"
 - extendedWaitUntil:
@@ -147,7 +149,7 @@ appId: app.koumalabs.enpleinair
     timeout: 6000
 - takeScreenshot: store/02-fiche-sentier
 
-# ── 4/8 Planifier un trip (coupures + points d'eau sur la carte) ─────────────
+# ── 5/9 Planifier un trip (coupures + points d'eau sur la carte) ─────────────
 - scrollUntilVisible:
     element:
       id: "trail-plan-trip"
@@ -167,9 +169,9 @@ appId: app.koumalabs.enpleinair
     direction: DOWN
 - waitForAnimationToEnd:
     timeout: 6000
-- takeScreenshot: store/04-planifier-trip
+- takeScreenshot: store/05-planifier-trip
 
-# ── 3/8 Guidage sur trace ────────────────────────────────────────────────────
+# ── 3/9 Guidage sur trace ────────────────────────────────────────────────────
 # Position posée au départ exact du Lac Cornu : Écart ~0 m sur le bandeau.
 - setLocation:
     latitude: 45.924038
@@ -197,7 +199,24 @@ appId: app.koumalabs.enpleinair
     timeout: 6000
 - takeScreenshot: store/03-guidage
 
-# ── 6/8 Panneau « Météo & bivouac » du guidage ───────────────────────────────
+# ── 4/9 Tiroir « Détails » du guidage (parcouru, écart, profil, unité) ───────
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "outing-traveled"
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: store/04-guidage-details
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    notVisible:
+      id: "outing-traveled"
+    timeout: 8000
+
+# ── 7/9 Panneau « Météo & bivouac » du guidage ───────────────────────────────
 # Bivouac vit maintenant derrière le menu Actions, plus de pilule dédiée.
 - tapOn:
     id: "guidance-actions"
@@ -211,7 +230,7 @@ appId: app.koumalabs.enpleinair
     visible:
       id: "guidance-weather-sheet"
     timeout: 8000
-- takeScreenshot: store/06-meteo-bivouac
+- takeScreenshot: store/07-meteo-bivouac
 # Fermeture par swipe (taper « Fermer » ouvrirait le menu dev).
 - swipe:
     start: 50%, 78%
