@@ -102,7 +102,7 @@
       "points": [
         "Pente locale inférieure à 8 % — un sol où l'on dort vraiment",
         "À plus de 60 m de l'eau (crues, zones humides), idéalement à moins de 400 m",
-        "Points d'eau potable et aires de camping OSM signalés sur le tracé"
+        "Points d'eau et aires de camping BD TOPO IGN signalés sur le tracé"
       ],
       "visual": {
         "slope": "Pente 4 %",

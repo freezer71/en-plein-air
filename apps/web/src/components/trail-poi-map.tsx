@@ -165,26 +165,30 @@ export function TrailPoiMap({
     for (const poi of pois) {
       const el = document.createElement("div");
       const isCamp = poi.kind === "camp";
-      const potable = poi.potable === true;
+      const filled = poi.nature === "fountain" || poi.nature === "capturedSpring";
       // border-white fixe : contour blanc du marker pour le contraste sur la carte.
       el.className =
         "flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 shadow-md " +
         (isCamp
           ? "border-white bg-warning"
-          : potable
+          : filled
             ? "border-white bg-info"
             : "border-info bg-paper-raised");
       // Sur pastille pleine, l'icône passe en blanc ; sur fond papier (source
       // non potable), elle reprend le bleu du liseré.
       el.innerHTML = iconSvgMarkup(isCamp ? "camp" : "eau", {
         size: 16,
-        color: isCamp || potable ? "#ffffff" : "var(--info)",
+        color: isCamp || filled ? "#ffffff" : "var(--info)",
       });
       const label = isCamp
         ? "Aire de bivouac"
-        : potable
-          ? "Eau potable (OSM)"
-          : "Source — eau à traiter";
+        : poi.nature === "fountain"
+          ? "Fontaine — potabilité non garantie"
+          : poi.nature === "capturedSpring"
+            ? "Source captée — eau à traiter"
+            : poi.nature === "spring"
+              ? "Source — eau à traiter"
+              : "Point d'eau";
       el.title = poi.name || label;
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([poi.lng, poi.lat])
@@ -393,8 +397,7 @@ export function TrailPoiMap({
                 className="mr-1 inline-block align-[-0.15em]"
               />
               {pois.filter((p) => p.kind === "camp").length}
-              {" aire(s) de bivouac (OpenStreetMap). Potabilité indicative, "}
-              {"jamais garantie — traitez l'eau en montagne."}
+              {" aire(s) de bivouac (BD TOPO IGN). Potabilité jamais garantie — traitez l'eau en montagne."}
             </li>
           )}
           {checkpoints.map((cp) => {

@@ -335,8 +335,8 @@ export function TrailDetailView({
           )}
           {waterCount > 0 && (
             <p className="mt-1 text-xs text-ink-faint">
-              Potabilité issue d&apos;OpenStreetMap, jamais garantie — traitez
-              l&apos;eau en montagne.
+              Points d&apos;eau issus de la BD TOPO IGN — potabilité jamais
+              garantie, traitez l&apos;eau en montagne.
             </p>
           )}
           {isOwner && enriching && (
