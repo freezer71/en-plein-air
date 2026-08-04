@@ -3,8 +3,10 @@ package trails
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 )
 
@@ -152,6 +154,79 @@ func TestGeoplateformePoisFetchesWaterAndCamp(t *testing.T) {
 	// Centre de l'enveloppe du rectangle (6.80,45.90)-(6.90,46.00).
 	if camp[0].Lat != 45.95 || camp[0].Lng != 6.85 {
 		t.Fatalf("position camping = (%v, %v), attendu (45.95, 6.85)", camp[0].Lat, camp[0].Lng)
+	}
+}
+
+// fausseCoucheHydro fabrique une FeatureCollection amont de n points d'eau
+// (nature « Fontaine », toujours retenue), numérotés à partir de first pour
+// vérifier l'ordre de la pagination.
+func fausseCoucheHydro(first, n int) []byte {
+	features := make([]map[string]any, 0, n)
+	for i := 0; i < n; i++ {
+		features = append(features, map[string]any{
+			"geometry": map[string]any{"type": "Point", "coordinates": []float64{6.9, 45.9}},
+			"properties": map[string]any{
+				"nature":   "Fontaine",
+				"toponyme": fmt.Sprintf("Fontaine %d", first+i),
+			},
+		})
+	}
+	body, _ := json.Marshal(map[string]any{"type": "FeatureCollection", "features": features})
+	return body
+}
+
+// emptyFeatureCollection simule une couche zone d'activité sans camping,
+// pour isoler la pagination de la couche hydrographique dans ce test.
+func emptyFeatureCollection() []byte {
+	body, _ := json.Marshal(map[string]any{"type": "FeatureCollection", "features": []map[string]any{}})
+	return body
+}
+
+// TestGeoplateformePoisPagineCoucheHydro calque le test de pagination de
+// zones/wfs_test.go (TestFetchLayerPagine) : une première page pleine
+// (poisWFSPageSize entités, la constante réelle) puis une seconde incomplète,
+// pour vérifier que fetchWFSLayer boucle bien sur STARTINDEX et s'arrête à la
+// première page incomplète, en agrégeant toutes les pages.
+func TestGeoplateformePoisPagineCoucheHydro(t *testing.T) {
+	var starts []int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch q.Get("TYPENAMES") {
+		case "BDTOPO_V3:detail_hydrographique":
+			start, _ := strconv.Atoi(q.Get("STARTINDEX"))
+			starts = append(starts, start)
+			// Première page pleine, seconde incomplète : la pagination s'arrête.
+			if start == 0 {
+				w.Write(fausseCoucheHydro(0, poisWFSPageSize))
+				return
+			}
+			w.Write(fausseCoucheHydro(start, 3))
+		case "BDTOPO_V3:zone_d_activite_ou_d_interet":
+			w.Write(emptyFeatureCollection())
+		default:
+			t.Errorf("TYPENAMES inattendu : %s", q.Get("TYPENAMES"))
+		}
+	}))
+	defer srv.Close()
+
+	f := &GeoplateformePois{BaseURL: srv.URL}
+	pois, err := f.Pois(context.Background(), 45.9, 6.8, 46.0, 6.95)
+	if err != nil {
+		t.Fatalf("Pois : %v", err)
+	}
+
+	if len(starts) != 2 || starts[0] != 0 || starts[1] != poisWFSPageSize {
+		t.Fatalf("STARTINDEX reçus : %v", starts)
+	}
+
+	water := 0
+	for _, p := range pois {
+		if p.Kind == "water" {
+			water++
+		}
+	}
+	if water != poisWFSPageSize+3 {
+		t.Fatalf("water = %d, attendu %d (page pleine + page de 3)", water, poisWFSPageSize+3)
 	}
 }
 

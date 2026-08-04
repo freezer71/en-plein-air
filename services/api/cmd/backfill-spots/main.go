@@ -37,7 +37,8 @@ func main() {
 
 	// Catalogue uniquement : les traces des utilisateurs (owner_id non nul) sont
 	// enrichies à l'import et via leur bouton « Recalculer » — un backfill sur
-	// elles risquerait d'écraser leurs POI si Overpass est momentanément instable.
+	// elles risquerait d'écraser leurs POI si le WFS Géoplateforme est
+	// momentanément instable.
 	rows, err := pool.Query(ctx,
 		`SELECT id, slug, ST_AsGeoJSON(geom), COALESCE(elevation_profile, 'null')
 		 FROM trails

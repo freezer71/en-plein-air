@@ -46,8 +46,9 @@ const poiMaxDistM = 200
 // ComputeTrailPois charge les POI de la zone du tracé et retient ceux à moins
 // de 200 m, associés à leur distance le long du tracé, triés du départ vers
 // l'arrivée. Best effort : en cas d'échec du fetch, pas de POI — mais l'erreur
-// remonte pour que l'appelant puisse la logguer (les échecs Overpass étaient
-// invisibles en prod). Sans fetcher ou sans tracé : (nil, nil).
+// remonte pour que l'appelant puisse la logguer (les échecs du fetcher amont
+// étaient invisibles en prod, à l'époque où il s'agissait d'Overpass). Sans
+// fetcher ou sans tracé : (nil, nil).
 func ComputeTrailPois(ctx context.Context, fetcher PoiFetcher,
 	points []seed.Point, dists []float64) ([]TrailPoi, error) {
 
