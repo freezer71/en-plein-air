@@ -121,7 +121,9 @@ export function GuidanceStatusBlock({
             // Pas d'accessibilityLabel : le texte enfant (« Nuit dans 45 min »)
             // EST l'information ; le hint dit seulement où mène le tap.
             accessibilityHint={t('outing.panelTitle')}
-            hitSlop={8}
+            // La ligne fait ~18 pt dans un slot de 24 : le débord vertical de
+            // 13 pt porte la cible tactile à 44 pt effectifs (convention app).
+            hitSlop={{ top: 13, bottom: 13, left: 8, right: 8 }}
             style={styles.nightRow}>
             <SunsetIcon size={14} color={NIGHT_AMBER} />
             <ThemedText type="smallBold" style={styles.nightText} numberOfLines={1}>

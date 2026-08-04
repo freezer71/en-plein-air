@@ -126,7 +126,11 @@ export function GuidanceActionsMenu({
             { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
           ]}
           testID="guidance-actions-menu"
-          accessibilityLabel={t('outing.actions')}>
+          accessibilityLabel={t('outing.actions')}
+          // Piège le focus VoiceOver dans le panneau : sans ça, le balayage
+          // atteint la carte et le panneau bas derrière le scrim (le
+          // pointerEvents de l'écran ne bloque que le toucher, pas le focus).
+          accessibilityViewIsModal>
           <ScrollView
             style={styles.gridScroll}
             contentContainerStyle={styles.grid}

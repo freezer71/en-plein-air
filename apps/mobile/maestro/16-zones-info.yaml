@@ -1,17 +1,20 @@
 # Zones réglementaires : pastille « vous êtes dans… » pendant le guidage, et
 # feuille d'info au tap (sur la pastille comme sur le polygone de la carte).
 #
-# Prérequis de position — ce flow ne passe QU'AVEC :
-#   xcrun simctl location booted set 45.95871,6.85055
-# Ce point est sur le tracé du Lac Cornu et à 406 m À L'INTÉRIEUR de la réserve
-# naturelle des Aiguilles Rouges. Ne pas le remplacer par un point tiré de
-# ST_Intersection(tracé, zone) : celui-là tombe sur la limite du polygone, où un
-# test de parité est indécidable — la pastille n'apparaîtrait pas.
+# La position est posée par le flow lui-même (`setLocation` ci-dessous), comme
+# dans 02-sentier-guidage : plus aucun prérequis d'environnement de position.
 # Prérequis de données : `make import-zones` (sinon aucune zone en base).
 appId: app.koumalabs.enpleinair
 ---
 - launchApp:
     stopApp: true
+# Point sur le tracé du Lac Cornu et à 406 m À L'INTÉRIEUR de la réserve
+# naturelle des Aiguilles Rouges. Ne pas le remplacer par un point tiré de
+# ST_Intersection(tracé, zone) : celui-là tombe sur la limite du polygone, où
+# un test de parité est indécidable — la pastille n'apparaîtrait pas.
+- setLocation:
+    latitude: 45.95871
+    longitude: 6.85055
 - runFlow:
     when:
       visible:
