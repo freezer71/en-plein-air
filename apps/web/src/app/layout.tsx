@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo, Fraunces } from "next/font/google";
 import Link from "next/link";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 import { SiteHeader } from "@/components/site-header";
@@ -122,6 +123,7 @@ export default function RootLayout({
             </nav>
           </div>
         </footer>
+        <Analytics />
       </body>
     </html>
   );
