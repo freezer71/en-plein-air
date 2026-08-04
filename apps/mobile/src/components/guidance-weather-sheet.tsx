@@ -28,6 +28,7 @@ import type { BivouacSpot, Forecast, TrailPoi } from '@/features/trails/api';
 import { daylightLeft, localNowIso } from '@/features/outing/daylight';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
+import { waterLabelKey } from '@/lib/poi';
 
 interface Props {
   weather: Forecast | null;
@@ -267,9 +268,7 @@ export const GuidanceWeatherSheet = memo(
                         {t('outing.nextWater', {
                           distance: formatDistanceM(nextWater.alongM - traveledM),
                         })}
-                        {nextWater.potable === true
-                          ? ` (${t('trail.waterPotable').toLowerCase()})`
-                          : ` (${t('trail.waterUntreated').toLowerCase()})`}
+                        {` (${t(waterLabelKey(nextWater.nature)).toLowerCase()})`}
                       </ThemedText>
                     </View>
                   )}

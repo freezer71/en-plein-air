@@ -108,6 +108,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useDistanceUnit } from '@/lib/distance-unit';
 import { haptic } from '@/lib/haptics';
 import { t } from '@/lib/i18n';
+import { isBuiltWater, waterLabelKey } from '@/lib/poi';
 import { showToast } from '@/lib/toast';
 
 const SNAP_SPRING = { damping: 24, stiffness: 260, mass: 0.7 } as const;
@@ -713,13 +714,7 @@ export default function OutingScreen() {
                 kind: poi.kind === 'camp' ? 'camp' : 'eau',
                 name:
                   poi.name ??
-                  t(
-                    poi.kind === 'camp'
-                      ? 'trail.campSite'
-                      : poi.potable
-                        ? 'trail.waterPotable'
-                        : 'trail.waterUntreated',
-                  ),
+                  t(poi.kind === 'camp' ? 'trail.campSite' : waterLabelKey(poi.nature)),
                 lat: poi.lat,
                 lng: poi.lng,
               })
@@ -728,19 +723,12 @@ export default function OutingScreen() {
             hitSlop={8}
             testID={`guidance-poi-${poi.kind}`}
             accessibilityLabel={
-              poi.name ??
-              t(
-                poi.kind === 'camp'
-                  ? 'trail.campSite'
-                  : poi.potable
-                    ? 'trail.waterPotable'
-                    : 'trail.waterUntreated',
-              )
+              poi.name ?? t(poi.kind === 'camp' ? 'trail.campSite' : waterLabelKey(poi.nature))
             }
             style={
               poi.kind === 'camp'
                 ? styles.campMarker
-                : poi.potable
+                : isBuiltWater(poi.nature)
                   ? styles.waterMarker
                   : styles.waterMarkerUntreated
             }>
@@ -748,7 +736,7 @@ export default function OutingScreen() {
             {poi.kind === 'camp' ? (
               <CampIcon size={15} color="#ffffff" />
             ) : (
-              <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+              <WaterIcon size={15} color={isBuiltWater(poi.nature) ? '#ffffff' : '#208AEF'} />
             )}
           </PressableScale>
         </MapMarker>

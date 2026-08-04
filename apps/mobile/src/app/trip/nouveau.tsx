@@ -18,6 +18,7 @@ import { toPolyline, useBivouacSpots, useTrail, useTrailPois } from '@/features/
 import { createTrip } from '@/features/trips/api';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/lib/i18n';
+import { isBuiltWater } from '@/lib/poi';
 
 const MAX_DAYS = 14;
 const MAX_PEOPLE = 12;
@@ -162,7 +163,7 @@ export default function NewTripScreen() {
                         style={
                           poi.kind === 'camp'
                             ? styles.campMarker
-                            : poi.potable
+                            : isBuiltWater(poi.nature)
                               ? styles.waterMarker
                               : styles.waterMarkerUntreated
                         }>
@@ -170,7 +171,7 @@ export default function NewTripScreen() {
                           <CampIcon size={15} color="#ffffff" /* fixe : icône sur marqueur carte */ />
                         ) : (
                           // fixe : couleurs de marqueur carte (blanc sur pastille pleine, bleu sur eau non traitée)
-                          <WaterIcon size={15} color={poi.potable ? '#ffffff' : '#208AEF'} />
+                          <WaterIcon size={15} color={isBuiltWater(poi.nature) ? '#ffffff' : '#208AEF'} />
                         )}
                       </View>
                     </MapMarker>
