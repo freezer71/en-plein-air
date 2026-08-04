@@ -3,6 +3,7 @@ import { Archivo, Fraunces } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
 
+import { Analytics } from "@vercel/analytics/next";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeScript } from "@/components/theme-script";
 import { t } from "@/lib/i18n";
@@ -55,6 +56,7 @@ export default function RootLayout({
         <ThemeScript />
         <SiteHeader />
         <div className="flex flex-1 flex-col">{children}</div>
+        <Analytics />
         <footer className="border-t border-contour bg-paper-sunken/60">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-xs text-ink-faint">
             {/* Lockup co-brandé : tuile pixel Kouma Labs ╱ tuile icône En Plein
