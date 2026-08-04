@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["9M6324GD46.app.koumalabs.enpleinair"],
+        "components": [
+          {
+            "/": "/sentiers/*",
+            "comment": "Fiches sentier : ouvertes dans l'app quand elle est installée"
+          }
+        ]
+      }
+    ]
+  }
+}

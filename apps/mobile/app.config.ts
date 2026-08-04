@@ -36,6 +36,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     icon: "./assets/expo.icon",
     bundleIdentifier: "app.koumalabs.enpleinair",
+    // Universal Links : les fiches sentier du site s'ouvrent dans l'app.
+    // Le versant serveur est apps/web/public/.well-known/apple-app-site-association
+    // (appID = <TeamID>.app.koumalabs.enpleinair) ; l'alias de route
+    // src/app/sentiers/[slug].tsx fait le pont web (pluriel) → app (singulier).
+    associatedDomains: ["applinks:enpleinair.koumalabs.org"],
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
     },
