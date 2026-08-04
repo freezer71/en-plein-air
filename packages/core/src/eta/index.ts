@@ -50,11 +50,25 @@ export interface EtaState {
   smoothedFactor: number;
   /** Temps actif (ms) au dernier lissage — pas de temps de l'EMA. */
   lastActiveMs: number;
+  /**
+   * Ancre de calibration : abscisse (m) du PREMIER update valide. L'allure
+   * observée se mesure sur le tronçon [ancre, position], pas depuis le départ
+   * du sentier — un guidage démarré à mi-parcours resterait sinon écrasé au
+   * plancher du facteur (quasi aucune distance « parcourue » pour beaucoup de
+   * temps actif, ou l'inverse). Null tant qu'aucun update valide n'a eu lieu.
+   */
+  startAlongM: number | null;
+  /**
+   * Temps actif (ms) au moment de l'ancre. Une sortie reprise après un kill
+   * porte déjà des heures de chrono : seul le temps actif écoulé DEPUIS
+   * l'ancre mesure l'allure réellement observée par cette instance.
+   */
+  startActiveMs: number | null;
 }
 
-/** État initial : barème DIN pur, aucun historique de marche. */
+/** État initial : barème DIN pur, aucun historique de marche, ancre à poser. */
 export function initialEtaState(): EtaState {
-  return { smoothedFactor: 1, lastActiveMs: 0 };
+  return { smoothedFactor: 1, lastActiveMs: 0, startAlongM: null, startActiveMs: null };
 }
 
 export interface EtaInput {
@@ -107,22 +121,26 @@ function isFiniteNonNegative(n: number): boolean {
  * le nouvel état à réinjecter au prochain appel.
  *
  * Algorithme (voir `ETA_*` pour la justification des constantes) :
- * 1. Barème DIN non arrondi du tronçon parcouru (`behindMin`) et du tronçon
- *    restant (`aheadMin`), D+/D− via `segmentStats` (0 partout sans profil
- *    → le barème dégénère en 4 km/h à plat).
- * 2. `kRaw` : ratio allure réelle / barème sur le parcouru, borné
- *    [ETA_FACTOR_MIN, ETA_FACTOR_MAX] — un `behindMin` quasi nul (départ)
- *    rendrait ce ratio incalculable ou aberrant, d'où le repli à 1.
- * 3. `w` : confiance dans `kRaw`, fondue entre `ETA_WARMUP_MIN` et
- *    `ETA_CONFIDENT_MIN` de temps actif.
- * 4. Lissage temporel (EMA, `ETA_SMOOTHING_TAU_MIN`) du facteur cible vers
+ * 1. Ancre : le premier update valide fige `startAlongM`/`startActiveMs` —
+ *    toute la calibration se fait sur le tronçon et le temps OBSERVÉS depuis
+ *    cette ancre (un guidage démarré à mi-parcours ou repris avec un chrono
+ *    chargé reste ainsi au barème pur tant que rien n'a été observé).
+ * 2. Barème DIN non arrondi du tronçon observé (`behindMin`, ancre → position)
+ *    et du tronçon restant (`aheadMin`), D+/D− via `segmentStats` (0 partout
+ *    sans profil → le barème dégénère en 4 km/h à plat).
+ * 3. `kRaw` : ratio temps actif observé / barème du tronçon observé, borné
+ *    [ETA_FACTOR_MIN, ETA_FACTOR_MAX] — un `behindMin` quasi nul rendrait ce
+ *    ratio incalculable ou aberrant, d'où le repli à 1.
+ * 4. `w` : confiance dans `kRaw`, fondue entre `ETA_WARMUP_MIN` et
+ *    `ETA_CONFIDENT_MIN` de temps actif OBSERVÉ (depuis l'ancre).
+ * 5. Lissage temporel (EMA, `ETA_SMOOTHING_TAU_MIN`) du facteur cible vers
  *    l'état précédent, au pas de temps actif écoulé depuis le dernier appel.
- * 5. `remainingMin = round(facteur lissé × aheadMin)`.
+ * 6. `remainingMin = round(facteur lissé × aheadMin)`.
  *
  * Entrées non finies ou négatives (`alongM`, `totalM`, `activeMs`) :
  * l'allure observée n'a aucun sens (position ou horloge corrompues côté
  * appelant), on retombe sur le barème DIN pur (facteur 1, non lissé) sans
- * toucher à l'état — jamais de NaN en sortie.
+ * toucher à l'état (l'ancre ne se pose pas) — jamais de NaN en sortie.
  */
 export function updateEta(state: EtaState, input: EtaInput): EtaEstimate {
   const { alongM, totalM, activeMs, profile } = input;
@@ -143,11 +161,23 @@ export function updateEta(state: EtaState, input: EtaInput): EtaEstimate {
     };
   }
 
-  const remainingM = Math.max(0, totalM - alongM);
-  const activeMin = activeMs / 60_000;
+  // Pose de l'ancre au premier update valide (voir EtaState.startAlongM).
+  const startAlongM = state.startAlongM ?? alongM;
+  const startActiveMs = state.startActiveMs ?? activeMs;
 
-  const { ascentM: behindAscentM, descentM: behindDescentM } = statsOrZero(profile, 0, alongM);
-  const behindMin = dinDurationMinExact(alongM, behindAscentM, behindDescentM);
+  const remainingM = Math.max(0, totalM - alongM);
+  // Temps et distance réellement observés par CETTE instance de guidage.
+  // Max(0, ...) : un recul GPS sous l'ancre ou une horloge qui rétrograde ne
+  // doivent produire ni barème ni temps négatifs.
+  const observedM = Math.max(0, alongM - startAlongM);
+  const observedActiveMin = Math.max(0, activeMs - startActiveMs) / 60_000;
+
+  const { ascentM: behindAscentM, descentM: behindDescentM } = statsOrZero(
+    profile,
+    startAlongM,
+    alongM,
+  );
+  const behindMin = dinDurationMinExact(observedM, behindAscentM, behindDescentM);
   const { ascentM: aheadAscentM, descentM: aheadDescentM } = statsOrZero(
     profile,
     alongM,
@@ -157,9 +187,16 @@ export function updateEta(state: EtaState, input: EtaInput): EtaEstimate {
 
   // En dessous d'une demi-minute de barème, le ratio allure/barème n'est pas
   // fiable (division quasi par zéro) : on part du principe neutre kRaw = 1.
-  const kRaw = behindMin > 0.5 ? clamp(activeMin / behindMin, ETA_FACTOR_MIN, ETA_FACTOR_MAX) : 1;
+  const kRaw =
+    behindMin > 0.5
+      ? clamp(observedActiveMin / behindMin, ETA_FACTOR_MIN, ETA_FACTOR_MAX)
+      : 1;
 
-  const w = clamp((activeMin - ETA_WARMUP_MIN) / (ETA_CONFIDENT_MIN - ETA_WARMUP_MIN), 0, 1);
+  const w = clamp(
+    (observedActiveMin - ETA_WARMUP_MIN) / (ETA_CONFIDENT_MIN - ETA_WARMUP_MIN),
+    0,
+    1,
+  );
   const kTarget = 1 + w * (kRaw - 1);
 
   const dtActiveMin = Math.max(0, (activeMs - state.lastActiveMs) / 60_000);
@@ -174,6 +211,6 @@ export function updateEta(state: EtaState, input: EtaInput): EtaEstimate {
     // par construction).
     remainingMin: Math.max(0, Math.round(smoothedFactor * aheadMin)),
     basis,
-    state: { smoothedFactor, lastActiveMs: activeMs },
+    state: { smoothedFactor, lastActiveMs: activeMs, startAlongM, startActiveMs },
   };
 }
