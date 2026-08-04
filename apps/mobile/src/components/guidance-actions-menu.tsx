@@ -105,7 +105,12 @@ export function GuidanceActionsMenu({
   };
 
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
+    // `accessibilityViewIsModal` sur la RACINE de l'overlay (scrim + panneau) :
+    // VoiceOver ignore les frères du nœud modal, donc la carte et ses boutons
+    // derrière — mais le scrim, ENFANT du nœud, reste focusable pour fermer.
+    // Posé sur le panneau seul, il masquerait le scrim lui-même (vérifié :
+    // Maestro ne voyait plus guidance-actions-backdrop).
+    <View style={styles.overlay} pointerEvents="box-none" accessibilityViewIsModal>
       <Pressable
         style={styles.scrim}
         onPress={onClose}
@@ -126,11 +131,7 @@ export function GuidanceActionsMenu({
             { backgroundColor: theme.backgroundElement, borderColor: theme.contour },
           ]}
           testID="guidance-actions-menu"
-          accessibilityLabel={t('outing.actions')}
-          // Piège le focus VoiceOver dans le panneau : sans ça, le balayage
-          // atteint la carte et le panneau bas derrière le scrim (le
-          // pointerEvents de l'écran ne bloque que le toucher, pas le focus).
-          accessibilityViewIsModal>
+          accessibilityLabel={t('outing.actions')}>
           <ScrollView
             style={styles.gridScroll}
             contentContainerStyle={styles.grid}

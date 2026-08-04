@@ -255,8 +255,21 @@ appId: app.koumalabs.enpleinair
     id: "guidance-action-orientation"
 - tapOn:
     id: "guidance-action-orientation"
+# Fermeture au tap hors panneau : viser un POINT du scrim, pas son id — le
+# centre géométrique du scrim (plein cadre) tombe sous le panneau, qui
+# intercepterait le tap. 80 %/45 % = zone de carte dégagée à droite du panneau.
 - tapOn:
-    id: "guidance-actions-backdrop"
+    point: "80%, 45%"
+# La fermeture démonte l'overlay modal : attendre que l'arbre d'accessibilité
+# rende la main aux boutons de la carte avant de viser Recentrer.
+- extendedWaitUntil:
+    notVisible:
+      id: "guidance-actions-menu"
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: "guidance-recenter"
+    timeout: 8000
 - tapOn:
     id: "guidance-recenter"
 
