@@ -197,26 +197,10 @@ appId: app.koumalabs.enpleinair
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 6000
-- takeScreenshot: store/03-guidage
-
-# ── 4/9 Tiroir « Détails » du guidage (parcouru, écart, profil, unité) ───────
-- tapOn:
-    id: "guidance-details-toggle"
-- extendedWaitUntil:
-    visible:
-      id: "outing-traveled"
-    timeout: 8000
-- waitForAnimationToEnd:
-    timeout: 2000
-- takeScreenshot: store/04-guidage-details
-- tapOn:
-    id: "guidance-details-toggle"
-- extendedWaitUntil:
-    notVisible:
-      id: "outing-traveled"
-    timeout: 8000
-
 # ── 7/9 Panneau « Météo & bivouac » du guidage ───────────────────────────────
+# Capturé AU DÉPART, avant la progression simulée : le seul point d'eau du
+# tracé est à ~1 km — après 2,6 km il serait derrière nous et la ligne
+# « Prochain point d'eau » disparaîtrait du panneau.
 # Bivouac vit maintenant derrière le menu Actions, plus de pilule dédiée.
 - tapOn:
     id: "guidance-actions"
@@ -238,6 +222,54 @@ appId: app.koumalabs.enpleinair
     duration: 200
 - extendedWaitUntil:
     visible: "Restant"
+    timeout: 8000
+
+# ── Progression simulée : ~2,6 km le long du tracé réel ─────────────────────
+# Les panneaux 03 et 04 ne doivent pas afficher des compteurs à zéro : on
+# avance la position de fix en fix sur la polyligne du sentier (écart ~0 m).
+# Points échantillonnés tous les ~150 m depuis la géométrie en base.
+- travel:
+    points:
+      - "45.924038,6.863190"
+      - "45.925565,6.861830"
+      - "45.926703,6.860802"
+      - "45.928192,6.859468"
+      - "45.929232,6.858536"
+      - "45.930211,6.857659"
+      - "45.931383,6.856609"
+      - "45.932328,6.855763"
+      - "45.933551,6.854667"
+      - "45.935378,6.853016"
+      - "45.935612,6.852801"
+      - "45.936077,6.852131"
+      - "45.937215,6.851129"
+      - "45.937757,6.849505"
+      - "45.938981,6.849354"
+      - "45.940250,6.849069"
+      - "45.941542,6.848825"
+      - "45.942884,6.848691"
+    speed: 45
+- waitForAnimationToEnd:
+    timeout: 4000
+
+# ── 3/9 Guidage sur trace (en cours de marche) ───────────────────────────────
+- takeScreenshot: store/03-guidage
+
+# ── 4/9 Tiroir « Détails » du guidage (parcouru, écart, profil, unité) ───────
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "outing-traveled"
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: store/04-guidage-details
+- tapOn:
+    id: "guidance-details-toggle"
+- extendedWaitUntil:
+    notVisible:
+      id: "outing-traveled"
     timeout: 8000
 
 # ── Nettoyage : terminer la sortie pour laisser un état propre ───────────────
