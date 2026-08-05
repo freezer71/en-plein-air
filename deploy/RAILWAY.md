@@ -75,13 +75,25 @@ domaine custom). Railway fournit alors `https://<api>.up.railway.app` avec TLS.
 
 ## 5. Peupler la base (optionnel)
 
-Depuis le local, via le TCP proxy public (sentiers autour de Chamonix) :
+Depuis le local, via le TCP proxy public — catalogue France par grands
+massifs (Alpes, Pyrénées, Corse, Massif central, Vosges, Jura) :
 ```bash
-DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/seed
+DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" \
+  go run ./services/api/cmd/import-trails            # tous les massifs (~une nuit)
+# ou un massif d'abord :
+DATABASE_URL="..." go run ./services/api/cmd/import-trails -massifs vosges
 ```
-Le seed enrichit chaque sentier de ses POI (eau, camp) et spots de bivouac.
-`cmd/backfill-spots` reste disponible pour recalculer cet enrichissement sans
-réimporter le catalogue :
+L'import est relançable : caches et marqueurs de reprise dans
+`.import-cache/` (gitignoré). Une interruption ne perd rien ; relancer la
+même commande reprend où elle s'était arrêtée. En fin de run complet, les
+sentiers catalogue des massifs couverts absents de l'import sont
+soft-supprimés (`deleted_at`) — les traces utilisateurs ne sont jamais
+touchées. Pour rafraîchir le catalogue plus tard : supprimer
+`.import-cache/` puis relancer.
+
+Chaque sentier est enrichi de ses POI (eau, camp) et spots de bivouac.
+`cmd/backfill-spots` reste disponible pour recalculer cet enrichissement
+sans réimporter le catalogue :
 ```bash
 DATABASE_URL="postgresql://epa:<pwd>@<proxy>:<port>/epa" go run ./services/api/cmd/backfill-spots
 ```

@@ -1,5 +1,13 @@
 # Pipeline OSM — import des sentiers de France
 
+> **Statut (2026-08)** : le jalon 2 a finalement été livré sous la forme du
+> pipeline hybride en ligne `services/api/cmd/import-trails` (Overpass par
+> tuiles + altimétrie IGN + caches disque) — voir
+> `docs/superpowers/specs/2026-08-05-import-catalogue-france-design.md`.
+> Le pipeline hors-ligne décrit ci-dessous (PBF Geofabrik + osm2pgsql +
+> RGE ALTI local) reste l'option envisagée pour une couverture France
+> entière avec réimport mensuel automatisé. Rien n'en est implémenté.
+
 Implémenté au jalon 2. Conteneur Docker exécuté sur le VPS (ou en local),
 jamais dans le runtime de l'API. Écrit dans un schéma `staging` puis bascule
 transactionnelle vers le schéma public.
