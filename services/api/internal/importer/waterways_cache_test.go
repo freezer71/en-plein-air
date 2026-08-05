@@ -14,6 +14,21 @@ func (f *fakeWaterways) Waterways(ctx context.Context, minLat, minLng, maxLat, m
 	return [][]seed.Point{{{Lat: minLat, Lng: minLng}, {Lat: maxLat, Lng: maxLng}}}, nil
 }
 
+func TestCachedWaterwaysTileDegZeroUtiliseLeDefaut(t *testing.T) {
+	// TileDeg non renseigné (zéro) : sans défaut, AlignedTiles boucle en pas
+	// nul/NaN et ne renvoie silencieusement aucune tuile.
+	up := &fakeWaterways{}
+	c := &CachedWaterways{Upstream: up, Cache: &Cache{Dir: t.TempDir()}}
+
+	lines, err := c.Waterways(context.Background(), 45.51, 6.51, 45.60, 6.60)
+	if err != nil {
+		t.Fatalf("Waterways : %v", err)
+	}
+	if up.calls != 1 || len(lines) != 1 {
+		t.Fatalf("appels amont = %d, lignes = %d : attendu 1/1 (comportement TileDeg=0,25 par défaut)", up.calls, len(lines))
+	}
+}
+
 func TestCachedWaterwaysPartageLesTuiles(t *testing.T) {
 	up := &fakeWaterways{}
 	c := &CachedWaterways{Upstream: up, Cache: &Cache{Dir: t.TempDir()}, TileDeg: 0.25}

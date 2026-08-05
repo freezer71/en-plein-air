@@ -62,6 +62,20 @@ func TestElevationsRetryPuisErreur(t *testing.T) {
 	}
 }
 
+func TestElevationsNodataIGNHorsCouverture(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// -99999 : valeur IGN pour un point hors couverture RGE ALTI.
+		fmt.Fprint(w, `{"elevations":[1200.5,-99999]}`)
+	}))
+	defer srv.Close()
+
+	f := &IGNElevation{BaseURL: srv.URL}
+	_, err := f.Elevations(context.Background(), []seed.Point{{Lat: 45.9, Lng: 6.8}, {Lat: 45.91, Lng: 6.81}})
+	if err == nil {
+		t.Fatal("point nodata IGN : erreur attendue")
+	}
+}
+
 func TestElevationsReponseIncomplete(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"elevations":[1.0]}`)

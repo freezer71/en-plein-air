@@ -19,6 +19,10 @@ const (
 	defaultAltiURL = "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json"
 	altiBatch      = 150
 	altiAttempts   = 3
+	// nodataThreshold : l'IGN renvoie -99999 pour un point hors couverture ;
+	// on se garde une marge sous ce seuil plutôt que de comparer à la
+	// valeur exacte.
+	nodataThreshold = -9999.0
 )
 
 // IGNElevation interroge le service de calcul altimétrique IGN.
@@ -103,6 +107,14 @@ func fetchAltiOnce(ctx context.Context, client *http.Client, u string, want int)
 	}
 	if len(out.Elevations) != want {
 		return nil, fmt.Errorf("réponse incomplète (%d/%d points)", len(out.Elevations), want)
+	}
+	for _, e := range out.Elevations {
+		// L'IGN renvoie -99999 hors couverture (RGE ALTI ne couvre pas tout
+		// le territoire) : un D+ calculé sur cette valeur serait aberrant et
+		// ferait rejeter à tort un sentier légitime (donc purgeable).
+		if e <= nodataThreshold {
+			return nil, fmt.Errorf("point hors couverture")
+		}
 	}
 	return out.Elevations, nil
 }

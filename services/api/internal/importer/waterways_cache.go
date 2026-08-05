@@ -9,6 +9,12 @@ import (
 	"enpleinair/api/internal/trails"
 )
 
+// defaultWaterwaysTileDeg : maillage utilisé quand TileDeg n'est pas
+// renseigné (zéro) — même valeur que cmd/import-trails en prod. Sans
+// défaut, un TileDeg à zéro fait boucler AlignedTiles en pas nul/NaN et
+// renvoie silencieusement zéro tuile (donc zéro cours d'eau).
+const defaultWaterwaysTileDeg = 0.25
+
 // CachedWaterways décore un trails.WaterwayFetcher d'un cache disque par
 // tuile alignée : les sentiers d'une même vallée partagent leurs cours
 // d'eau au lieu de déclencher chacun une requête Overpass (c'était le
@@ -24,8 +30,12 @@ type CachedWaterways struct {
 var _ trails.WaterwayFetcher = (*CachedWaterways)(nil)
 
 func (c *CachedWaterways) Waterways(ctx context.Context, minLat, minLng, maxLat, maxLng float64) ([][]seed.Point, error) {
+	tileDeg := c.TileDeg
+	if tileDeg <= 0 {
+		tileDeg = defaultWaterwaysTileDeg
+	}
 	var out [][]seed.Point
-	for _, tile := range AlignedTiles(BBox{minLat, minLng, maxLat, maxLng}, c.TileDeg) {
+	for _, tile := range AlignedTiles(BBox{minLat, minLng, maxLat, maxLng}, tileDeg) {
 		key := fmt.Sprintf("eau/%.2f_%.2f.json", tile.MinLat, tile.MinLng)
 		var lines [][]seed.Point
 		hit, err := c.Cache.Get(key, &lines)
