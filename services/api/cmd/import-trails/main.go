@@ -9,8 +9,12 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
+	"net/url"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,6 +23,28 @@ import (
 	"enpleinair/api/internal/seed"
 	"enpleinair/api/internal/trails"
 )
+
+// scopeSanitizer nettoie le scope dérivé de DATABASE_URL : tout caractère
+// hors [a-zA-Z0-9._-] devient "_" (le scope compose une clé de cache
+// disque, donc un chemin de fichier).
+var scopeSanitizer = regexp.MustCompile(`[^a-zA-Z0-9._-]`)
+
+// scopeFromDatabaseURL dérive un identifiant de base cible pour isoler les
+// marqueurs de reprise (voir Config.Scope) : un run local puis un run prod
+// avec le même -cache ne doivent pas se voir mutuellement "à jour". URL
+// invalide ou sans hôte : scope vide (comportement historique, non isolé)
+// avec un avertissement — mieux vaut réimporter que planter l'import.
+func scopeFromDatabaseURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		log.Printf("avertissement : DATABASE_URL illisible, scope de reprise vide (marqueurs non isolés par base) : %v", err)
+		return ""
+	}
+	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
+	last := segs[len(segs)-1]
+	scope := fmt.Sprintf("%s_%s_%s", u.Hostname(), u.Port(), last)
+	return scopeSanitizer.ReplaceAllString(scope, "_")
+}
 
 func main() {
 	massifsFlag := flag.String("massifs", "", "massifs à importer, séparés par des virgules (défaut : tous)")
@@ -41,6 +67,7 @@ func main() {
 	defer pool.Close()
 
 	cache := &importer.Cache{Dir: *cacheFlag}
+	scope := scopeFromDatabaseURL(dbURL)
 	trailsStore := trails.NewPgStore(pool)
 	waterways := &importer.CachedWaterways{
 		Upstream: &trails.OverpassWaterways{},
@@ -77,6 +104,7 @@ func main() {
 		Elevation: &importer.IGNElevation{Sleep: 200 * time.Millisecond},
 		Store:     importer.NewStore(pool),
 		Cache:     cache,
+		Scope:     scope,
 		Enrich:    enrich,
 	})
 	if err != nil {

@@ -52,6 +52,14 @@ type Config struct {
 	Store     TrailStore
 	Cache     *Cache
 	Enrich    EnrichFunc
+	// Scope isole les marqueurs de reprise (fait/<scope>/<id>.json) par
+	// base cible. Vide (défaut, tests existants) = fait/<id>.json, le
+	// comportement historique. Sans ça, un run local puis un run prod
+	// partageant le même -cache verraient toutes les relations "à jour"
+	// et n'écriraient jamais rien en prod. Les caches Overpass et
+	// altimétrie restent, eux, partagés (indépendants de la base cible) :
+	// seul Scope s'applique aux marqueurs "fait/…".
+	Scope string
 }
 
 // Stats résume un run pour le log final.
@@ -145,7 +153,7 @@ func importOne(ctx context.Context, cfg Config, rel Relation, st *Stats) (bool, 
 	}
 
 	hash := relationHash(rel)
-	markerKey := "fait/" + strconv.FormatInt(rel.ID, 10) + ".json"
+	markerKey := markerCacheKey(cfg.Scope, rel.ID)
 	if cfg.Cache != nil {
 		var prev string
 		if hit, _ := cfg.Cache.Get(markerKey, &prev); hit && prev == hash {
@@ -191,6 +199,17 @@ func importOne(ctx context.Context, cfg Config, rel Relation, st *Stats) (bool, 
 	log.Printf("  ✓ %s — %.1f km, +%.0f m, -%.0f m, %d min, effort %d",
 		name, length/1000, ascent, descent, duration, effort)
 	return true, nil
+}
+
+// markerCacheKey construit la clé du marqueur de reprise. scope vide
+// reproduit la clé historique (fait/<id>.json) ; sinon elle est préfixée
+// par le scope (fait/<scope>/<id>.json) pour isoler les marqueurs d'une
+// base cible à l'autre tout en partageant le reste du cache disque.
+func markerCacheKey(scope string, id int64) string {
+	if scope == "" {
+		return "fait/" + strconv.FormatInt(id, 10) + ".json"
+	}
+	return "fait/" + scope + "/" + strconv.FormatInt(id, 10) + ".json"
 }
 
 // relationHash empreinte le contenu utile d'une relation : géométrie et

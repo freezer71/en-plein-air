@@ -167,6 +167,35 @@ func TestRunRepriseViaMarqueurs(t *testing.T) {
 	}
 }
 
+func TestRunScopeIsoleLesMarqueursDeReprise(t *testing.T) {
+	// Même Cache disque, deux Scope différents (ex. run local puis run
+	// prod) : le 2e run ne doit pas trouver la relation "à jour" à tort.
+	rels := &fakeRelations{byKey: map[string][]Relation{
+		"45.00_6.00": {bonneRelation(1, "Col du Test")},
+	}}
+	cache := &Cache{Dir: t.TempDir()}
+
+	storeLocal := &fakeStore{}
+	if _, err := Run(context.Background(), Config{
+		Massifs: massifTest(), Relations: rels,
+		Elevation: &fakeElevation{}, Store: storeLocal, Cache: cache, Scope: "local",
+	}); err != nil {
+		t.Fatalf("run local : %v", err)
+	}
+
+	storeProd := &fakeStore{}
+	st, err := Run(context.Background(), Config{
+		Massifs: massifTest(), Relations: rels,
+		Elevation: &fakeElevation{}, Store: storeProd, Cache: cache, Scope: "prod",
+	})
+	if err != nil {
+		t.Fatalf("run prod : %v", err)
+	}
+	if st.Imported != 1 || st.UpToDate != 0 || len(storeProd.upserts) != 1 {
+		t.Fatalf("run prod = %+v upserts=%d, attendu 1 importé (pas 'à jour' malgré le cache local)", st, len(storeProd.upserts))
+	}
+}
+
 func TestRunDedoublonneEntreTuiles(t *testing.T) {
 	// La même relation servie par deux tuiles : un seul import.
 	massifs := []Massif{{Key: "test", Name: "Test", Box: BBox{45.0, 6.0, 45.5, 7.0}}}
