@@ -91,6 +91,18 @@ soft-supprimés (`deleted_at`) — les traces utilisateurs ne sont jamais
 touchées. Pour rafraîchir le catalogue plus tard : supprimer
 `.import-cache/` puis relancer.
 
+Les marqueurs de reprise sont propres à chaque base cible (scope dérivé de
+`DATABASE_URL`) : un run local puis un run prod avec le même `.import-cache/`
+ré-importent donc bien en prod — seules les réponses Overpass et
+l'altimétrie IGN, indépendantes de la base, sont partagées entre les deux.
+
+Après un run complet, vérifier le volume purgé (une régression massive
+signale souvent un souci amont — Overpass en panne, tuiles en échec — plutôt
+qu'une vraie disparition de sentiers) :
+```sql
+SELECT count(*) FROM trails WHERE deleted_at IS NOT NULL;
+```
+
 Chaque sentier est enrichi de ses POI (eau, camp) et spots de bivouac.
 `cmd/backfill-spots` reste disponible pour recalculer cet enrichissement
 sans réimporter le catalogue :
@@ -117,7 +129,7 @@ Mettre à jour les variables d'environnement des apps (là où elles sont déplo
 
 ```bash
 curl https://<api>.up.railway.app/health          # 200 {"status":"ok","env":"prod","db":"ok"}
-curl "https://<api>.up.railway.app/v1/trails?..."  # 200 (après seed)
+curl "https://<api>.up.railway.app/v1/trails?..."  # 200 (après import)
 ```
 Vérifier aussi la ligne « migrations appliquées » dans les logs du `preDeployCommand`.
 
