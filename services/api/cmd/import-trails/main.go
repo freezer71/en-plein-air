@@ -99,13 +99,14 @@ func main() {
 	}
 
 	stats, err := importer.Run(ctx, importer.Config{
-		Massifs:   massifs,
-		Relations: &importer.OverpassTiles{Cache: cache, Sleep: time.Second},
-		Elevation: &importer.IGNElevation{Sleep: 200 * time.Millisecond},
-		Store:     importer.NewStore(pool),
-		Cache:     cache,
-		Scope:     scope,
-		Enrich:    enrich,
+		Massifs:    massifs,
+		Relations:  &importer.OverpassTiles{Cache: cache, Sleep: time.Second},
+		Elevation:  &importer.IGNElevation{Sleep: 200 * time.Millisecond},
+		Store:      importer.NewStore(pool),
+		Cache:      cache,
+		Scope:      scope,
+		RetryDelay: 2 * time.Second,
+		Enrich:     enrich,
 	})
 	if err != nil {
 		log.Fatalf("import : %v", err)

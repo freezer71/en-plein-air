@@ -196,6 +196,61 @@ func TestRunScopeIsoleLesMarqueursDeReprise(t *testing.T) {
 	}
 }
 
+// flakyStore échoue les `fails` premiers appels à UpsertTrail puis réussit
+// (RetryDelay=0 dans les tests : le backoff est instantané).
+type flakyStore struct {
+	fails       int
+	upserts     []TrailInput
+	purgeCalled bool
+	purgeKept   []int64
+}
+
+func (f *flakyStore) UpsertTrail(ctx context.Context, in TrailInput) (string, error) {
+	if f.fails > 0 {
+		f.fails--
+		return "", errors.New("erreur DB transitoire")
+	}
+	f.upserts = append(f.upserts, in)
+	return "id-fake", nil
+}
+
+func (f *flakyStore) PurgeMissing(ctx context.Context, boxes []BBox, kept []int64) (int64, error) {
+	f.purgeCalled = true
+	f.purgeKept = kept
+	return 1, nil
+}
+
+func TestRunReessaieUpsertApresErreursTransitoires(t *testing.T) {
+	rels := &fakeRelations{byKey: map[string][]Relation{
+		"45.00_6.00": {bonneRelation(1, "Col du Test")},
+	}}
+	store := &flakyStore{fails: 2} // échoue 2 fois, réussit à la 3e tentative
+	st, err := Run(context.Background(), Config{
+		Massifs: massifTest(), Relations: rels,
+		Elevation: &fakeElevation{}, Store: store,
+	})
+	if err != nil {
+		t.Fatalf("Run : %v", err)
+	}
+	if st.Imported != 1 || len(store.upserts) != 1 {
+		t.Fatalf("stats = %+v upserts=%d, attendu 1 import réussi après 2 échecs transitoires", st, len(store.upserts))
+	}
+}
+
+func TestRunEchoueApresEpuisementDesTentativesUpsert(t *testing.T) {
+	rels := &fakeRelations{byKey: map[string][]Relation{
+		"45.00_6.00": {bonneRelation(1, "Col du Test")},
+	}}
+	store := &flakyStore{fails: 3} // échoue à chaque tentative (3/3)
+	_, err := Run(context.Background(), Config{
+		Massifs: massifTest(), Relations: rels,
+		Elevation: &fakeElevation{}, Store: store,
+	})
+	if err == nil {
+		t.Fatal("échec persistant sur les 3 tentatives : erreur attendue")
+	}
+}
+
 func TestRunDedoublonneEntreTuiles(t *testing.T) {
 	// La même relation servie par deux tuiles : un seul import.
 	massifs := []Massif{{Key: "test", Name: "Test", Box: BBox{45.0, 6.0, 45.5, 7.0}}}

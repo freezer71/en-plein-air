@@ -8,6 +8,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	"enpleinair/api/internal/seed"
 )
@@ -18,6 +19,10 @@ const (
 	hysteresisM = 10
 	profileSize = 100
 	tileDegDflt = 0.5
+	// upsertAttempts : tentatives totales d'UpsertTrail avant d'abandonner
+	// (1 essai + 2 reprises). Une base vraiment morte doit toujours
+	// arrêter le run — seule une panne transitoire est absorbée.
+	upsertAttempts = 3
 )
 
 // RelationsFetcher fournit les relations de randonnée d'une tuile
@@ -60,6 +65,11 @@ type Config struct {
 	// altimétrie restent, eux, partagés (indépendants de la base cible) :
 	// seul Scope s'applique aux marqueurs "fait/…".
 	Scope string
+	// RetryDelay : délai avant la 2e tentative d'UpsertTrail après une
+	// erreur transitoire (la 3e attend 4× ce délai, cf upsertAttempts).
+	// Zéro (défaut, tests) = pas d'attente ; cmd/import-trails passe
+	// explicitement 2*time.Second en prod.
+	RetryDelay time.Duration
 }
 
 // Stats résume un run pour le log final.
@@ -179,7 +189,7 @@ func importOne(ctx context.Context, cfg Config, rel Relation, st *Stats) (bool, 
 	effort := seed.EffortLevel(length, ascent)
 	profile := buildProfile(dists, elevations, profileSize)
 
-	id, err := cfg.Store.UpsertTrail(ctx, TrailInput{
+	id, err := upsertWithRetry(ctx, cfg, name, TrailInput{
 		OSMID: rel.ID, Name: name,
 		Ref:         CleanRef(rel.Tags["ref"]),
 		Description: strings.TrimSpace(rel.Tags["description"]),
@@ -187,7 +197,7 @@ func importOne(ctx context.Context, cfg Config, rel Relation, st *Stats) (bool, 
 		DurationMin: duration, Effort: effort, Profile: profile,
 	})
 	if err != nil {
-		return false, fmt.Errorf("insertion de %s : %w", name, err)
+		return false, err
 	}
 	if cfg.Enrich != nil {
 		cfg.Enrich(ctx, id, samples, dists, elevations)
@@ -199,6 +209,36 @@ func importOne(ctx context.Context, cfg Config, rel Relation, st *Stats) (bool, 
 	log.Printf("  ✓ %s — %.1f km, +%.0f m, -%.0f m, %d min, effort %d",
 		name, length/1000, ascent, descent, duration, effort)
 	return true, nil
+}
+
+// upsertWithRetry appelle Store.UpsertTrail avec jusqu'à upsertAttempts
+// tentatives : une erreur DB transitoire (coupure réseau, pool saturé…) ne
+// doit pas tuer un run nocturne entier. Backoff 2s puis 8s avec
+// cfg.RetryDelay comme unité (0 en test = instantané). L'erreur reste
+// fatale une fois les tentatives épuisées — une base vraiment morte doit
+// arrêter le run.
+func upsertWithRetry(ctx context.Context, cfg Config, name string, in TrailInput) (string, error) {
+	var lastErr error
+	for attempt := 0; attempt < upsertAttempts; attempt++ {
+		if attempt > 0 {
+			delay := cfg.RetryDelay
+			if attempt == 2 {
+				delay *= 4
+			}
+			log.Printf("  nouvel essai d'insertion pour %s (tentative %d/%d) après erreur : %v",
+				name, attempt+1, upsertAttempts, lastErr)
+			sleepCtx(ctx, delay)
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+		}
+		id, err := cfg.Store.UpsertTrail(ctx, in)
+		if err == nil {
+			return id, nil
+		}
+		lastErr = err
+	}
+	return "", fmt.Errorf("insertion de %s : %w", name, lastErr)
 }
 
 // markerCacheKey construit la clé du marqueur de reprise. scope vide
