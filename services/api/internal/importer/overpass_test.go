@@ -59,6 +59,30 @@ func TestRelationsUtiliseLeCache(t *testing.T) {
 	}
 }
 
+func TestRelationsRemarkPartielRejeteEtNestPasMisEnCache(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		// Overpass renvoie parfois du 200 avec un "remark" de timeout et
+		// des elements tronqués : ce n'est pas une tuile réussie.
+		fmt.Fprint(w, `{"remark":"runtime error: Query timed out in \"query\" at line 1 after 180 seconds.","elements":[]}`)
+	}))
+	defer srv.Close()
+
+	f := &OverpassTiles{BaseURL: srv.URL, Cache: &Cache{Dir: t.TempDir()}}
+	if _, err := f.Relations(context.Background(), "45.50_6.50", BBox{45.5, 6.5, 46.0, 7.0}); err == nil {
+		t.Fatal("remark non vide : erreur attendue")
+	}
+	// Rien ne doit avoir été mis en cache : le 2e appel doit retaper le
+	// serveur au lieu de resservir la réponse partielle en boucle.
+	if _, err := f.Relations(context.Background(), "45.50_6.50", BBox{45.5, 6.5, 46.0, 7.0}); err == nil {
+		t.Fatal("remark non vide (2e appel) : erreur attendue")
+	}
+	if calls != 2 {
+		t.Fatalf("appels serveur = %d, attendu 2 (aucune mise en cache d'une réponse partielle)", calls)
+	}
+}
+
 func TestRelationsRetrySur429(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

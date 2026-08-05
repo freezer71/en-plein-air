@@ -44,29 +44,38 @@ type OverpassTiles struct {
 
 func (f *OverpassTiles) Relations(ctx context.Context, key string, b BBox) ([]Relation, error) {
 	cacheKey := "tuiles/" + key + ".json"
-	var raw json.RawMessage
-	hit := false
 	if f.Cache != nil {
-		h, err := f.Cache.Get(cacheKey, &raw)
+		var raw json.RawMessage
+		hit, err := f.Cache.Get(cacheKey, &raw)
 		if err != nil {
 			return nil, err
 		}
-		hit = h
+		if hit {
+			// Une entrée écrite par une version antérieure du pipeline peut
+			// contenir un "remark" Overpass non filtré à l'époque : on la
+			// fait quand même passer par parseRelations, qui la rejettera.
+			return parseRelations(raw)
+		}
 	}
-	if !hit {
-		data, err := f.fetch(ctx, b)
-		if err != nil {
+	data, err := f.fetch(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	// On ne met en cache qu'une réponse valide : parser AVANT Cache.Put
+	// évite d'empoisonner le cache avec une réponse Overpass partielle
+	// ("remark" de timeout/dépassement mémoire, elements tronqué) qui
+	// serait ensuite comptée comme tuile réussie à chaque reprise.
+	rels, err := parseRelations(data)
+	if err != nil {
+		return nil, err
+	}
+	if f.Cache != nil {
+		if err := f.Cache.Put(cacheKey, json.RawMessage(data)); err != nil {
 			return nil, err
 		}
-		raw = data
-		if f.Cache != nil {
-			if err := f.Cache.Put(cacheKey, raw); err != nil {
-				return nil, err
-			}
-		}
-		sleepCtx(ctx, f.Sleep)
 	}
-	return parseRelations(raw)
+	sleepCtx(ctx, f.Sleep)
+	return rels, nil
 }
 
 func (f *OverpassTiles) fetch(ctx context.Context, b BBox) ([]byte, error) {
@@ -124,6 +133,10 @@ func fetchTileOnce(ctx context.Context, client *http.Client, endpoint, body stri
 
 func parseRelations(raw []byte) ([]Relation, error) {
 	var out struct {
+		// Overpass répond parfois HTTP 200 avec ce champ renseigné et des
+		// elements tronqués (timeout de requête, mémoire épuisée côté
+		// serveur) : une réponse "réussie" en apparence mais inexploitable.
+		Remark   string `json:"remark"`
 		Elements []struct {
 			ID      int64             `json:"id"`
 			Tags    map[string]string `json:"tags"`
@@ -139,6 +152,9 @@ func parseRelations(raw []byte) ([]Relation, error) {
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("réponse overpass illisible : %w", err)
+	}
+	if out.Remark != "" {
+		return nil, fmt.Errorf("réponse overpass partielle : %s", out.Remark)
 	}
 	rels := make([]Relation, 0, len(out.Elements))
 	for _, el := range out.Elements {
