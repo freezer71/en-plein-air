@@ -20,6 +20,9 @@ services/api/bin/
 # Données volumineuses du pipeline (PBF, MNT, tuiles)
 tooling/osm-pipeline/data/
 
+# Cache du pipeline d'import du catalogue (réponses Overpass, altimétrie)
+.import-cache/
+
 # Divers
 .claude/scheduled_tasks.lock
 .DS_Store
