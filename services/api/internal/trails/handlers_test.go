@@ -191,6 +191,52 @@ func TestExportGPXEndpoint(t *testing.T) {
 	}
 }
 
+func TestListTrailsBBox(t *testing.T) {
+	h, _ := newTestRouter(t)
+
+	// Mode carte : tri par longueur décroissante, nextOffset toujours null.
+	rec, body := get(t, h, "/v1/trails?bbox=6.5,45.8,7.0,46.2", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d : %s", rec.Code, body)
+	}
+	var out struct {
+		Trails     []Summary `json:"trails"`
+		NextOffset *int      `json:"nextOffset"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("JSON : %v", err)
+	}
+	if len(out.Trails) != 2 || out.Trails[0].Slug != "tour-des-fiz-102" {
+		t.Fatalf("attendu Tour des Fiz d'abord (plus long), reçu %+v", out.Trails)
+	}
+	if out.NextOffset != nil {
+		t.Fatalf("nextOffset = %v, attendu null en mode bbox", *out.NextOffset)
+	}
+}
+
+func TestListTrailsBBoxInvalide(t *testing.T) {
+	h, _ := newTestRouter(t)
+	for _, path := range []string{
+		"/v1/trails?bbox=6.5,45.8,7.0",             // 3 valeurs
+		"/v1/trails?bbox=abc,45.8,7.0,46.2",        // non numérique
+		"/v1/trails?bbox=7.0,45.8,6.5,46.2",        // ouest >= est
+		"/v1/trails?bbox=6.5,46.2,7.0,45.8",        // sud >= nord
+		"/v1/trails?bbox=-190,45.8,7.0,46.2",       // hors bornes WGS84
+		"/v1/trails?bbox=6.5,45.8,7.0,46.2&near=45.9,6.8", // exclusif avec near
+	} {
+		rec, body := get(t, h, path, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s : code = %d, attendu 400 : %s", path, rec.Code, body)
+		}
+		var e struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil || e.Code != "invalid_bbox" {
+			t.Fatalf("%s : code erreur = %q, attendu invalid_bbox", path, e.Code)
+		}
+	}
+}
+
 func TestSavedTrailsEndpointsRequireAuthAndWork(t *testing.T) {
 	h, authSvc := newTestRouter(t)
 

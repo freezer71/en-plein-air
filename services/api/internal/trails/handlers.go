@@ -71,6 +71,38 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 		near = &Near{Lat: lat, Lng: lng}
 	}
+
+	// Mode carte : emprise « minLng,minLat,maxLng,maxLat », exclusif avec
+	// near (deux logiques de tri incompatibles), pagination ignorée.
+	var bbox *BBox
+	if raw := q.Get("bbox"); raw != "" {
+		if near != nil {
+			writeError(w, http.StatusBadRequest, "invalid_bbox", "bbox et near sont exclusifs")
+			return
+		}
+		parts := strings.Split(raw, ",")
+		if len(parts) != 4 {
+			writeError(w, http.StatusBadRequest, "invalid_bbox", "bbox attend « minLng,minLat,maxLng,maxLat »")
+			return
+		}
+		vals := make([]float64, 4)
+		for i, part := range parts {
+			v, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_bbox", "bbox attend « minLng,minLat,maxLng,maxLat »")
+				return
+			}
+			vals[i] = v
+		}
+		b := BBox{MinLng: vals[0], MinLat: vals[1], MaxLng: vals[2], MaxLat: vals[3]}
+		if b.MinLng < -180 || b.MaxLng > 180 || b.MinLat < -90 || b.MaxLat > 90 ||
+			b.MinLng >= b.MaxLng || b.MinLat >= b.MaxLat {
+			writeError(w, http.StatusBadRequest, "invalid_bbox", "bbox attend « minLng,minLat,maxLng,maxLat »")
+			return
+		}
+		bbox = &b
+	}
+
 	// limit non parseable (ou < 1) → 400, pour la cohérence avec offset/radius
 	// ci-dessous (le clamp du plafond à 100 reste silencieux, cf. normalize).
 	limit := 0
@@ -120,7 +152,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	viewerID, _ := auth.UserIDFromContext(r.Context())
-	params := ListParams{Near: near, RadiusM: radius, Q: q.Get("q"),
+	params := ListParams{Near: near, RadiusM: radius, Q: q.Get("q"), BBox: bbox,
 		Efforts: efforts, Limit: limit, Offset: offset, ViewerID: viewerID}.normalize()
 	list, err := h.store.List(r.Context(), params)
 	if err != nil {
@@ -130,8 +162,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	// Page pleine → il y a (probablement) une suite ; pas de COUNT global.
 	// Quand le total est un multiple exact du limit, la dernière page pleine
 	// renvoie un nextOffset menant à une page vide — le client s'y arrête.
+	// Mode bbox : jamais de suite.
 	var next *int
-	if len(list) == params.Limit {
+	if params.BBox == nil && len(list) == params.Limit {
 		v := params.Offset + len(list)
 		next = &v
 	}
