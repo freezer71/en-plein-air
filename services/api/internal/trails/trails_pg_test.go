@@ -235,6 +235,59 @@ func TestGetBySlugUnknownReturnsNotFound(t *testing.T) {
 	}
 }
 
+func TestListBBox(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+
+	// Une trace privée DANS l'emprise : ne doit jamais sortir en mode bbox.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO users (id, email) VALUES
+		 ('00000000-0000-0000-0000-000000000002', 'privee@example.fr');
+		INSERT INTO trails (owner_id, visibility, slug, name, description,
+			geom, geom_simplified, length_m)
+		VALUES ('00000000-0000-0000-0000-000000000002', 'private',
+			'trace-privee-bbox', 'Trace privée', '',
+			ST_GeomFromText('MULTILINESTRING((6.88 45.93,6.89 45.94))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.88 45.93,6.89 45.94))', 4326), 9000)`); err != nil {
+		t.Fatalf("fixture privée : %v", err)
+	}
+
+	// Emprise couvrant les deux sentiers publics : tri par longueur
+	// décroissante (Tour des Fiz 14 km avant Balcon 2,5 km), privé exclu.
+	list, err := store.List(ctx, ListParams{
+		BBox: &BBox{MinLng: 6.5, MinLat: 45.8, MaxLng: 7.0, MaxLat: 46.2},
+	}.normalize())
+	if err != nil {
+		t.Fatalf("List bbox : %v", err)
+	}
+	if len(list) != 2 || list[0].Slug != "tour-des-fiz-102" || list[1].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("attendu [tour-des-fiz-102, balcon-de-chamonix-101], reçu %+v", list)
+	}
+
+	// Emprise ne couvrant que le Balcon : le Tour des Fiz sort du résultat.
+	list, err = store.List(ctx, ListParams{
+		BBox: &BBox{MinLng: 6.8, MinLat: 45.9, MaxLng: 6.95, MaxLat: 45.96},
+	}.normalize())
+	if err != nil {
+		t.Fatalf("List bbox restreinte : %v", err)
+	}
+	if len(list) != 1 || list[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("attendu [balcon-de-chamonix-101], reçu %+v", list)
+	}
+
+	// Filtre effort combiné : niveau 4 (Tour des Fiz) seul.
+	list, err = store.List(ctx, ListParams{
+		BBox:    &BBox{MinLng: 6.5, MinLat: 45.8, MaxLng: 7.0, MaxLat: 46.2},
+		Efforts: []int{4},
+	}.normalize())
+	if err != nil {
+		t.Fatalf("List bbox+effort : %v", err)
+	}
+	if len(list) != 1 || list[0].Slug != "tour-des-fiz-102" {
+		t.Fatalf("attendu [tour-des-fiz-102], reçu %+v", list)
+	}
+}
+
 func TestSavedTrailsLifecycle(t *testing.T) {
 	store, pool := newTestStore(t)
 	ctx := context.Background()

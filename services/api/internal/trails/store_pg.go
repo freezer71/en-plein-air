@@ -103,6 +103,15 @@ const (
 	radiusMaxM = 100_000
 )
 
+// BBox est une emprise WGS84 pour le mode carte de List.
+type BBox struct {
+	MinLng, MinLat, MaxLng, MaxLat float64
+}
+
+// bboxLimit plafonne le mode carte : assez pour peupler un viewport,
+// assez peu pour borner le coût quel que soit le dézoom.
+const bboxLimit = 250
+
 // ListParams regroupe les critères de recherche du catalogue.
 type ListParams struct {
 	Near *Near
@@ -114,6 +123,9 @@ type ListParams struct {
 	Offset  int
 	// ViewerID (vide = anonyme) sert à écarter les auteurs qu'il a masqués.
 	ViewerID string
+	// BBox : mode carte — remplace near/limit/offset (plafond bboxLimit,
+	// tri par longueur décroissante, pas de pagination).
+	BBox *BBox
 }
 
 // normalize applique défauts et bornes. Appelée par le handler (qui a besoin
@@ -139,7 +151,20 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 	p = p.normalize()
 	var rows pgx.Rows
 	var err error
-	if p.Near != nil {
+	if p.BBox != nil {
+		b := p.BBox
+		rows, err = s.pool.Query(ctx, `
+			SELECT `+summaryColumns+`
+			FROM trails t
+			WHERE t.visibility = 'public' AND t.deleted_at IS NULL
+			  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%')
+			  AND (COALESCE(cardinality($2::int[]), 0) = 0 OR t.effort_level = ANY($2::int[]))
+			  AND ST_Intersects(t.geom_simplified, ST_MakeEnvelope($3, $4, $5, $6, 4326))
+			  `+fmt.Sprintf(blockedAuthorFilter, 7)+`
+			ORDER BY t.length_m DESC, t.id
+			LIMIT `+strconv.Itoa(bboxLimit),
+			p.Q, p.Efforts, b.MinLng, b.MinLat, b.MaxLng, b.MaxLat, p.ViewerID)
+	} else if p.Near != nil {
 		// Le filtre ST_DWithin en geography (mètres vrais) ne profite pas de
 		// trails_geom_idx (geometry), mais le scan reste piloté par le KNN
 		// indexé. Si le volume France l'exige un jour :
