@@ -93,11 +93,15 @@ export function useViewportTrails(bounds: {
   useEffect(() => {
     const id = ++generation.current;
     const timer = setTimeout(() => {
-      void fetchTrailsBBox(bounds).then((res) => {
-        // Réponse obsolète (l'emprise a déjà changé) : ignorée.
-        if (id !== generation.current || !res.data) return;
-        setTrails(res.data.trails);
-      });
+      void fetchTrailsBBox(bounds)
+        .then((res) => {
+          // Réponse obsolète (l'emprise a déjà changé) : ignorée.
+          if (id !== generation.current || !res.data) return;
+          setTrails(res.data.trails);
+        })
+        // Réseau indisponible : la couche garde son dernier état, l'emprise
+        // suivante réessaiera.
+        .catch(() => {});
     }, 400);
     return () => clearTimeout(timer);
   }, [bounds]);
