@@ -10,6 +10,7 @@ import { iconSvgMarkup } from "@epa/core";
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
+import { TrailsBBoxLayer, type BBoxTrail } from "@/lib/trails-bbox-layer";
 import { ZonesToggle } from "@/lib/zones-layer";
 
 export interface MapTrail extends TrailCardData {
@@ -79,9 +80,23 @@ function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new MapStyleToggle());
+
+  const popup = new maplibregl.Popup({ offset: 14, closeButton: false });
+
   // Avant le "style.load" ci-dessous : les polygones zones restent sous le
   // tracé sélectionné à chaque bascule de fond.
   map.addControl(new ZonesToggle());
+
+  // Couche « sentiers de la vue » : peuple la carte au fil des déplacements,
+  // sous les pilules de la page courante (dédup par id).
+  map.addControl(
+    new TrailsBBoxLayer({
+      excludeIds: new Set(withStart.map((t) => t.id)),
+      onPick: (t) => {
+        void selectTrail(map, popup, t as MapTrail);
+      },
+    }),
+  );
 
   if (withStart.length > 0) {
     const bounds = withStart.reduce(
@@ -118,8 +133,6 @@ function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
       layout: { "line-cap": "round", "line-join": "round" },
     });
   });
-
-  const popup = new maplibregl.Popup({ offset: 14, closeButton: false });
 
   map.__epaMarkers = withStart.map((trail) => {
     const pill = document.createElement("button");
