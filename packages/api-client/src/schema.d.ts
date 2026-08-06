@@ -1242,6 +1242,8 @@ export interface operations {
                 radius?: number;
                 /** @description Décalage de pagination (reprendre le nextOffset de la page précédente) */
                 offset?: number;
+                /** @description Emprise « minLng,minLat,maxLng,maxLat » (WGS84) : mode carte. Réponse plafonnée à 250 sentiers triés par longueur décroissante (les grands itinéraires d'abord), nextOffset toujours null, limit/offset ignorés. Exclusif avec « near ». */
+                bbox?: string;
             };
             header?: never;
             path?: never;
@@ -1262,7 +1264,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés) */
+            /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox » mal formé ou combiné avec « near ») */
             400: components["responses"]["Error"];
         };
     };

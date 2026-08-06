@@ -384,6 +384,15 @@ paths:
             type: integer
             minimum: 0
             default: 0
+        - name: bbox
+          in: query
+          description: >-
+            Emprise « minLng,minLat,maxLng,maxLat » (WGS84) : mode carte.
+            Réponse plafonnée à 250 sentiers triés par longueur décroissante
+            (les grands itinéraires d'abord), nextOffset toujours null,
+            limit/offset ignorés. Exclusif avec « near ».
+          schema:
+            type: string
       responses:
         "200":
           description: Sentiers correspondants
@@ -410,7 +419,8 @@ paths:
             Paramètre de requête invalide (codes : invalid_near — « near » mal
             formé, invalid_offset — offset négatif ou non entier, invalid_limit
             — limit négatif ou non entier, invalid_radius — radius non entier,
-            invalid_effort — niveaux d'effort mal formés)
+            invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox »
+            mal formé ou combiné avec « near »)
   /trails/{slug}:
     get:
       operationId: getTrail
