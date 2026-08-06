@@ -1,5 +1,5 @@
 import type { LatLng } from '@epa/core';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/features/auth/session';
 import {
@@ -60,6 +60,48 @@ export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
       },
     },
   });
+}
+
+/** Emprise WGS84 « ouest,sud,est,nord » clampée, format attendu par l'API. */
+function fetchTrailsBBox(bounds: { west: number; south: number; east: number; north: number }) {
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const bbox = [
+    clamp(bounds.west, -180, 180),
+    clamp(bounds.south, -90, 90),
+    clamp(bounds.east, -180, 180),
+    clamp(bounds.north, -90, 90),
+  ]
+    .map((v) => v.toFixed(4))
+    .join(',');
+  return api.GET('/trails', { params: { query: { bbox } } });
+}
+
+/**
+ * Sentiers de l'emprise courante pour la couche carte (jusqu'à 250, triés
+ * par longueur décroissante côté serveur). Débouncé : l'emprise change à
+ * chaque fin de déplacement. Confort en ligne uniquement — pas de cache
+ * hors-ligne, un échec réseau laisse la couche telle quelle.
+ */
+export function useViewportTrails(bounds: {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}): TrailSummary[] {
+  const [trails, setTrails] = useState<TrailSummary[]>([]);
+  const generation = useRef(0);
+  useEffect(() => {
+    const id = ++generation.current;
+    const timer = setTimeout(() => {
+      void fetchTrailsBBox(bounds).then((res) => {
+        // Réponse obsolète (l'emprise a déjà changé) : ignorée.
+        if (id !== generation.current || !res.data) return;
+        setTrails(res.data.trails);
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [bounds]);
+  return trails;
 }
 
 function fetchTrail(slug: string) {

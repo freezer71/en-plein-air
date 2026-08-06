@@ -1,6 +1,10 @@
-import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
+import type {
+  CameraRef,
+  MapRef,
+  PressEventWithFeatures,
+} from '@maplibre/maplibre-react-native';
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { haversineDistance, type LatLng } from '@epa/core';
 import { EFFORT_LEVELS } from '@/components/effort-badge';
@@ -13,7 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ZoneInfoSheet } from '@/components/zone-info-sheet';
 import { Spacing } from '@/constants/theme';
-import type { TrailSummary } from '@/features/trails/api';
+import { useViewportTrails, type TrailSummary } from '@/features/trails/api';
 import type { ZoneBounds } from '@/features/zones/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
@@ -102,6 +106,35 @@ export function ExploreMap({
     const c = initialCenter ?? { lat: 45.9237, lng: 6.8694 };
     return { west: c.lng - 0.15, south: c.lat - 0.15, east: c.lng + 0.15, north: c.lat + 0.15 };
   });
+
+  // Sentiers de l'emprise (couche points) : suit la carte, dédup avec les
+  // pilules de la recherche courante.
+  const viewportTrails = useViewportTrails(regionBounds);
+  const pillIds = useMemo(() => new Set(markers.map((m) => m.id)), [markers]);
+  const viewportFeatures = useMemo(
+    () => ({
+      type: 'FeatureCollection' as const,
+      features: viewportTrails
+        .filter((t) => !pillIds.has(t.id) && t.startLat != null && t.startLng != null)
+        .map((t) => ({
+          type: 'Feature' as const,
+          properties: { id: t.id, effortLevel: t.effortLevel ?? 3 },
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [t.startLng!, t.startLat!],
+          },
+        })),
+    }),
+    [viewportTrails, pillIds],
+  );
+
+  /** Appui sur un point : même mécanisme que ZonesLayer (onPress de la
+   *  source, features du natif) — sélection identique à une pilule. */
+  const handleViewportTrailPress = (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+    const id = event.nativeEvent.features[0]?.properties?.id as string | undefined;
+    const trail = viewportTrails.find((t) => t.id === id);
+    if (trail) onSelect(trail);
+  };
 
   useImperativeHandle(ref, () => ({
     easeTo: (center: LatLng, zoomLevel?: number) => {
@@ -194,6 +227,37 @@ export function ExploreMap({
 
         {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé. */}
         <ZonesLayer bounds={regionBounds} />
+
+        {/* Sentiers de l'emprise : points colorés par effort, sous les
+            pilules. Tap → sélection comme une pilule. */}
+        <GeoJSONSource
+          id="viewport-trails"
+          data={viewportFeatures}
+          onPress={handleViewportTrailPress}>
+          {/* fixe : halo blanc + point couleur d'effort (rendu carto, hors thème) */}
+          <Layer
+            id="viewport-trails-halo"
+            type="circle"
+            paint={{ 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-opacity': 0.9 }}
+          />
+          <Layer
+            id="viewport-trails-dots"
+            type="circle"
+            paint={{
+              'circle-radius': 5,
+              'circle-color': [
+                'match',
+                ['get', 'effortLevel'],
+                1, EFFORT_LEVELS[1]!.bg,
+                2, EFFORT_LEVELS[2]!.bg,
+                3, EFFORT_LEVELS[3]!.bg,
+                4, EFFORT_LEVELS[4]!.bg,
+                5, EFFORT_LEVELS[5]!.bg,
+                EFFORT_LEVELS[3]!.bg,
+              ],
+            }}
+          />
+        </GeoJSONSource>
 
         {selectedLine.length >= 2 && (
           <GeoJSONSource
