@@ -9,13 +9,19 @@ import {
   Linking,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { formatDistanceM } from '@epa/core';
+import {
+  ASCENT_RANGES,
+  DURATION_RANGES,
+  formatDistanceM,
+  LENGTH_RANGES,
+} from '@epa/core';
 import type { Place } from '@epa/api-client';
 import { EffortBadge } from '@/components/effort-badge';
 import { Button } from '@/components/ui/button';
@@ -66,6 +72,30 @@ type NearState = {
   label?: string;
 };
 
+/**
+ * Tranches sélectionnées des filtres dimensionnels : index dans
+ * `LENGTH_RANGES`/`DURATION_RANGES`/`ASCENT_RANGES` (undefined = aucune
+ * sélection), single-select par dimension — même motif que le store web.
+ */
+type Ranges = { length?: number; duration?: number; ascent?: number };
+type RangeDimension = keyof Ranges;
+
+/**
+ * Une tranche filtre un sentier hors résultats si sa valeur est manquante en
+ * base (durée/D+ nullables) — même comportement que le filtre borné SQL côté
+ * serveur (`dimensionFilter` de `store_pg.go`), bornes min/max inclusives.
+ */
+function inFilterRange(
+  value: number | undefined,
+  range: { min?: number; max?: number } | undefined,
+): boolean {
+  if (!range) return true;
+  if (value == null) return false;
+  if (range.min != null && value < range.min) return false;
+  if (range.max != null && value > range.max) return false;
+  return true;
+}
+
 // Reprise de sortie : une seule vérification par démarrage à froid.
 let resumeChecked = false;
 
@@ -102,6 +132,8 @@ export default function ExplorerScreen() {
 
   const [search, setSearch] = useState('');
   const [efforts, setEfforts] = useState<Set<number>>(new Set());
+  const [ranges, setRanges] = useState<Ranges>({});
+  const [loop, setLoop] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [near, setNear] = useState<NearState | undefined>();
   const [selected, setSelected] = useState<TrailSummary | null>(null);
@@ -114,8 +146,15 @@ export default function ExplorerScreen() {
       efforts: [...efforts],
       near: near ? { lat: near.lat, lng: near.lng } : undefined,
       radiusM: near?.radiusM,
+      lengthMin: ranges.length != null ? LENGTH_RANGES[ranges.length]?.min : undefined,
+      lengthMax: ranges.length != null ? LENGTH_RANGES[ranges.length]?.max : undefined,
+      durationMin: ranges.duration != null ? DURATION_RANGES[ranges.duration]?.min : undefined,
+      durationMax: ranges.duration != null ? DURATION_RANGES[ranges.duration]?.max : undefined,
+      ascentMin: ranges.ascent != null ? ASCENT_RANGES[ranges.ascent]?.min : undefined,
+      ascentMax: ranges.ascent != null ? ASCENT_RANGES[ranges.ascent]?.max : undefined,
+      loop: loop || undefined,
     }),
-    [search, efforts, near],
+    [search, efforts, near, ranges, loop],
   );
   const list = usePaginatedTrails(query);
   const saved = useSavedTrails(favoritesOnly && sessionStatus === 'signedIn');
@@ -143,13 +182,23 @@ export default function ExplorerScreen() {
   const trails = useMemo(() => {
     const base = favoritesOnly ? (saved.data ?? []) : list.items;
     if (!favoritesOnly) return base;
+    // Mode favoris : le serveur ne filtre que par id (route dédiée), on
+    // rejoue ici q/efforts/tranches/boucle côté client — mêmes critères que
+    // la recherche paginée.
     return base.filter(
       (trail) =>
         (!query.q || trail.name.toLowerCase().includes(query.q.toLowerCase())) &&
         (efforts.size === 0 ||
-          (trail.effortLevel != null && efforts.has(trail.effortLevel))),
+          (trail.effortLevel != null && efforts.has(trail.effortLevel))) &&
+        inFilterRange(trail.lengthM, ranges.length != null ? LENGTH_RANGES[ranges.length] : undefined) &&
+        inFilterRange(
+          trail.durationEstMin,
+          ranges.duration != null ? DURATION_RANGES[ranges.duration] : undefined,
+        ) &&
+        inFilterRange(trail.ascentM, ranges.ascent != null ? ASCENT_RANGES[ranges.ascent] : undefined) &&
+        (!loop || trail.isLoop),
     );
-  }, [favoritesOnly, list.items, saved.data, query.q, efforts]);
+  }, [favoritesOnly, list.items, saved.data, query.q, efforts, ranges, loop]);
 
   // La carte n'affiche que la première page, même si la liste a accumulé
   // plusieurs pages en scroll infini avant la bascule.
@@ -165,6 +214,16 @@ export default function ExplorerScreen() {
       return next;
     });
   };
+
+  // Single-select par dimension : re-tap sur la tranche déjà active = off.
+  const toggleRange = (dimension: RangeDimension, index: number) => {
+    setRanges((prev) => ({
+      ...prev,
+      [dimension]: prev[dimension] === index ? undefined : index,
+    }));
+  };
+
+  const toggleLoop = () => setLoop((v) => !v);
 
   const toggleNearMe = async () => {
     if (near?.source === 'me') {
@@ -236,7 +295,14 @@ export default function ExplorerScreen() {
   // Hors zone pilote : aucun résultat alors qu'aucun filtre n'est actif (à
   // Lyon, la carte est vide). On ramène sur la vallée de Chamonix plutôt que
   // d'afficher un « aucun sentier ne correspond à ces filtres » trompeur.
-  const noFilters = !query.q && efforts.size === 0 && !favoritesOnly;
+  const noFilters =
+    !query.q &&
+    efforts.size === 0 &&
+    !favoritesOnly &&
+    ranges.length == null &&
+    ranges.duration == null &&
+    ranges.ascent == null &&
+    !loop;
   const showPilotZone = noFilters && !loading && trails.length === 0;
   const goToPilotZone = () => {
     setNear({
@@ -277,6 +343,10 @@ export default function ExplorerScreen() {
           onClearPlace={clearPlace}
           efforts={efforts}
           onToggleEffort={toggleEffort}
+          ranges={ranges}
+          onToggleRange={toggleRange}
+          loop={loop}
+          onToggleLoop={toggleLoop}
           nearActive={near?.source === 'me'}
           onToggleNear={() => void toggleNearMe()}
           favoritesOnly={favoritesOnly}
@@ -298,6 +368,7 @@ export default function ExplorerScreen() {
               selectedLine={selectedLine}
               onSelect={setSelected}
               onUserMove={onUserMove}
+              filters={query}
               userFix={userLocation.fix}
               userOrientation={userLocation.orientation}
               initialCenter={near ? { lat: near.lat, lng: near.lng } : undefined}
@@ -454,6 +525,11 @@ function SearchHeader(props: {
   onClearPlace: () => void;
   efforts: Set<number>;
   onToggleEffort: (level: number) => void;
+  /** Tranches dimensionnelles actives (index dans les tableaux `@epa/core`). */
+  ranges: Ranges;
+  onToggleRange: (dimension: RangeDimension, index: number) => void;
+  loop: boolean;
+  onToggleLoop: () => void;
   nearActive: boolean;
   onToggleNear: () => void;
   favoritesOnly: boolean;
@@ -538,6 +614,58 @@ function SearchHeader(props: {
           />
         )}
       />
+      {/* Seconde rangée : tranches dimensionnelles (distance/durée/D+,
+          single-select par dimension) + boucle. Même carte→liste que
+          l'effort ci-dessus, via `filters` sur ExploreMap. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.chipsRow}
+        contentContainerStyle={styles.chipsContent}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('trails.filterDistance')}
+        </ThemedText>
+        {LENGTH_RANGES.map((range, i) => (
+          <Chip
+            key={range.key}
+            label={t(`trails.lengthRanges.${i}`)}
+            active={props.ranges.length === i}
+            onPress={() => props.onToggleRange('length', i)}
+            testID={`chip-length-${i}`}
+          />
+        ))}
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('trails.filterDuration')}
+        </ThemedText>
+        {DURATION_RANGES.map((range, i) => (
+          <Chip
+            key={range.key}
+            label={t(`trails.durationRanges.${i}`)}
+            active={props.ranges.duration === i}
+            onPress={() => props.onToggleRange('duration', i)}
+            testID={`chip-duration-${i}`}
+          />
+        ))}
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('trails.filterAscent')}
+        </ThemedText>
+        {ASCENT_RANGES.map((range, i) => (
+          <Chip
+            key={range.key}
+            label={t(`trails.ascentRanges.${i}`)}
+            active={props.ranges.ascent === i}
+            onPress={() => props.onToggleRange('ascent', i)}
+            testID={`chip-ascent-${i}`}
+          />
+        ))}
+        <Chip
+          label={t('trails.filterLoop')}
+          active={props.loop}
+          onPress={props.onToggleLoop}
+          testID="chip-loop"
+        />
+      </ScrollView>
     </View>
   );
 }

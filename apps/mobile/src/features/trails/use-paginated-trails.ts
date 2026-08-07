@@ -62,8 +62,27 @@ export function usePaginatedTrails(query: TrailQuery, pageSize = 50): PaginatedT
   // Rayon arrondi au km : un micro-pan qui ne change que de quelques mètres
   // la diagonale du viewport ne doit pas relancer la recherche à lui seul.
   const radiusKm = query.radiusM != null ? Math.max(1, Math.round(query.radiusM / 1000)) : null;
-  const queryKey = [near.lat, near.lng, radiusKm, query.q ?? '', query.efforts?.join(',') ?? ''].join('|');
-  const cacheKey = `trails:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:r${radiusKm ?? ''}:${query.q ?? ''}:${query.efforts?.join(',') ?? ''}`;
+  // Tranches numériques + boucle : incluses dans queryKey (relance la page 0)
+  // ET cacheKey (sinon le cache disque mélange les résultats de filtres
+  // différents — piège documenté dans le brief de cette tâche).
+  const rangesKey = [
+    query.lengthMin ?? '',
+    query.lengthMax ?? '',
+    query.durationMin ?? '',
+    query.durationMax ?? '',
+    query.ascentMin ?? '',
+    query.ascentMax ?? '',
+    query.loop ? '1' : '',
+  ].join(',');
+  const queryKey = [
+    near.lat,
+    near.lng,
+    radiusKm,
+    query.q ?? '',
+    query.efforts?.join(',') ?? '',
+    rangesKey,
+  ].join('|');
+  const cacheKey = `trails:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:r${radiusKm ?? ''}:${query.q ?? ''}:${query.efforts?.join(',') ?? ''}:${rangesKey}`;
 
   useEffect(() => {
     const requestId = ++requestRef.current;

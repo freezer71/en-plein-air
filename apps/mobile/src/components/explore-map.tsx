@@ -17,7 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ZoneInfoSheet } from '@/components/zone-info-sheet';
 import { Spacing } from '@/constants/theme';
-import { useViewportTrails, type TrailSummary } from '@/features/trails/api';
+import { useViewportTrails, type BBoxFilters, type TrailSummary } from '@/features/trails/api';
 import type { ZoneBounds } from '@/features/zones/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
@@ -61,6 +61,8 @@ interface ExploreMapProps {
     radiusM: number;
     recentered?: boolean;
   }) => void;
+  /** Filtres actifs (tranches + boucle), relayés à la couche d'emprise. */
+  filters?: BBoxFilters;
   /** Position de l'utilisateur (null tant que permission/fix manquent). */
   userFix?: LatLng | null;
   /** Orientation du téléphone en degrés (carte nord en haut → absolue). */
@@ -82,6 +84,7 @@ export function ExploreMap({
   selectedLine,
   onSelect,
   onUserMove,
+  filters,
   userFix,
   userOrientation,
   initialCenter,
@@ -109,7 +112,7 @@ export function ExploreMap({
 
   // Sentiers de l'emprise (couche points) : suit la carte, dédup avec les
   // pilules de la recherche courante.
-  const viewportTrails = useViewportTrails(regionBounds);
+  const viewportTrails = useViewportTrails(regionBounds, filters);
   const pillIds = useMemo(() => new Set(markers.map((m) => m.id)), [markers]);
   const viewportFeatures = useMemo(
     () => ({

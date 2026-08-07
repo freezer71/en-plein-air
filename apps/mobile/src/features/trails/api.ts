@@ -42,6 +42,28 @@ export interface TrailQuery {
   efforts?: number[];
   /** true = recherche par nom seul, sans centre (suggestions). */
   noNear?: boolean;
+  /** Tranches numériques (params API verbatim, unité native du champ). */
+  lengthMin?: number;
+  lengthMax?: number;
+  durationMin?: number;
+  durationMax?: number;
+  ascentMin?: number;
+  ascentMax?: number;
+  /** true = boucles uniquement ; absent = pas de filtre. */
+  loop?: boolean;
+}
+
+/** Champs de tranches numériques communs à `/trails` (near/bbox) et bbox. */
+function rangeQueryParams(query: TrailQuery) {
+  return {
+    ...(query.lengthMin != null ? { lmin: Math.round(query.lengthMin) } : {}),
+    ...(query.lengthMax != null ? { lmax: Math.round(query.lengthMax) } : {}),
+    ...(query.durationMin != null ? { dmin: Math.round(query.durationMin) } : {}),
+    ...(query.durationMax != null ? { dmax: Math.round(query.durationMax) } : {}),
+    ...(query.ascentMin != null ? { amin: Math.round(query.ascentMin) } : {}),
+    ...(query.ascentMax != null ? { amax: Math.round(query.ascentMax) } : {}),
+    ...(query.loop ? { loop: true } : {}),
+  };
 }
 
 export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
@@ -55,6 +77,7 @@ export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
           : {}),
         ...(query.q ? { q: query.q } : {}),
         ...(query.efforts?.length ? { effort: query.efforts.join(',') } : {}),
+        ...rangeQueryParams(query),
         limit,
         ...(offset > 0 ? { offset } : {}),
       },
@@ -62,8 +85,29 @@ export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
   });
 }
 
+/**
+ * Sous-ensemble de `TrailQuery` transmis à la couche d'emprise : la carte
+ * montre le même sous-ensemble que la liste (amendement de la revue du
+ * chantier bbox — `q` et `effort` sont supportés par l'API en mode bbox).
+ */
+export type BBoxFilters = Pick<
+  TrailQuery,
+  | 'q'
+  | 'efforts'
+  | 'lengthMin'
+  | 'lengthMax'
+  | 'durationMin'
+  | 'durationMax'
+  | 'ascentMin'
+  | 'ascentMax'
+  | 'loop'
+>;
+
 /** Emprise WGS84 « ouest,sud,est,nord » clampée, format attendu par l'API. */
-function fetchTrailsBBox(bounds: { west: number; south: number; east: number; north: number }) {
+function fetchTrailsBBox(
+  bounds: { west: number; south: number; east: number; north: number },
+  filters: BBoxFilters = {},
+) {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const bbox = [
     clamp(bounds.west, -180, 180),
@@ -73,7 +117,31 @@ function fetchTrailsBBox(bounds: { west: number; south: number; east: number; no
   ]
     .map((v) => v.toFixed(4))
     .join(',');
-  return api.GET('/trails', { params: { query: { bbox } } });
+  return api.GET('/trails', {
+    params: {
+      query: {
+        bbox,
+        ...(filters.q ? { q: filters.q } : {}),
+        ...(filters.efforts?.length ? { effort: filters.efforts.join(',') } : {}),
+        ...rangeQueryParams(filters),
+      },
+    },
+  });
+}
+
+/** Clé stable des filtres transmis à la couche d'emprise, pour les deps d'effet. */
+function bboxFiltersKey(filters: BBoxFilters): string {
+  return [
+    filters.q ?? '',
+    filters.efforts?.join(',') ?? '',
+    filters.lengthMin ?? '',
+    filters.lengthMax ?? '',
+    filters.durationMin ?? '',
+    filters.durationMax ?? '',
+    filters.ascentMin ?? '',
+    filters.ascentMax ?? '',
+    filters.loop ? '1' : '',
+  ].join('|');
 }
 
 /**
@@ -82,18 +150,17 @@ function fetchTrailsBBox(bounds: { west: number; south: number; east: number; no
  * chaque fin de déplacement. Confort en ligne uniquement — pas de cache
  * hors-ligne, un échec réseau laisse la couche telle quelle.
  */
-export function useViewportTrails(bounds: {
-  west: number;
-  south: number;
-  east: number;
-  north: number;
-}): TrailSummary[] {
+export function useViewportTrails(
+  bounds: { west: number; south: number; east: number; north: number },
+  filters: BBoxFilters = {},
+): TrailSummary[] {
   const [trails, setTrails] = useState<TrailSummary[]>([]);
   const generation = useRef(0);
+  const filtersKey = bboxFiltersKey(filters);
   useEffect(() => {
     const id = ++generation.current;
     const timer = setTimeout(() => {
-      void fetchTrailsBBox(bounds)
+      void fetchTrailsBBox(bounds, filters)
         .then((res) => {
           // Réponse obsolète (l'emprise a déjà changé) : ignorée.
           if (id !== generation.current || !res.data) return;
@@ -104,7 +171,8 @@ export function useViewportTrails(bounds: {
         .catch(() => {});
     }, 400);
     return () => clearTimeout(timer);
-  }, [bounds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bounds, filtersKey]);
   return trails;
 }
 
