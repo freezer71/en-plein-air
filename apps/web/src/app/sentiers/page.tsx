@@ -55,12 +55,16 @@ export default async function SentiersPage({ searchParams }: Props) {
         </Suspense>
       </div>
 
-      {trails.length === 0 ? (
-        <p className="mt-16 text-center text-ink-soft">
-          Aucun sentier ne correspond à ces filtres.
-        </p>
-      ) : (
-        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+      {/* La carte reste montée même sans résultat : la démonter détruirait
+          l'instance MapLibre et la position de l'utilisateur (un pan sans
+          résultat doit laisser la carte en place pour continuer à explorer).
+          Seule la colonne liste affiche le message « aucun sentier ». */}
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+        {trails.length === 0 ? (
+          <p className="mt-16 text-center text-ink-soft">
+            Aucun sentier ne correspond à ces filtres.
+          </p>
+        ) : (
           <ul className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             {trails.map((trail) => (
               <li key={trail.id}>
@@ -68,14 +72,14 @@ export default async function SentiersPage({ searchParams }: Props) {
               </li>
             ))}
           </ul>
-          {/* Carte façon Airbnb : collante à droite sur grand écran. */}
-          <div className="hidden lg:block">
-            <div className="sticky top-24 h-[calc(100vh-8rem)]">
-              <CatalogueMap trails={trails} />
-            </div>
+        )}
+        {/* Carte façon Airbnb : collante à droite sur grand écran. */}
+        <div className="hidden lg:block">
+          <div className="sticky top-24 h-[calc(100vh-8rem)]">
+            <CatalogueMap trails={trails} />
           </div>
         </div>
-      )}
+      </div>
 
       <Pagination
         page={page}

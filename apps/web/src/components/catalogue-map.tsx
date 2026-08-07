@@ -10,7 +10,7 @@ import { iconSvgMarkup } from "@epa/core";
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
-import { TrailsBBoxLayer, type BBoxTrail } from "@/lib/trails-bbox-layer";
+import { TrailsBBoxLayer } from "@/lib/trails-bbox-layer";
 import { ZonesToggle } from "@/lib/zones-layer";
 
 export interface MapTrail extends TrailCardData {
@@ -25,30 +25,141 @@ const API_URL =
  * Carte du catalogue façon Airbnb : marqueurs-pilules (kilométrage, couleur
  * = difficulté) au départ de chaque sentier ; le tracé n'est chargé et
  * affiché qu'au clic, avec une infobulle liant vers la fiche.
+ *
+ * La carte est créée UNE SEULE FOIS (effet []) ; les changements de `trails`
+ * sont appliqués impérativement à l'instance existante (effet [trails]).
+ * POURQUOI : la synchronisation carte→liste écrira l'URL au `moveend` ; si la
+ * carte était recréée à chaque nouvelle réponse SSR, chaque recréation
+ * referait un fitBounds → moveend → écriture d'URL → navigation SSR →
+ * nouvelles props `trails` → recréation… boucle infinie. Ici une réponse SSR
+ * ne touche que les données, jamais la caméra (fitBounds au premier lot
+ * seulement).
  */
 export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   const container = useRef<HTMLDivElement>(null);
   const trailsRef = useRef(trails);
   trailsRef.current = trails;
 
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+  const layerRef = useRef<TrailsBBoxLayer | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+  // Premier fitBounds effectué ? Après lui, la caméra appartient à
+  // l'utilisateur : plus aucun recadrage automatique.
+  const initialFitDone = useRef(false);
+
+  /** Applique impérativement une page de sentiers à la carte existante. */
+  const applyTrails = (next: MapTrail[]) => {
+    const map = mapRef.current;
+    const popup = popupRef.current;
+    if (!map || !popup) return;
+
+    // Parité avec l'ancien comportement (carte recréée) : la sélection en
+    // cours ne survit pas à un changement de page de résultats.
+    popup.remove();
+    const selected = map.getSource("selected") as
+      | maplibregl.GeoJSONSource
+      | undefined;
+    selected?.setData({ type: "FeatureCollection", features: [] });
+
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = buildMarkers(map, popup, next);
+
+    // Les sentiers en pilule sortent de la couche d'emprise (dédup par id).
+    layerRef.current?.setExcludeIds(new Set(next.map((t) => t.id)));
+
+    if (!initialFitDone.current && fitToTrails(map, next)) {
+      initialFitDone.current = true;
+    }
+  };
+
+  // Effet 1 — création de la carte, une seule fois (voir le POURQUOI en tête
+  // de composant : recréer ici sur `trails` relancerait la boucle SSR).
   useEffect(() => {
     const el = container.current;
     if (!el) return;
 
-    let map: maplibregl.Map | null = null;
-    let markers: maplibregl.Marker[] = [];
-
     // Création différée d'un tick (double montage du Strict Mode en dev).
     const deferred = setTimeout(() => {
-      map = createMap(el, trailsRef.current);
-      markers = map.__epaMarkers ?? [];
+      const map = new maplibregl.Map({
+        container: el,
+        style: initialMapStyleUrl(),
+        center: [6.8694, 45.9237],
+        zoom: 10.5,
+        // L'attribution est portée par MapStyleToggle (attribution IGN incluse).
+        attributionControl: false,
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+      map.addControl(new MapStyleToggle());
+
+      const popup = new maplibregl.Popup({ offset: 14, closeButton: false });
+
+      // Avant le "style.load" ci-dessous : les polygones zones restent sous le
+      // tracé sélectionné à chaque bascule de fond.
+      map.addControl(new ZonesToggle());
+
+      // Couche « sentiers de la vue » : peuple la carte au fil des
+      // déplacements, sous les pilules de la page courante. La liste
+      // d'exclusion (dédup par id) est alimentée par applyTrails.
+      const layer = new TrailsBBoxLayer({
+        excludeIds: new Set<string>(),
+        onPick: (t) => {
+          void selectTrail(map, popup, t as MapTrail);
+        },
+      });
+      map.addControl(layer);
+
+      // "style.load" refire à chaque bascule de fond : la couche de sélection
+      // est recréée (le tracé affiché est perdu, un clic le recharge).
+      map.on("style.load", () => {
+        map.addSource("selected", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+        map.addLayer({
+          id: "selected-casing",
+          type: "line",
+          source: "selected",
+          /* fixe : casing blanc pour le contraste sur le fond de carte */
+          paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
+          layout: { "line-cap": "round", "line-join": "round" },
+        });
+        map.addLayer({
+          id: "selected-line",
+          type: "line",
+          source: "selected",
+          // Ré-évalué à chaque "style.load" → suit le thème courant.
+          paint: { "line-color": trailLineColor(), "line-width": 4 },
+          layout: { "line-cap": "round", "line-join": "round" },
+        });
+      });
+
+      mapRef.current = map;
+      popupRef.current = popup;
+      layerRef.current = layer;
+
+      // La création étant différée, l'effet [trails] a pu passer avant elle
+      // (et n'a alors rien fait) : applique la page courante maintenant.
+      applyTrails(trailsRef.current);
     }, 0);
 
     return () => {
       clearTimeout(deferred);
-      markers.forEach((m) => m.remove());
-      map?.remove();
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
+      mapRef.current?.remove();
+      mapRef.current = null;
+      popupRef.current = null;
+      layerRef.current = null;
+      initialFitDone.current = false;
     };
+  }, []);
+
+  // Effet 2 — mise à jour impérative quand la page de résultats change.
+  // Si la carte n'existe pas encore (création différée), applyTrails ne fait
+  // rien : la callback de création appliquera trailsRef.current à la fin.
+  useEffect(() => {
+    applyTrails(trails);
   }, [trails]);
 
   return (
@@ -59,108 +170,65 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   );
 }
 
-declare module "maplibre-gl" {
-  interface Map {
-    __epaMarkers?: maplibregl.Marker[];
-  }
+/**
+ * Construit les marqueurs-pilules DOM des sentiers géolocalisés et les
+ * ajoute à la carte. L'appelant retire les marqueurs précédents et garde la
+ * liste retournée pour le prochain remplacement.
+ */
+function buildMarkers(
+  map: maplibregl.Map,
+  popup: maplibregl.Popup,
+  trails: MapTrail[],
+): maplibregl.Marker[] {
+  return trails
+    .filter((t) => t.startLat != null && t.startLng != null)
+    .map((trail) => {
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.textContent = `${(trail.lengthM / 1000).toFixed(1).replace(".", ",")} km`;
+      pill.setAttribute("data-testid", `map-pill-${trail.slug}`);
+      pill.style.cssText = [
+        `background:${EFFORT_LEVELS[trail.effortLevel ?? 3]?.bg ?? "#b26a00"}`,
+        "color:#fff",
+        "font:700 12px var(--font-archivo), sans-serif",
+        "padding:4px 10px",
+        "border-radius:999px",
+        "border:1.5px solid #fff",
+        "box-shadow:0 1px 4px rgb(0 0 0 / .35)",
+        "cursor:pointer",
+        "white-space:nowrap",
+      ].join(";");
+
+      pill.addEventListener("click", () => {
+        void selectTrail(map, popup, trail);
+      });
+
+      return new maplibregl.Marker({ element: pill })
+        .setLngLat([trail.startLng!, trail.startLat!])
+        .addTo(map);
+    });
 }
 
-function createMap(el: HTMLDivElement, trails: MapTrail[]): maplibregl.Map {
+/**
+ * Cadre la carte sur les départs de sentiers ; renvoie false si aucun
+ * sentier géolocalisé (le premier lot utile fera le cadrage).
+ */
+function fitToTrails(map: maplibregl.Map, trails: MapTrail[]): boolean {
   const withStart = trails.filter(
     (t) => t.startLat != null && t.startLng != null,
   );
+  const first = withStart[0];
+  if (!first) return false;
 
-  const map = new maplibregl.Map({
-    container: el,
-    style: initialMapStyleUrl(),
-    center: [6.8694, 45.9237],
-    zoom: 10.5,
-    // L'attribution est portée par MapStyleToggle (attribution IGN incluse).
-    attributionControl: false,
-  });
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
-  map.addControl(new MapStyleToggle());
-
-  const popup = new maplibregl.Popup({ offset: 14, closeButton: false });
-
-  // Avant le "style.load" ci-dessous : les polygones zones restent sous le
-  // tracé sélectionné à chaque bascule de fond.
-  map.addControl(new ZonesToggle());
-
-  // Couche « sentiers de la vue » : peuple la carte au fil des déplacements,
-  // sous les pilules de la page courante (dédup par id).
-  map.addControl(
-    new TrailsBBoxLayer({
-      excludeIds: new Set(withStart.map((t) => t.id)),
-      onPick: (t) => {
-        void selectTrail(map, popup, t as MapTrail);
-      },
-    }),
+  const bounds = withStart.reduce(
+    (b, t) => b.extend([t.startLng!, t.startLat!]),
+    new maplibregl.LngLatBounds(
+      [first.startLng!, first.startLat!],
+      [first.startLng!, first.startLat!],
+    ),
   );
-
-  if (withStart.length > 0) {
-    const bounds = withStart.reduce(
-      (b, t) => b.extend([t.startLng!, t.startLat!]),
-      new maplibregl.LngLatBounds(
-        [withStart[0].startLng!, withStart[0].startLat!],
-        [withStart[0].startLng!, withStart[0].startLat!],
-      ),
-    );
-    map.fitBounds(bounds, { padding: 60, maxZoom: 12, animate: false });
-  }
-
-  // "style.load" refire à chaque bascule de fond : la couche de sélection
-  // est recréée (le tracé affiché est perdu, un clic le recharge).
-  map.on("style.load", () => {
-    map.addSource("selected", {
-      type: "geojson",
-      data: { type: "FeatureCollection", features: [] },
-    });
-    map.addLayer({
-      id: "selected-casing",
-      type: "line",
-      source: "selected",
-      /* fixe : casing blanc pour le contraste sur le fond de carte */
-      paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 },
-      layout: { "line-cap": "round", "line-join": "round" },
-    });
-    map.addLayer({
-      id: "selected-line",
-      type: "line",
-      source: "selected",
-      // Ré-évalué à chaque "style.load" → suit le thème courant.
-      paint: { "line-color": trailLineColor(), "line-width": 4 },
-      layout: { "line-cap": "round", "line-join": "round" },
-    });
-  });
-
-  map.__epaMarkers = withStart.map((trail) => {
-    const pill = document.createElement("button");
-    pill.type = "button";
-    pill.textContent = `${(trail.lengthM / 1000).toFixed(1).replace(".", ",")} km`;
-    pill.setAttribute("data-testid", `map-pill-${trail.slug}`);
-    pill.style.cssText = [
-      `background:${EFFORT_LEVELS[trail.effortLevel ?? 3]?.bg ?? "#b26a00"}`,
-      "color:#fff",
-      "font:700 12px var(--font-archivo), sans-serif",
-      "padding:4px 10px",
-      "border-radius:999px",
-      "border:1.5px solid #fff",
-      "box-shadow:0 1px 4px rgb(0 0 0 / .35)",
-      "cursor:pointer",
-      "white-space:nowrap",
-    ].join(";");
-
-    pill.addEventListener("click", () => {
-      void selectTrail(map, popup, trail);
-    });
-
-    return new maplibregl.Marker({ element: pill })
-      .setLngLat([trail.startLng!, trail.startLat!])
-      .addTo(map);
-  });
-
-  return map;
+  map.fitBounds(bounds, { padding: 60, maxZoom: 12, animate: false });
+  return true;
 }
 
 async function selectTrail(

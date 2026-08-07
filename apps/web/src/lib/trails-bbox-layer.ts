@@ -92,6 +92,17 @@ export class TrailsBBoxLayer implements maplibregl.IControl {
     return container;
   }
 
+  /**
+   * Remplace la liste d'exclusion (ids des sentiers déjà affichés en pilule
+   * par la page courante) et resynchronise la source. Appelé à chaque
+   * nouvelle page de résultats : la carte, créée une seule fois, met à jour
+   * la dédup sans recréer la couche.
+   */
+  setExcludeIds(ids: Set<string>): void {
+    this.excludeIds = ids;
+    this.syncSource();
+  }
+
   onRemove(): void {
     clearTimeout(this.moveTimer);
     this.abort?.abort();
