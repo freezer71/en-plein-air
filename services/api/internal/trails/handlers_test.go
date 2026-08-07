@@ -237,6 +237,95 @@ func TestListTrailsBBoxInvalide(t *testing.T) {
 	}
 }
 
+func TestListTrailsRejectsBadDimensionParams(t *testing.T) {
+	h, _ := newTestRouter(t)
+	cases := []struct {
+		path    string
+		errCode string
+	}{
+		{"/v1/trails?lmin=abc", "invalid_length"},
+		{"/v1/trails?lmin=5000&lmax=1000", "invalid_length"},
+		{"/v1/trails?dmin=-1", "invalid_duration"},
+		{"/v1/trails?amax=xyz", "invalid_ascent"},
+		{"/v1/trails?loop=peut-etre", "invalid_loop"},
+	}
+	for _, tc := range cases {
+		rec, body := get(t, h, tc.path, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s : code = %d, attendu 400 : %s", tc.path, rec.Code, body)
+		}
+		var e struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil || e.Code != tc.errCode {
+			t.Fatalf("%s : code erreur = %q, attendu %q", tc.path, e.Code, tc.errCode)
+		}
+	}
+}
+
+func TestListTrailsFiltersByLength(t *testing.T) {
+	h, _ := newTestRouter(t)
+	// Le Balcon (2500 m) passe, le Tour des Fiz (14000 m) est exclu.
+	rec, body := get(t, h, "/v1/trails?near=45.92,6.87&lmax=5000", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d : %s", rec.Code, body)
+	}
+	var out struct {
+		Trails []Summary `json:"trails"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("JSON : %v", err)
+	}
+	if len(out.Trails) != 1 || out.Trails[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("lmax=5000 : %+v", out.Trails)
+	}
+}
+
+func TestListTrailsFiltersByLoopInBBox(t *testing.T) {
+	h, _, pool := newTestRouterWithPool(t)
+
+	ctx := t.Context()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m)
+		VALUES ('boucle-du-lac-103', 'Boucle du lac', '',
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326), 7000)`); err != nil {
+		t.Fatalf("fixture boucle : %v", err)
+	}
+
+	rec, body := get(t, h, "/v1/trails?bbox=6.5,45.8,7.0,46.2&loop=true", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d : %s", rec.Code, body)
+	}
+	var out struct {
+		Trails []Summary `json:"trails"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("JSON : %v", err)
+	}
+	if len(out.Trails) != 1 || out.Trails[0].Slug != "boucle-du-lac-103" {
+		t.Fatalf("bbox loop=true : %+v", out.Trails)
+	}
+}
+
+func TestListTrailsCombinesEffortAndLength(t *testing.T) {
+	h, _ := newTestRouter(t)
+	// effort=1 (Balcon) ∩ lmax=5000 (Balcon aussi) : le Balcon seul.
+	rec, body := get(t, h, "/v1/trails?effort=1&lmax=5000", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d : %s", rec.Code, body)
+	}
+	var out struct {
+		Trails []Summary `json:"trails"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("JSON : %v", err)
+	}
+	if len(out.Trails) != 1 || out.Trails[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("effort=1&lmax=5000 : %+v", out.Trails)
+	}
+}
+
 func TestSavedTrailsEndpointsRequireAuthAndWork(t *testing.T) {
 	h, authSvc := newTestRouter(t)
 

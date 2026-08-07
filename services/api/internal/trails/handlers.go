@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -151,9 +152,36 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Filtres dimensionnels : une trace dont la borne (durée, dénivelé) est
+	// NULL en base est naturellement exclue dès qu'un filtre borné est actif
+	// sur cette dimension (cf. dimensionFilter côté store).
+	length, ok := parseRange(w, q, "lmin", "lmax", "invalid_length", "en mètres")
+	if !ok {
+		return
+	}
+	duration, ok := parseRange(w, q, "dmin", "dmax", "invalid_duration", "en minutes")
+	if !ok {
+		return
+	}
+	ascent, ok := parseRange(w, q, "amin", "amax", "invalid_ascent", "en mètres de dénivelé positif")
+	if !ok {
+		return
+	}
+
+	var loop *bool
+	if raw := q.Get("loop"); raw != "" {
+		v, err := strconv.ParseBool(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_loop", "loop attend un booléen (true/false)")
+			return
+		}
+		loop = &v
+	}
+
 	viewerID, _ := auth.UserIDFromContext(r.Context())
 	params := ListParams{Near: near, RadiusM: radius, Q: q.Get("q"), BBox: bbox,
-		Efforts: efforts, Limit: limit, Offset: offset, ViewerID: viewerID}.normalize()
+		Efforts: efforts, Limit: limit, Offset: offset, ViewerID: viewerID,
+		Length: length, Duration: duration, Ascent: ascent, Loop: loop}.normalize()
 	list, err := h.store.List(r.Context(), params)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
@@ -243,6 +271,36 @@ func (h *Handler) unsave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// parseRange lit une paire de bornes optionnelles (ex. « lmin »/« lmax ») en
+// entiers positifs ou nuls. Répond 400 (errCode) et renvoie ok=false si
+// l'une des deux n'est pas un entier positif, ou si les deux sont fournies
+// avec min > max. unit alimente le message d'erreur.
+func parseRange(w http.ResponseWriter, q url.Values, minKey, maxKey, errCode, unit string) (rng IntRange, ok bool) {
+	invalid := func() (IntRange, bool) {
+		writeError(w, http.StatusBadRequest, errCode,
+			minKey+"/"+maxKey+" attendent des entiers positifs "+unit)
+		return IntRange{}, false
+	}
+	if raw := q.Get(minKey); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return invalid()
+		}
+		rng.Min = v
+	}
+	if raw := q.Get(maxKey); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return invalid()
+		}
+		rng.Max = v
+	}
+	if rng.Min != 0 && rng.Max != 0 && rng.Min > rng.Max {
+		return invalid()
+	}
+	return rng, true
 }
 
 func writeJSON(w http.ResponseWriter, code int, body any) {

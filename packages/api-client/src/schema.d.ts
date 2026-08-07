@@ -1246,6 +1246,20 @@ export interface operations {
                 offset?: number;
                 /** @description Emprise « minLng,minLat,maxLng,maxLat » (WGS84) : mode carte. Réponse plafonnée à 250 sentiers triés par longueur décroissante (les grands itinéraires d'abord), nextOffset toujours null, limit/offset ignorés. Exclusif avec « near ». */
                 bbox?: string;
+                /** @description Longueur minimale du sentier, en mètres */
+                lmin?: number;
+                /** @description Longueur maximale du sentier, en mètres */
+                lmax?: number;
+                /** @description Durée estimée minimale, en minutes. Les sentiers sans durée connue sont exclus par ce filtre dès qu'il est actif (borne min ou max). */
+                dmin?: number;
+                /** @description Durée estimée maximale, en minutes. Les sentiers sans durée connue sont exclus par ce filtre dès qu'il est actif (borne min ou max). */
+                dmax?: number;
+                /** @description Dénivelé positif minimal, en mètres. Les sentiers sans dénivelé connu sont exclus par ce filtre dès qu'il est actif (borne min ou max). */
+                amin?: number;
+                /** @description Dénivelé positif maximal, en mètres. Les sentiers sans dénivelé connu sont exclus par ce filtre dès qu'il est actif (borne min ou max). */
+                amax?: number;
+                /** @description Ne garder que les boucles (true) ou les tracés ouverts (false) */
+                loop?: boolean;
             };
             header?: never;
             path?: never;
@@ -1266,7 +1280,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox » mal formé ou combiné avec « near ») */
+            /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox » mal formé ou combiné avec « near », invalid_length — « lmin »/« lmax » mal formés ou lmin > lmax, invalid_duration — « dmin »/« dmax » mal formés ou dmin > dmax, invalid_ascent — « amin »/« amax » mal formés ou amin > amax, invalid_loop — « loop » n'est pas un booléen) */
             400: components["responses"]["Error"];
         };
     };

@@ -393,6 +393,59 @@ paths:
             limit/offset ignorés. Exclusif avec « near ».
           schema:
             type: string
+        - name: lmin
+          in: query
+          description: "Longueur minimale du sentier, en mètres"
+          schema:
+            type: integer
+            minimum: 0
+        - name: lmax
+          in: query
+          description: "Longueur maximale du sentier, en mètres"
+          schema:
+            type: integer
+            minimum: 0
+        - name: dmin
+          in: query
+          description: >-
+            Durée estimée minimale, en minutes. Les sentiers sans durée
+            connue sont exclus par ce filtre dès qu'il est actif (borne min
+            ou max).
+          schema:
+            type: integer
+            minimum: 0
+        - name: dmax
+          in: query
+          description: >-
+            Durée estimée maximale, en minutes. Les sentiers sans durée
+            connue sont exclus par ce filtre dès qu'il est actif (borne min
+            ou max).
+          schema:
+            type: integer
+            minimum: 0
+        - name: amin
+          in: query
+          description: >-
+            Dénivelé positif minimal, en mètres. Les sentiers sans dénivelé
+            connu sont exclus par ce filtre dès qu'il est actif (borne min
+            ou max).
+          schema:
+            type: integer
+            minimum: 0
+        - name: amax
+          in: query
+          description: >-
+            Dénivelé positif maximal, en mètres. Les sentiers sans dénivelé
+            connu sont exclus par ce filtre dès qu'il est actif (borne min
+            ou max).
+          schema:
+            type: integer
+            minimum: 0
+        - name: loop
+          in: query
+          description: "Ne garder que les boucles (true) ou les tracés ouverts (false)"
+          schema:
+            type: boolean
       responses:
         "200":
           description: Sentiers correspondants
@@ -420,7 +473,10 @@ paths:
             formé, invalid_offset — offset négatif ou non entier, invalid_limit
             — limit négatif ou non entier, invalid_radius — radius non entier,
             invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox »
-            mal formé ou combiné avec « near »)
+            mal formé ou combiné avec « near », invalid_length — « lmin »/« lmax »
+            mal formés ou lmin > lmax, invalid_duration — « dmin »/« dmax » mal
+            formés ou dmin > dmax, invalid_ascent — « amin »/« amax » mal formés
+            ou amin > amax, invalid_loop — « loop » n'est pas un booléen)
   /trails/{slug}:
     get:
       operationId: getTrail
