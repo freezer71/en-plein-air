@@ -40,6 +40,25 @@ export interface BBoxTrail {
   startLng?: number;
 }
 
+/**
+ * Filtres actifs transmis verbatim à la requête bbox : la couche d'emprise
+ * montre le même sous-ensemble que la liste. Inclut `q` et `effort` (l'API
+ * les supporte en mode bbox — amendement de la revue du chantier bbox), en
+ * plus des tranches numériques et de la boucle. Valeurs en chaînes d'URL,
+ * l'API valide côté serveur.
+ */
+export interface BBoxFilters {
+  q?: string;
+  effort?: string;
+  lmin?: string;
+  lmax?: string;
+  dmin?: string;
+  dmax?: string;
+  amin?: string;
+  amax?: string;
+  loop?: string;
+}
+
 /** Couleur par effort — littéraux WebGL, mêmes teintes que les pilules. */
 const effortColorExpression: maplibregl.ExpressionSpecification = [
   "match",
@@ -178,15 +197,21 @@ export class TrailsBBoxLayer implements maplibregl.IControl {
   private map?: maplibregl.Map;
   private excludeIds: Set<string>;
   private onPick: (trail: BBoxTrail) => void;
+  private filters: BBoxFilters;
   private trails = new Map<string, BBoxTrail>();
   private abort?: AbortController;
   private moveTimer?: ReturnType<typeof setTimeout>;
   private onStyleLoad?: () => void;
   private onMoveEnd?: () => void;
 
-  constructor(options: { excludeIds: Set<string>; onPick: (trail: BBoxTrail) => void }) {
+  constructor(options: {
+    excludeIds: Set<string>;
+    onPick: (trail: BBoxTrail) => void;
+    filters?: BBoxFilters;
+  }) {
     this.excludeIds = options.excludeIds;
     this.onPick = options.onPick;
+    this.filters = options.filters ?? {};
   }
 
   onAdd(map: maplibregl.Map): HTMLElement {
@@ -251,6 +276,16 @@ export class TrailsBBoxLayer implements maplibregl.IControl {
   setExcludeIds(ids: Set<string>): void {
     this.excludeIds = ids;
     this.syncSource();
+  }
+
+  /**
+   * Remplace les filtres actifs et recharge immédiatement la vue courante :
+   * la couche d'emprise reflète le nouveau sous-ensemble sans attendre le
+   * prochain déplacement de carte.
+   */
+  setFilters(filters: BBoxFilters): void {
+    this.filters = filters;
+    void this.loadViewport();
   }
 
   onRemove(): void {
@@ -346,8 +381,13 @@ export class TrailsBBoxLayer implements maplibregl.IControl {
     this.abort?.abort();
     const abort = new AbortController();
     this.abort = abort;
+    // Filtres actifs ajoutés verbatim à la requête bbox (valeurs vides omises).
+    const query = new URLSearchParams({ bbox });
+    for (const [key, value] of Object.entries(this.filters)) {
+      if (value) query.set(key, value);
+    }
     try {
-      const res = await fetch(`${API_URL}/trails?bbox=${bbox}`, { signal: abort.signal });
+      const res = await fetch(`${API_URL}/trails?${query.toString()}`, { signal: abort.signal });
       if (!res.ok) return;
       const data = (await res.json()) as { trails?: BBoxTrail[] };
       this.trails = new Map((data.trails ?? []).map((t) => [t.id, t]));

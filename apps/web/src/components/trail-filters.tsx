@@ -3,6 +3,13 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import {
+  ASCENT_RANGES,
+  DURATION_RANGES,
+  LENGTH_RANGES,
+  type FilterRange,
+} from "@epa/core";
+
 import { CloseIcon, PinIcon, TrailIcon } from "@/components/icons";
 import {
   searchPlaces,
@@ -13,6 +20,76 @@ import {
 import { t } from "@/lib/i18n";
 
 const EFFORT_LEVELS = [1, 2, 3, 4, 5];
+
+/** Classes partagées de toutes les chips de filtre (effort, tranches, boucle). */
+function chipClass(active: boolean): string {
+  return `rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+    active
+      ? "border-blaze bg-blaze text-white"
+      : "border-contour bg-paper-raised text-ink-soft hover:border-ink-faint"
+  }`;
+}
+
+interface RangeChipsProps {
+  /** Intitulé de la dimension (Distance, Durée, Dénivelé). */
+  label: string;
+  /** Tranches partagées de `@epa/core`, bornes en unité native du champ. */
+  ranges: readonly FilterRange[];
+  /** Préfixe i18n des libellés, index-alignés sur `ranges`. */
+  labelsKey: string;
+  /** Noms des params d'URL (verbatim API) : lmin/lmax, dmin/dmax, amin/amax. */
+  minParam: string;
+  maxParam: string;
+  /** Valeurs courantes des params dans l'URL (null si absents). */
+  currentMin: string | null;
+  currentMax: string | null;
+  onNavigate: (patch: Record<string, string | null>) => void;
+}
+
+/**
+ * Rangée de chips d'une dimension numérique : sélection unique, re-clic =
+ * désélection. L'état actif est dérivé de l'URL en comparant le couple
+ * min/max courant aux bornes de chaque tranche — pas d'état local.
+ */
+function RangeChips({
+  label,
+  ranges,
+  labelsKey,
+  minParam,
+  maxParam,
+  currentMin,
+  currentMax,
+  onNavigate,
+}: RangeChipsProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs font-semibold uppercase tracking-wider text-ink-faint">
+        {label}
+      </span>
+      {ranges.map((range, i) => {
+        // Bornes ouvertes aux extrêmes : côté absent = param absent de l'URL.
+        const min = range.min != null ? String(range.min) : null;
+        const max = range.max != null ? String(range.max) : null;
+        const active = currentMin === min && currentMax === max;
+        return (
+          <button
+            key={range.key}
+            onClick={() =>
+              onNavigate(
+                active
+                  ? { [minParam]: null, [maxParam]: null }
+                  : { [minParam]: min, [maxParam]: max },
+              )
+            }
+            aria-pressed={active}
+            className={chipClass(active)}>
+            {t(`${labelsKey}.${i}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface Suggestions {
   places: Place[];
@@ -46,6 +123,8 @@ export function TrailFilters() {
   // ni d'un lieu choisi (lieu), ni de la carte (radius, écrit par elle seule).
   const nearMe = params.has("near") && !params.has("lieu") && !params.has("radius");
   const lieu = params.get("lieu");
+  // Chip Boucle : seule la valeur exacte « true » est active (param verbatim API).
+  const loopActive = params.get("loop") === "true";
   // Choisir un lieu vide le champ (setSearch("")) : sans ce drapeau, l'effet
   // débouncé re-synchroniserait q avec des params périmés (?q=…) et
   // écraserait la navigation near+lieu qui vient de partir.
@@ -280,11 +359,7 @@ export function TrailFilters() {
               key={level}
               onClick={() => toggleEffort(level)}
               aria-pressed={active}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? "border-blaze bg-blaze text-white"
-                  : "border-contour bg-paper-raised text-ink-soft hover:border-ink-faint"
-              }`}>
+              className={chipClass(active)}>
               {level} · {t(`trails.effortLabelsShort.${i}`)}
             </button>
           );
@@ -308,6 +383,46 @@ export function TrailFilters() {
               : "border-contour bg-paper-raised text-ink-soft hover:border-ink-faint"
           }`}>
           {t("trails.aroundMe")}
+        </button>
+      </div>
+      {/* Tranches numériques (single-select par dimension) + chip Boucle :
+          l'URL porte les params API verbatim (?lmin=5000&lmax=10000…). */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <RangeChips
+          label={t("trails.filterDistance")}
+          ranges={LENGTH_RANGES}
+          labelsKey="trails.lengthRanges"
+          minParam="lmin"
+          maxParam="lmax"
+          currentMin={params.get("lmin")}
+          currentMax={params.get("lmax")}
+          onNavigate={navigate}
+        />
+        <RangeChips
+          label={t("trails.filterDuration")}
+          ranges={DURATION_RANGES}
+          labelsKey="trails.durationRanges"
+          minParam="dmin"
+          maxParam="dmax"
+          currentMin={params.get("dmin")}
+          currentMax={params.get("dmax")}
+          onNavigate={navigate}
+        />
+        <RangeChips
+          label={t("trails.filterAscent")}
+          ranges={ASCENT_RANGES}
+          labelsKey="trails.ascentRanges"
+          minParam="amin"
+          maxParam="amax"
+          currentMin={params.get("amin")}
+          currentMax={params.get("amax")}
+          onNavigate={navigate}
+        />
+        <button
+          onClick={() => navigate({ loop: loopActive ? null : "true" })}
+          aria-pressed={loopActive}
+          className={chipClass(loopActive)}>
+          {t("trails.filterLoop")}
         </button>
       </div>
     </div>

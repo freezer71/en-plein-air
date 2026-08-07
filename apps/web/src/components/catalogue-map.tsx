@@ -11,7 +11,7 @@ import { haversineDistance, iconSvgMarkup } from "@epa/core";
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
 import { initialMapStyleUrl, MapStyleToggle, trailLineColor } from "@/lib/map-styles";
-import { TrailsBBoxLayer } from "@/lib/trails-bbox-layer";
+import { TrailsBBoxLayer, type BBoxFilters } from "@/lib/trails-bbox-layer";
 import { ZonesToggle } from "@/lib/zones-layer";
 
 export interface MapTrail extends TrailCardData {
@@ -28,6 +28,33 @@ const MOVEEND_DEBOUNCE_MS = 600;
 /** Bornes du rayon envoyé à l'API (mêmes clamps que le serveur). */
 const RADIUS_MIN_M = 1_000;
 const RADIUS_MAX_M = 100_000;
+
+/**
+ * Params d'URL relayés à la couche d'emprise : la carte montre le même
+ * sous-ensemble que la liste. Inclut `q` et `effort` (amendement : l'API les
+ * supporte en mode bbox) en plus des tranches numériques et de la boucle.
+ */
+const BBOX_FILTER_PARAMS = [
+  "q",
+  "effort",
+  "lmin",
+  "lmax",
+  "dmin",
+  "dmax",
+  "amin",
+  "amax",
+  "loop",
+] as const;
+
+/** Extrait des searchParams les filtres actifs à relayer à la couche bbox. */
+function bboxFiltersFrom(params: { get(name: string): string | null }): BBoxFilters {
+  const filters: BBoxFilters = {};
+  for (const key of BBOX_FILTER_PARAMS) {
+    const value = params.get(key);
+    if (value) filters[key] = value;
+  }
+  return filters;
+}
 
 /**
  * Carte du catalogue façon Airbnb : marqueurs-pilules (kilométrage, couleur
@@ -172,12 +199,14 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
 
       // Couche « sentiers de la vue » : peuple la carte au fil des
       // déplacements, sous les pilules de la page courante. La liste
-      // d'exclusion (dédup par id) est alimentée par applyTrails.
+      // d'exclusion (dédup par id) est alimentée par applyTrails ; les
+      // filtres initiaux viennent de l'URL (l'effet 4 suit les changements).
       const layer = new TrailsBBoxLayer({
         excludeIds: new Set<string>(),
         onPick: (t) => {
           void selectTrail(map, popup, t as MapTrail, selectionGeneration);
         },
+        filters: bboxFiltersFrom(paramsRef.current),
       });
       map.addControl(layer);
 
@@ -256,13 +285,27 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   // écrit par syncUrlToView est déjà mémorisé → aucun mouvement en retour.
   const nearParam = searchParams.get("near");
   useEffect(() => {
+    // Un timer moveend encore en vol capture la vue d'AVANT ce changement
+    // d'URL : laissé courir, il écraserait le near tout frais (lieu choisi,
+    // « autour de moi », near retiré) avec un centre périmé. Annulé dans les
+    // deux branches qui agissent — mais PAS sur l'écho du near que la carte
+    // vient elle-même d'écrire (early return ci-dessous) : un geste
+    // utilisateur a pu réarmer un timer légitime pendant la navigation.
+    const cancelPendingSync = () => {
+      if (moveDebounce.current) {
+        clearTimeout(moveDebounce.current);
+        moveDebounce.current = null;
+      }
+    };
     if (!nearParam) {
+      cancelPendingSync();
       // near retiré par les filtres : lever la garde pour que le prochain
       // geste réécrive l'URL même à vue identique.
       lastAppliedNear.current = null;
       return;
     }
     if (nearParam === lastAppliedNear.current?.near) return;
+    cancelPendingSync();
 
     const [latRaw, lngRaw] = nearParam.split(",");
     const lat = Number.parseFloat(latRaw ?? "");
@@ -279,6 +322,18 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
     initialFitDone.current = true;
     map.easeTo({ center: [lng, lat], zoom: 11 });
   }, [nearParam]);
+
+  // Effet 4 — filtres actifs → couche d'emprise. Clé sérialisée stable : ne
+  // refire que si un filtre relayé change vraiment (pas sur near/radius/page,
+  // portés par la même URL). Au montage, layerRef est encore null (création
+  // différée) → no-op voulu : le constructeur reçoit les filtres initiaux.
+  const filtersKey = BBOX_FILTER_PARAMS.map(
+    (key) => `${key}=${searchParams.get(key) ?? ""}`,
+  ).join("&");
+  useEffect(() => {
+    layerRef.current?.setFilters(bboxFiltersFrom(paramsRef.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtersKey]);
 
   return (
     <div

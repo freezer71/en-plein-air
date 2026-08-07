@@ -22,14 +22,38 @@ interface Props {
     near?: string;
     lieu?: string;
     radius?: string;
+    lmin?: string;
+    lmax?: string;
+    dmin?: string;
+    dmax?: string;
+    amin?: string;
+    amax?: string;
+    loop?: string;
     page?: string;
   }>;
 }
 
 export default async function SentiersPage({ searchParams }: Props) {
-  const { q, effort, near, lieu, radius, page: pageRaw } = await searchParams;
+  const {
+    q,
+    effort,
+    near,
+    lieu,
+    radius,
+    lmin,
+    lmax,
+    dmin,
+    dmax,
+    amin,
+    amax,
+    loop,
+    page: pageRaw,
+  } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageRaw ?? "1", 10) || 1);
-  const { trails, nextOffset } = await listTrails({ q, effort, near, radius }, page);
+  const { trails, nextOffset } = await listTrails(
+    { q, effort, near, radius, lmin, lmax, dmin, dmax, amin, amax, loop },
+    page,
+  );
 
   // `radius` n'est écrit que par la carte (sync carte→liste) : sa présence
   // signifie que la liste reflète la vue courante, pas un lieu nommé.
@@ -97,7 +121,7 @@ export default async function SentiersPage({ searchParams }: Props) {
       <Pagination
         page={page}
         hasNext={nextOffset != null}
-        searchParams={{ q, effort, near, lieu, radius }}
+        searchParams={{ q, effort, near, lieu, radius, lmin, lmax, dmin, dmax, amin, amax, loop }}
       />
     </main>
   );

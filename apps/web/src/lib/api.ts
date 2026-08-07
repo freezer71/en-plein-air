@@ -23,6 +23,23 @@ export interface TrailFilters {
    * par défaut n'aurait pas de sens.
    */
   radius?: string;
+  /** Bornes de longueur en mètres (tranches UI, params API verbatim). */
+  lmin?: string;
+  lmax?: string;
+  /** Bornes de durée estimée en minutes. */
+  dmin?: string;
+  dmax?: string;
+  /** Bornes de dénivelé positif en mètres. */
+  amin?: string;
+  amax?: string;
+  /** « true » = boucles uniquement ; toute autre valeur est ignorée. */
+  loop?: string;
+}
+
+/** Entier lisible ou undefined : un param de tranche illisible est omis. */
+function parseIntParam(value: string | undefined): number | undefined {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 /** Taille de page du catalogue (grilles 2 colonnes → rangées pleines). */
@@ -34,6 +51,13 @@ export async function listTrails(filters: TrailFilters = {}, page = 1) {
     filters.near && filters.radius
       ? Number.parseInt(filters.radius, 10)
       : Number.NaN;
+  // Tranches numériques : param illisible = omis (l'API validerait en 400).
+  const lmin = parseIntParam(filters.lmin);
+  const lmax = parseIntParam(filters.lmax);
+  const dmin = parseIntParam(filters.dmin);
+  const dmax = parseIntParam(filters.dmax);
+  const amin = parseIntParam(filters.amin);
+  const amax = parseIntParam(filters.amax);
   const res = await api.GET("/trails", {
     params: {
       query: {
@@ -41,6 +65,13 @@ export async function listTrails(filters: TrailFilters = {}, page = 1) {
         ...(filters.q ? { q: filters.q } : {}),
         ...(filters.effort ? { effort: filters.effort } : {}),
         ...(Number.isFinite(radius) ? { radius } : {}),
+        ...(lmin !== undefined ? { lmin } : {}),
+        ...(lmax !== undefined ? { lmax } : {}),
+        ...(dmin !== undefined ? { dmin } : {}),
+        ...(dmax !== undefined ? { dmax } : {}),
+        ...(amin !== undefined ? { amin } : {}),
+        ...(amax !== undefined ? { amax } : {}),
+        ...(filters.loop === "true" ? { loop: true } : {}),
         limit: PAGE_SIZE,
         ...(page > 1 ? { offset: (page - 1) * PAGE_SIZE } : {}),
       },
