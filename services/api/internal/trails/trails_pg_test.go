@@ -288,6 +288,77 @@ func TestListBBox(t *testing.T) {
 	}
 }
 
+// TestListExposesIsLoop vérifie que la colonne générée `is_loop` est exposée
+// sur List : un sentier fermé (départ/arrivée à moins de 500 m) est marqué
+// boucle, les fixtures ouvertes (101/102) ne le sont pas. Le sentier fermé
+// est inséré ici et non dans fixturesSQL : des tests existants assertent
+// `len == 2` sur les fixtures.
+func TestListExposesIsLoop(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m)
+		VALUES ('boucle-du-lac-103', 'Boucle du lac', '',
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326), 7000)`); err != nil {
+		t.Fatalf("fixture boucle : %v", err)
+	}
+
+	list, err := store.List(ctx, ListParams{Limit: 10})
+	if err != nil {
+		t.Fatalf("List : %v", err)
+	}
+	byName := map[string]Summary{}
+	for _, s := range list {
+		byName[s.Slug] = s
+	}
+	if len(list) != 3 {
+		t.Fatalf("len = %d, attendu 3", len(list))
+	}
+	if !byName["boucle-du-lac-103"].IsLoop {
+		t.Fatalf("boucle-du-lac-103 : IsLoop = false, attendu true")
+	}
+	if byName["balcon-de-chamonix-101"].IsLoop {
+		t.Fatalf("balcon-de-chamonix-101 : IsLoop = true, attendu false (tracé ouvert)")
+	}
+	if byName["tour-des-fiz-102"].IsLoop {
+		t.Fatalf("tour-des-fiz-102 : IsLoop = true, attendu false (tracé ouvert)")
+	}
+}
+
+// TestGetBySlugExposesIsLoop vérifie que le détail (GetBySlug, qui a sa
+// propre liste de colonnes SELECT distincte de summaryColumns) expose
+// également `isLoop`.
+func TestGetBySlugExposesIsLoop(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m)
+		VALUES ('boucle-du-lac-103', 'Boucle du lac', '',
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326), 7000)`); err != nil {
+		t.Fatalf("fixture boucle : %v", err)
+	}
+
+	loop, err := store.GetBySlug(ctx, "boucle-du-lac-103", "")
+	if err != nil {
+		t.Fatalf("GetBySlug boucle : %v", err)
+	}
+	if !loop.IsLoop {
+		t.Fatalf("boucle-du-lac-103 : IsLoop = false, attendu true")
+	}
+
+	open, err := store.GetBySlug(ctx, "balcon-de-chamonix-101", "")
+	if err != nil {
+		t.Fatalf("GetBySlug balcon : %v", err)
+	}
+	if open.IsLoop {
+		t.Fatalf("balcon-de-chamonix-101 : IsLoop = true, attendu false (tracé ouvert)")
+	}
+}
+
 func TestSavedTrailsLifecycle(t *testing.T) {
 	store, pool := newTestStore(t)
 	ctx := context.Background()

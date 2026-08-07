@@ -72,6 +72,58 @@ func lineFixture() []seed.Point {
 	return []seed.Point{{Lat: 45.92, Lng: 6.87}, {Lat: 45.925, Lng: 6.88}, {Lat: 45.93, Lng: 6.89}}
 }
 
+// closedLoopFixture est un tracé fermé : départ et arrivée à quelques
+// dizaines de mètres l'un de l'autre (bien en-deçà du seuil de 500 m).
+func closedLoopFixture() []seed.Point {
+	return []seed.Point{
+		{Lat: 45.90, Lng: 6.90}, {Lat: 45.93, Lng: 6.93}, {Lat: 45.9004, Lng: 6.90},
+	}
+}
+
+// TestUpsertTrailComputesIsLoop vérifie que la colonne générée `is_loop`
+// suit `geom` sur l'ON CONFLICT de l'import : un ré-upsert du même
+// osm_relation_id avec un tracé ouvert doit repasser is_loop à false. La
+// colonne étant générée en base, ce test protège surtout contre une
+// régression du côté SQL (ex. écriture de geom qui ne déclanche pas le
+// recalcul), pas du code Go de UpsertTrail qui n'a rien à faire de spécial.
+func TestUpsertTrailComputesIsLoop(t *testing.T) {
+	pool := newTestPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+
+	id, err := store.UpsertTrail(ctx, TrailInput{
+		OSMID: 301, Name: "Boucle du lac", Line: closedLoopFixture(),
+		LengthM: 7000, AscentM: 400, DescentM: 400, DurationMin: 150, Effort: 2,
+		Profile: [][2]float64{{0, 1000}, {7000, 1000}},
+	})
+	if err != nil {
+		t.Fatalf("upsert fermé : %v", err)
+	}
+	var isLoop bool
+	if err := pool.QueryRow(ctx, `SELECT is_loop FROM trails WHERE id = $1`, id).Scan(&isLoop); err != nil {
+		t.Fatalf("lecture is_loop : %v", err)
+	}
+	if !isLoop {
+		t.Fatalf("is_loop = false après import fermé, attendu true")
+	}
+
+	// Ré-upsert du même osm_relation_id avec un tracé ouvert (lineFixture) :
+	// l'ON CONFLICT met à jour geom, is_loop doit suivre.
+	if _, err := store.UpsertTrail(ctx, TrailInput{
+		OSMID: 301, Name: "Boucle du lac", Line: lineFixture(),
+		LengthM: 8000, AscentM: 900, DescentM: 900, DurationMin: 300, Effort: 3,
+		Profile: [][2]float64{{0, 1400}, {8000, 2300}},
+	}); err != nil {
+		t.Fatalf("ré-upsert ouvert : %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT is_loop FROM trails WHERE id = $1`, id).Scan(&isLoop); err != nil {
+		t.Fatalf("lecture is_loop après ré-upsert : %v", err)
+	}
+	if isLoop {
+		t.Fatalf("is_loop = true après ré-upsert ouvert, attendu false")
+	}
+}
+
 func TestPgUpsertPuisPurge(t *testing.T) {
 	pool := newTestPool(t)
 	store := NewStore(pool)

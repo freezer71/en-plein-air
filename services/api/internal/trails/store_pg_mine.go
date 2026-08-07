@@ -74,14 +74,14 @@ func (s *PgStore) GetMine(ctx context.Context, ownerID, id string) (Detail, erro
 	var geo, profile []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
-			t.duration_est_min, t.effort_level, t.visibility, t.owner_id,
+			t.duration_est_min, t.effort_level, t.visibility, t.owner_id, t.is_loop,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
 			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
 		FROM trails t
 		WHERE t.id = $1 AND t.owner_id = $2 AND t.deleted_at IS NULL`,
 		id, ownerID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
-		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID,
+		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID, &d.IsLoop,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
 		&geo, &profile, &d.EnrichmentStatus)
 	if errors.Is(err, pgx.ErrNoRows) || isInvalidUUID(err) {

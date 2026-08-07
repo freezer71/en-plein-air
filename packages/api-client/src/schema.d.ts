@@ -696,6 +696,8 @@ export interface components {
              * @description Auteur de la trace importée, absent pour le catalogue OSM/admin. Identifiant opaque : l'app n'expose jamais l'identité d'un contributeur, mais s'en sert pour proposer signalement et masquage.
              */
             ownerId?: string;
+            /** @description Boucle : départ et arrivée à moins de 500 m (géométrie fusionnée). */
+            isLoop: boolean;
         };
         TrailDetail: components["schemas"]["TrailSummary"] & {
             description: string;

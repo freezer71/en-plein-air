@@ -1525,7 +1525,7 @@ components:
           description: "Désambiguïsation (« Dieulefit, 26 » pour un lieu-dit homonyme)"
     TrailSummary:
       type: object
-      required: [id, slug, name, lengthM, visibility]
+      required: [id, slug, name, lengthM, visibility, isLoop]
       properties:
         id:
           type: string
@@ -1574,6 +1574,10 @@ components:
             Auteur de la trace importée, absent pour le catalogue OSM/admin.
             Identifiant opaque : l'app n'expose jamais l'identité d'un
             contributeur, mais s'en sert pour proposer signalement et masquage.
+        isLoop:
+          type: boolean
+          description: >-
+            Boucle : départ et arrivée à moins de 500 m (géométrie fusionnée).
     TrailDetail:
       allOf:
         - $ref: "#/components/schemas/TrailSummary"

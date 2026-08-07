@@ -42,6 +42,9 @@ type Summary struct {
 	// afficher les commandes du propriétaire (publication, suppression) et à
 	// proposer signalement/masquage sur le contenu d'autrui.
 	OwnerID *string `json:"ownerId,omitempty"`
+	// IsLoop : départ et arrivée du tracé à moins de 500 m (colonne générée
+	// `is_loop`, calculée sur la géométrie fusionnée).
+	IsLoop bool `json:"isLoop"`
 }
 
 type Detail struct {
@@ -67,13 +70,14 @@ func NewPgStore(pool *pgxpool.Pool) *PgStore { return &PgStore{pool: pool} }
 const summaryColumns = `t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 	t.duration_est_min, t.effort_level,
 	ST_Y(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))),
-	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))), t.visibility, t.owner_id`
+	ST_X(ST_StartPoint(ST_GeometryN(t.geom_simplified, 1))), t.visibility, t.owner_id,
+	t.is_loop`
 
 func scanSummary(row pgx.Rows, withDistance bool) (Summary, error) {
 	var s Summary
 	dest := []any{&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM, &s.AscentM,
 		&s.DurationEstMin, &s.EffortLevel, &s.StartLat, &s.StartLng, &s.Visibility,
-		&s.OwnerID}
+		&s.OwnerID, &s.IsLoop}
 	if withDistance {
 		dest = append(dest, &s.DistanceM)
 	}
@@ -220,7 +224,7 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 	var geo, profile []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
-			t.duration_est_min, t.effort_level, t.visibility, t.owner_id,
+			t.duration_est_min, t.effort_level, t.visibility, t.owner_id, t.is_loop,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
 			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
 		FROM trails t
@@ -229,7 +233,7 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 		  `+fmt.Sprintf(blockedAuthorFilter, 2),
 		slug, viewerID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
-		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID,
+		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID, &d.IsLoop,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
 		&geo, &profile, &d.EnrichmentStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -320,7 +324,7 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 		var s Summary
 		if err := rows.Scan(&s.ID, &s.Slug, &s.Name, &s.Ref, &s.LengthM,
 			&s.AscentM, &s.DurationEstMin, &s.EffortLevel,
-			&s.StartLat, &s.StartLng, &s.Visibility, &s.OwnerID, &s.SavedAt); err != nil {
+			&s.StartLat, &s.StartLng, &s.Visibility, &s.OwnerID, &s.IsLoop, &s.SavedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
