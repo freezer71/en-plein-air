@@ -52,14 +52,38 @@ const effortColorExpression: maplibregl.ExpressionSpecification = [
   EFFORT_LEVELS[3]!.bg,
 ];
 
-/** Hauteur logique (px CSS) de la capsule canvas — fixe, pleinement arrondie. */
-const PILL_HEIGHT = 22;
-const PILL_CAP_RADIUS = PILL_HEIGHT / 2;
-/** Largeur logique de la bande centrale étirable (le texte grandit dessus). */
-const PILL_STRETCH_WIDTH = 6;
-const PILL_BORDER_WIDTH = 1.5;
+/**
+ * Géométrie de la capsule canvas, en pixels PHYSIQUES de l'image — l'espace
+ * dans lequel MapLibre interprète stretchX/stretchY/content (indépendant de
+ * `pixelRatio`, qui ne fait que dire à MapLibre de l'afficher deux fois plus
+ * petit en px CSS). Capsule = rectangle central + deux demi-cercles.
+ */
 /** Netteté sur écrans retina : dessinée 2x, réduite à l'affichage par MapLibre. */
 const PILL_PIXEL_RATIO = 2;
+/** Rayon des bouts arrondis = moitié de la hauteur (capsule pleine, 11 px CSS). */
+const PILL_CAP_RADIUS = 22;
+/** Largeur de la bande centrale étirable (6 px CSS) : le texte grandit dessus. */
+const PILL_STRETCH_WIDTH = 12;
+const PILL_BORDER_WIDTH = 3;
+/**
+ * Marge intérieure autour du tracé : `ctx.stroke()` centre le liseré sur le
+ * chemin (moitié dedans, moitié dehors) — sans cette marge, la moitié
+ * extérieure sortirait du canvas et serait rognée sans anti-aliasing.
+ * >= moitié du liseré (1,5) + une marge de confort.
+ */
+const PILL_MARGIN = 4;
+/**
+ * Demi-largeur de la bande verticale étirable, centrée sur la mi-hauteur de
+ * la capsule. `icon-text-fit: "both"` recalcule TOUJOURS la hauteur de
+ * l'icône depuis la bbox du texte + padding (jamais clampée à la hauteur
+ * naturelle, vérifié dans le fitting MapLibre) : une zone stretchY couvrant
+ * toute la hauteur déformerait la courbure des capuchons à CHAQUE rendu.
+ * Réduite à une tranche fine, au niveau où le contour de la capsule est
+ * quasi plat (tangente horizontale au centre des demi-cercles), la légère
+ * variation de hauteur y reste imperceptible sans jamais toucher la
+ * courbure elle-même.
+ */
+const PILL_STRETCH_Y_HALF = 2;
 
 /**
  * Recense les fontes déclarées par les couches symbol du style courant et en
@@ -94,10 +118,15 @@ function pickTextFont(map: maplibregl.Map): string[] {
  * repeuple avant que les couches ne référencent ces images.
  */
 function addPillImages(map: maplibregl.Map): void {
-  const width = Math.round((PILL_CAP_RADIUS * 2 + PILL_STRETCH_WIDTH) * PILL_PIXEL_RATIO);
-  const height = Math.round(PILL_HEIGHT * PILL_PIXEL_RATIO);
-  const radius = height / 2;
-  const border = PILL_BORDER_WIDTH * PILL_PIXEL_RATIO;
+  const capsuleWidth = PILL_CAP_RADIUS * 2 + PILL_STRETCH_WIDTH;
+  const capsuleHeight = PILL_CAP_RADIUS * 2;
+  const width = capsuleWidth + PILL_MARGIN * 2;
+  const height = capsuleHeight + PILL_MARGIN * 2;
+  const left = PILL_MARGIN;
+  const top = PILL_MARGIN;
+  const right = width - PILL_MARGIN;
+  const bottom = height - PILL_MARGIN;
+  const radius = PILL_CAP_RADIUS;
 
   for (let level = 1; level <= 5; level += 1) {
     const id = `epa-pill-${level}`;
@@ -108,27 +137,39 @@ function addPillImages(map: maplibregl.Map): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) continue;
 
-    // Capsule pleinement arrondie : rectangle central + deux demi-cercles.
+    // Capsule pleinement arrondie, décalée de PILL_MARGIN pour laisser la
+    // place au liseré (centré sur le tracé, moitié intérieure/extérieure).
     ctx.beginPath();
-    ctx.moveTo(radius, 0);
-    ctx.lineTo(width - radius, 0);
-    ctx.arc(width - radius, radius, radius, -Math.PI / 2, Math.PI / 2);
-    ctx.lineTo(radius, height);
-    ctx.arc(radius, radius, radius, Math.PI / 2, -Math.PI / 2);
+    ctx.moveTo(left + radius, top);
+    ctx.lineTo(right - radius, top);
+    ctx.arc(right - radius, top + radius, radius, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(left + radius, bottom);
+    ctx.arc(left + radius, top + radius, radius, Math.PI / 2, -Math.PI / 2);
     ctx.closePath();
     ctx.fillStyle = EFFORT_LEVELS[level]?.bg ?? EFFORT_LEVELS[3]!.bg;
     ctx.fill();
-    ctx.lineWidth = border;
+    ctx.lineWidth = PILL_BORDER_WIDTH;
     ctx.strokeStyle = "#ffffff";
     ctx.stroke();
 
-    // Bouts arrondis exclus de l'étirement ; seule la bande centrale grandit.
-    const stretchMargin = radius;
+    // Bouts arrondis exclus de l'étirement horizontal ; seule la bande
+    // centrale grandit avec le texte.
+    const stretchXStart = left + radius;
+    const stretchXEnd = right - radius;
+    // Bande verticale étirable réduite à une tranche fine centrée sur la
+    // mi-hauteur (voir PILL_STRETCH_Y_HALF) : jamais la courbure des
+    // capuchons, qui restent à hauteur naturelle quel que soit l'étirement.
+    const midY = height / 2;
     map.addImage(id, ctx.getImageData(0, 0, width, height), {
       pixelRatio: PILL_PIXEL_RATIO,
-      stretchX: [[stretchMargin, width - stretchMargin]],
-      stretchY: [[border, height - border]],
-      content: [stretchMargin, border, width - stretchMargin, height - border],
+      stretchX: [[stretchXStart, stretchXEnd]],
+      stretchY: [[midY - PILL_STRETCH_Y_HALF, midY + PILL_STRETCH_Y_HALF]],
+      content: [
+        stretchXStart,
+        top + PILL_BORDER_WIDTH,
+        stretchXEnd,
+        bottom - PILL_BORDER_WIDTH,
+      ],
     });
   }
 }
