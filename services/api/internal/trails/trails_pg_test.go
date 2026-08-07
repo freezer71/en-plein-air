@@ -359,6 +359,39 @@ func TestGetBySlugExposesIsLoop(t *testing.T) {
 	}
 }
 
+// TestIsLoopHandlesDisjointMultiLineStringSegments couvre le cas où
+// ST_LineMerge ne parvient pas à fusionner les tronçons du tracé en un seul
+// LineString (deux tronçons disjoints qui ne se touchent nulle part) : le
+// résultat reste un MultiLineString, sur lequel ST_EndPoint renvoie NULL
+// (asymétrie avec ST_StartPoint, qui renvoie le premier point du premier
+// tronçon) — d'où l'usage de ST_GeometryN dans la migration pour ramener
+// systématiquement départ et arrivée à un LineString. Ici, départ global
+// (6.90, 45.90) et arrivée globale (6.9005, 45.9004) sont à ~50 m l'un de
+// l'autre : is_loop doit être true malgré les deux tronçons disjoints.
+func TestIsLoopHandlesDisjointMultiLineStringSegments(t *testing.T) {
+	_, pool := newTestStore(t)
+	ctx := context.Background()
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m)
+		VALUES ('boucle-deux-troncons-104', 'Boucle en deux tronçons disjoints', '',
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.92 45.91),(6.95 45.94,6.9005 45.9004))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.92 45.91),(6.95 45.94,6.9005 45.9004))', 4326), 9000)`); err != nil {
+		t.Fatalf("fixture boucle disjointe : %v", err)
+	}
+
+	var isLoop bool
+	if err := pool.QueryRow(ctx,
+		`SELECT is_loop FROM trails WHERE slug = 'boucle-deux-troncons-104'`,
+	).Scan(&isLoop); err != nil {
+		t.Fatalf("lecture is_loop : %v", err)
+	}
+	if !isLoop {
+		t.Fatalf("is_loop = false pour un MultiLineString à 2 tronçons disjoints dont "+
+			"départ/arrivée globaux sont proches (< 500 m), attendu true")
+	}
+}
+
 func TestSavedTrailsLifecycle(t *testing.T) {
 	store, pool := newTestStore(t)
 	ctx := context.Background()
