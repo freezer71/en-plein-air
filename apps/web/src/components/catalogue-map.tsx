@@ -46,13 +46,35 @@ const BBOX_FILTER_PARAMS = [
   "loop",
 ] as const;
 
-/** Extrait des searchParams les filtres actifs à relayer à la couche bbox. */
+/** Tranches numériques : mêmes clés que `parseIntParam` côté `listTrails`. */
+const BBOX_NUMERIC_PARAMS = ["lmin", "lmax", "dmin", "dmax", "amin", "amax"] as const;
+
+/** Entier lisible et ≥ 0, ou undefined (l'API rejette tout le reste en 400). */
+function parseNonNegativeIntParam(value: string | null): number | undefined {
+  if (value == null) return undefined;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+/**
+ * Extrait des searchParams les filtres actifs à relayer à la couche bbox, en
+ * les assainissant comme `listTrails` (api.ts) : une URL bricolée ne doit pas
+ * figer la couche carte sur un 400 silencieux alors que la liste s'affiche.
+ * Tranches numériques → entier ≥ 0 sinon omises ; `loop` relayé seulement si
+ * exactement "true" ; `q`/`effort` passés tels quels (pas de contrainte de
+ * format côté API).
+ */
 function bboxFiltersFrom(params: { get(name: string): string | null }): BBoxFilters {
   const filters: BBoxFilters = {};
-  for (const key of BBOX_FILTER_PARAMS) {
-    const value = params.get(key);
-    if (value) filters[key] = value;
+  const q = params.get("q");
+  if (q) filters.q = q;
+  const effort = params.get("effort");
+  if (effort) filters.effort = effort;
+  for (const key of BBOX_NUMERIC_PARAMS) {
+    const parsed = parseNonNegativeIntParam(params.get(key));
+    if (parsed !== undefined) filters[key] = String(parsed);
   }
+  if (params.get("loop") === "true") filters.loop = "true";
   return filters;
 }
 
