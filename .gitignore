@@ -48,3 +48,4 @@ apps/mobile/build-*.ipa
 # Captures de vérification ad hoc à la racine (scratch). Les captures de
 # référence Maestro versionnées vivent dans apps/mobile/maestro/shots/.
 /shots/
+.vercel

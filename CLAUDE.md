@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 En Plein Air — app de rando & bivouac en France : catalogue de sentiers issu d'OSM, guidage GPS consultable hors-ligne, météo montagne. V1 100 % française (routes, UI, commentaires, logs, messages d'erreur : tout est en français).
 
 Décisions d'architecture actées :
-- Backend Go **monolithe** déployé sur VPS (`deploy/` : Docker Compose + Caddy). Pas de microservices.
-- Supabase = **Postgres+PostGIS managé uniquement** (UE). L'API Go en est le **seul client** — jamais d'accès direct DB depuis les fronts, pas de client Supabase JS.
+- Backend Go **monolithe** déployé sur **Railway** (guide : `deploy/RAILWAY.md` ; l'alternative VPS Docker Compose + Caddy reste dans `deploy/`). Pas de microservices.
+- **Postgres+PostGIS hébergé sur Railway** (service dédié avec volume, région UE — Amsterdam). L'API Go en est le **seul client** — jamais d'accès direct DB depuis les fronts.
 - Auth **maison** (JWT + refresh tokens), pas de service tiers.
 
 Le monorepo contient deux mondes disjoints :
@@ -117,4 +117,10 @@ Deux jobs sur push `main` et toute PR :
 - `ts` : `pnpm install --frozen-lockfile` → fraîcheur de `schema.d.ts` (voir « Règle critique ») → `pnpm typecheck` → `pnpm test`.
 - `go` : service PostGIS → `go vet ./...` → `go test ./...` (avec `TEST_DATABASE_URL`) → `docker build`.
 
-Le déploiement VPS (push d'image + compose up en SSH) n'est pas encore automatisé — `deploy/` contient le Compose + Caddyfile cibles.
+## Déploiement (prod)
+
+- **API : Railway** — projet « En Plein Air », service `en-plein-air` (déployé depuis GitHub, Root Directory `services/api`, build Dockerfile piloté par `services/api/railway.toml`, migrations goose appliquées en `preDeployCommand`) + service `postgis`. Détails et premier déploiement : `deploy/RAILWAY.md`.
+- **Domaines API** : `https://api.enpleinair.koumalabs.org` (custom, CNAME Cloudflare en DNS-only vers l'edge Railway) et `https://en-plein-air-production.up.railway.app` (domaine de service, utile en secours). Si l'edge Railway ressert un jour le certificat wildcard `*.up.railway.app` à la place du cert du domaine custom (désync connue), forcer la resynchronisation : `railway domain update <domaine> --port 8081` puis `--port 8080`.
+- **Web : Vercel** — projet `en-plein-air` (racine `apps/web`) ; `EPA_API_URL` et `NEXT_PUBLIC_EPA_API_URL` pointent `https://api.enpleinair.koumalabs.org/v1`. Site : `https://enpleinair.koumalabs.org`.
+- **DNS** : zone `koumalabs.org` chez Cloudflare (enregistrements en DNS-only, pas de proxy).
+- Le déploiement n'est pas déclenché par la CI : Railway build sur push GitHub, Vercel idem ; `deploy/` garde aussi le Compose + Caddyfile de l'alternative VPS.
