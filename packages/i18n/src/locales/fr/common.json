@@ -259,6 +259,7 @@
     "title": "Sentiers",
     "nearYou": "Autour de Chamonix",
     "nearMe": "Autour de vous",
+    "inThisArea": "Dans cette zone",
     "empty": "Aucun sentier ne correspond à ces filtres.",
     "loadError": "Impossible de charger les sentiers.",
     "retry": "Réessayer",

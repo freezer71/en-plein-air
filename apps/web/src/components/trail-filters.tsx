@@ -42,7 +42,9 @@ export function TrailFilters() {
   const selected = new Set(
     (params.get("effort") ?? "").split(",").filter(Boolean).map(Number),
   );
-  const nearMe = params.has("near") && !params.has("lieu");
+  // « Autour de moi » n'est actif que si near vient bien de la géolocalisation :
+  // ni d'un lieu choisi (lieu), ni de la carte (radius, écrit par elle seule).
+  const nearMe = params.has("near") && !params.has("lieu") && !params.has("radius");
   const lieu = params.get("lieu");
   // Choisir un lieu vide le champ (setSearch("")) : sans ce drapeau, l'effet
   // débouncé re-synchroniserait q avec des params périmés (?q=…) et
@@ -99,7 +101,7 @@ export function TrailFilters() {
 
   function toggleNearMe() {
     if (nearMe) {
-      navigate({ near: null });
+      navigate({ near: null, radius: null });
       return;
     }
     navigator.geolocation?.getCurrentPosition(
@@ -107,8 +109,10 @@ export function TrailFilters() {
         navigate({
           near: `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`,
           lieu: null,
+          // radius appartient à la carte : un near posé ici repart sans borne.
+          radius: null,
         }),
-      () => navigate({ near: null, lieu: null }),
+      () => navigate({ near: null, lieu: null, radius: null }),
       { timeout: 8000 },
     );
   }
@@ -122,6 +126,8 @@ export function TrailFilters() {
       q: null,
       near: `${place.lat.toFixed(5)},${place.lng.toFixed(5)}`,
       lieu: place.label,
+      // radius appartient à la carte : un lieu nommé repart sans borne.
+      radius: null,
     });
   }
 

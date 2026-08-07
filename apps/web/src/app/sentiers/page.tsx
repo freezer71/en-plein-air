@@ -6,6 +6,7 @@ import { Pagination } from "@/components/pagination";
 import { TrailCard } from "@/components/trail-card";
 import { TrailFilters } from "@/components/trail-filters";
 import { listTrails } from "@/lib/api";
+import { t } from "@/lib/i18n";
 
 export const metadata: Metadata = {
   title: "Sentiers de randonnée — En Plein Air",
@@ -20,17 +21,26 @@ interface Props {
     effort?: string;
     near?: string;
     lieu?: string;
+    radius?: string;
     page?: string;
   }>;
 }
 
 export default async function SentiersPage({ searchParams }: Props) {
-  const { q, effort, near, lieu, page: pageRaw } = await searchParams;
+  const { q, effort, near, lieu, radius, page: pageRaw } = await searchParams;
   const page = Math.max(1, Number.parseInt(pageRaw ?? "1", 10) || 1);
-  const { trails, nextOffset } = await listTrails({ q, effort, near }, page);
+  const { trails, nextOffset } = await listTrails({ q, effort, near, radius }, page);
 
+  // `radius` n'est écrit que par la carte (sync carte→liste) : sa présence
+  // signifie que la liste reflète la vue courante, pas un lieu nommé.
   const subtitle =
-    near && lieu ? `Autour de ${lieu}` : near ? "Autour de vous" : "Autour de Chamonix";
+    near && radius
+      ? t("trails.inThisArea")
+      : near && lieu
+        ? `Autour de ${lieu}`
+        : near
+          ? "Autour de vous"
+          : "Autour de Chamonix";
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
@@ -73,10 +83,13 @@ export default async function SentiersPage({ searchParams }: Props) {
             ))}
           </ul>
         )}
-        {/* Carte façon Airbnb : collante à droite sur grand écran. */}
+        {/* Carte façon Airbnb : collante à droite sur grand écran.
+            Suspense : exigé par le useSearchParams de la sync carte→liste. */}
         <div className="hidden lg:block">
           <div className="sticky top-24 h-[calc(100vh-8rem)]">
-            <CatalogueMap trails={trails} />
+            <Suspense>
+              <CatalogueMap trails={trails} />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -84,7 +97,7 @@ export default async function SentiersPage({ searchParams }: Props) {
       <Pagination
         page={page}
         hasNext={nextOffset != null}
-        searchParams={{ q, effort, near, lieu }}
+        searchParams={{ q, effort, near, lieu, radius }}
       />
     </main>
   );

@@ -17,18 +17,30 @@ export interface TrailFilters {
   effort?: string;
   /** Position « lat,lng » ; Chamonix par défaut. */
   near?: string;
+  /**
+   * Rayon en mètres autour de `near` — écrit uniquement par la carte
+   * (sync carte→liste). Ignoré sans `near` explicite : borner la position
+   * par défaut n'aurait pas de sens.
+   */
+  radius?: string;
 }
 
 /** Taille de page du catalogue (grilles 2 colonnes → rangées pleines). */
 export const PAGE_SIZE = 24;
 
 export async function listTrails(filters: TrailFilters = {}, page = 1) {
+  // NaN (radius absent, illisible ou near manquant) = paramètre omis.
+  const radius =
+    filters.near && filters.radius
+      ? Number.parseInt(filters.radius, 10)
+      : Number.NaN;
   const res = await api.GET("/trails", {
     params: {
       query: {
         near: filters.near ?? DEFAULT_NEAR,
         ...(filters.q ? { q: filters.q } : {}),
         ...(filters.effort ? { effort: filters.effort } : {}),
+        ...(Number.isFinite(radius) ? { radius } : {}),
         limit: PAGE_SIZE,
         ...(page > 1 ? { offset: (page - 1) * PAGE_SIZE } : {}),
       },

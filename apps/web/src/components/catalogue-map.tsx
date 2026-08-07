@@ -3,9 +3,10 @@
 import type * as GeoJSON from "geojson";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { iconSvgMarkup } from "@epa/core";
+import { haversineDistance, iconSvgMarkup } from "@epa/core";
 
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
@@ -21,6 +22,13 @@ export interface MapTrail extends TrailCardData {
 const API_URL =
   process.env.NEXT_PUBLIC_EPA_API_URL ?? "http://localhost:8781/v1";
 
+/** Attente après le dernier geste avant d'écrire l'URL (la liste suit). */
+const MOVEEND_DEBOUNCE_MS = 600;
+
+/** Bornes du rayon envoyé à l'API (mêmes clamps que le serveur). */
+const RADIUS_MIN_M = 1_000;
+const RADIUS_MAX_M = 100_000;
+
 /**
  * Carte du catalogue façon Airbnb : marqueurs-pilules (kilométrage, couleur
  * = difficulté) au départ de chaque sentier ; le tracé n'est chargé et
@@ -28,17 +36,33 @@ const API_URL =
  *
  * La carte est créée UNE SEULE FOIS (effet []) ; les changements de `trails`
  * sont appliqués impérativement à l'instance existante (effet [trails]).
- * POURQUOI : la synchronisation carte→liste écrira l'URL au `moveend` ; si la
+ * POURQUOI : la synchronisation carte→liste écrit l'URL au `moveend` ; si la
  * carte était recréée à chaque nouvelle réponse SSR, chaque recréation
  * referait un fitBounds → moveend → écriture d'URL → navigation SSR →
  * nouvelles props `trails` → recréation… boucle infinie. Ici une réponse SSR
  * ne touche que les données, jamais la caméra (fitBounds au premier lot
  * seulement).
+ *
+ * Sync carte→liste : au `moveend` d'un geste utilisateur (e.originalEvent
+ * présent), débounce 600 ms puis écriture de `near` (centre) + `radius`
+ * (demi-diagonale de la vue, clampée) dans l'URL — la liste SSR suit. La
+ * garde `lastAppliedNear` rend la boucle de rechargement impossible : un
+ * `near` que la carte vient d'écrire (ou vient d'appliquer via `easeTo`)
+ * n'est jamais ré-appliqué ni ré-écrit.
  */
 export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   const container = useRef<HTMLDivElement>(null);
   const trailsRef = useRef(trails);
   trailsRef.current = trails;
+
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // Lecture toujours fraîche des params : le callback débouncé capturerait
+  // sinon les searchParams du rendu où il a été armé — une écriture pendant la
+  // fenêtre repartirait d'une URL périmée (même piège que trail-filters.tsx).
+  const paramsRef = useRef(searchParams);
+  paramsRef.current = searchParams;
 
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -47,12 +71,60 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   // Premier fitBounds effectué ? Après lui, la caméra appartient à
   // l'utilisateur : plus aucun recadrage automatique.
   const initialFitDone = useRef(false);
+  // Dernier couple near/radius dont la carte est déjà à jour (écrit par elle
+  // ou appliqué par easeTo). Initialisé au near de l'URL au montage : un
+  // chargement direct de /sentiers?near=… ne déclenche pas de recentrage.
+  const lastAppliedNear = useRef<{ near: string; radius: string | null } | null>(
+    searchParams.get("near")
+      ? { near: searchParams.get("near")!, radius: searchParams.get("radius") }
+      : null,
+  );
+  const moveDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Génération de la liste affichée : incrémentée à chaque applyTrails pour
+  // invalider les fetchs de tracé encore en vol (voir selectTrail).
+  const selectionGeneration = useRef(0);
+
+  /**
+   * Écrit la vue courante dans l'URL : near = centre, radius = demi-diagonale
+   * de la vue (clampée aux bornes serveur). `lieu` et `page` sont purgés
+   * (la zone n'est plus un lieu nommé, et tout changement repart en page 1) ;
+   * les autres params sont conservés.
+   */
+  const syncUrlToView = (map: maplibregl.Map) => {
+    const center = map.getCenter().wrap();
+    const bounds = map.getBounds();
+    const halfDiagonal =
+      haversineDistance(
+        { lat: bounds.getSouth(), lng: bounds.getWest() },
+        { lat: bounds.getNorth(), lng: bounds.getEast() },
+      ) / 2;
+    const radius = String(
+      Math.round(Math.min(RADIUS_MAX_M, Math.max(RADIUS_MIN_M, halfDiagonal))),
+    );
+    const near = `${center.lat.toFixed(5)},${center.lng.toFixed(5)}`;
+
+    // Garde d'idempotence : vue déjà reflétée dans l'URL → no-op.
+    const last = lastAppliedNear.current;
+    if (last && last.near === near && last.radius === radius) return;
+    lastAppliedNear.current = { near, radius };
+
+    const next = new URLSearchParams(paramsRef.current.toString());
+    next.set("near", near);
+    next.set("radius", radius);
+    next.delete("lieu");
+    next.delete("page");
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+  };
 
   /** Applique impérativement une page de sentiers à la carte existante. */
   const applyTrails = (next: MapTrail[]) => {
     const map = mapRef.current;
     const popup = popupRef.current;
     if (!map || !popup) return;
+
+    // Invalide les fetchs de tracé lancés pour la liste précédente : leur
+    // setData tardif redessinerait un tracé fantôme après le nettoyage.
+    selectionGeneration.current += 1;
 
     // Parité avec l'ancien comportement (carte recréée) : la sélection en
     // cours ne survit pas à un changement de page de résultats.
@@ -63,7 +135,7 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
     selected?.setData({ type: "FeatureCollection", features: [] });
 
     markersRef.current.forEach((m) => m.remove());
-    markersRef.current = buildMarkers(map, popup, next);
+    markersRef.current = buildMarkers(map, popup, next, selectionGeneration);
 
     // Les sentiers en pilule sortent de la couche d'emprise (dédup par id).
     layerRef.current?.setExcludeIds(new Set(next.map((t) => t.id)));
@@ -104,10 +176,25 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
       const layer = new TrailsBBoxLayer({
         excludeIds: new Set<string>(),
         onPick: (t) => {
-          void selectTrail(map, popup, t as MapTrail);
+          void selectTrail(map, popup, t as MapTrail, selectionGeneration);
         },
       });
       map.addControl(layer);
+
+      // Sync carte→liste : seuls les gestes utilisateur portent un
+      // originalEvent — les mouvements programmatiques (fitBounds initial,
+      // easeTo de recentrage) ne réécrivent jamais l'URL.
+      map.on("moveend", (e) => {
+        if (!e.originalEvent) return;
+        // Dès le premier geste, la caméra appartient à l'utilisateur : plus
+        // aucun recadrage automatique, même si le fitBounds initial n'a pas
+        // encore eu de lot géolocalisé à cadrer.
+        initialFitDone.current = true;
+        if (moveDebounce.current) clearTimeout(moveDebounce.current);
+        moveDebounce.current = setTimeout(() => {
+          syncUrlToView(map);
+        }, MOVEEND_DEBOUNCE_MS);
+      });
 
       // "style.load" refire à chaque bascule de fond : la couche de sélection
       // est recréée (le tracé affiché est perdu, un clic le recharge).
@@ -145,6 +232,8 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
 
     return () => {
       clearTimeout(deferred);
+      if (moveDebounce.current) clearTimeout(moveDebounce.current);
+      moveDebounce.current = null;
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current?.remove();
@@ -161,6 +250,35 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
   useEffect(() => {
     applyTrails(trails);
   }, [trails]);
+
+  // Effet 3 — recentrage externe : un near que la carte n'a PAS écrit (lieu
+  // choisi dans la recherche, « autour de moi ») recentre la caméra. Le near
+  // écrit par syncUrlToView est déjà mémorisé → aucun mouvement en retour.
+  const nearParam = searchParams.get("near");
+  useEffect(() => {
+    if (!nearParam) {
+      // near retiré par les filtres : lever la garde pour que le prochain
+      // geste réécrive l'URL même à vue identique.
+      lastAppliedNear.current = null;
+      return;
+    }
+    if (nearParam === lastAppliedNear.current?.near) return;
+
+    const [latRaw, lngRaw] = nearParam.split(",");
+    const lat = Number.parseFloat(latRaw ?? "");
+    const lng = Number.parseFloat(lngRaw ?? "");
+    const map = mapRef.current;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !map) return;
+
+    lastAppliedNear.current = {
+      near: nearParam,
+      radius: paramsRef.current.get("radius"),
+    };
+    // La caméra est désormais positionnée : le prochain lot de sentiers ne
+    // doit pas la voler avec un fitBounds.
+    initialFitDone.current = true;
+    map.easeTo({ center: [lng, lat], zoom: 11 });
+  }, [nearParam]);
 
   return (
     <div
@@ -179,6 +297,7 @@ function buildMarkers(
   map: maplibregl.Map,
   popup: maplibregl.Popup,
   trails: MapTrail[],
+  generation: { readonly current: number },
 ): maplibregl.Marker[] {
   return trails
     .filter((t) => t.startLat != null && t.startLng != null)
@@ -200,7 +319,7 @@ function buildMarkers(
       ].join(";");
 
       pill.addEventListener("click", () => {
-        void selectTrail(map, popup, trail);
+        void selectTrail(map, popup, trail, generation);
       });
 
       return new maplibregl.Marker({ element: pill })
@@ -235,6 +354,9 @@ async function selectTrail(
   map: maplibregl.Map,
   popup: maplibregl.Popup,
   trail: MapTrail,
+  // Génération de liste au moment du clic : si applyTrails est passé entre le
+  // clic et la réponse, le tracé arrivé trop tard n'est pas dessiné.
+  generation: { readonly current: number },
 ) {
   const stats = [
     `${(trail.lengthM / 1000).toFixed(1)} km`,
@@ -259,10 +381,14 @@ async function selectTrail(
     .addTo(map);
 
   // Tracé chargé au clic uniquement.
+  const requestedGeneration = generation.current;
   try {
     const res = await fetch(`${API_URL}/trails/${trail.slug}`);
     if (!res.ok) return;
     const detail = (await res.json()) as { geometry: GeoJSON.Geometry };
+    // La liste a été rechargée pendant le fetch : la sélection a été nettoyée,
+    // dessiner maintenant afficherait un tracé fantôme.
+    if (generation.current !== requestedGeneration) return;
     const source = map.getSource("selected") as maplibregl.GeoJSONSource | undefined;
     source?.setData({
       type: "Feature",
