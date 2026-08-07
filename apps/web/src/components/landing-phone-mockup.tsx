@@ -33,8 +33,10 @@ const CONTOUR_PATHS = [
   "M -20 490 C 70 470 122 524 192 514 S 282 462 300 472",
 ];
 
-/** Un tour complet du puck (s) et longueur fictive du sentier (km). */
+/** Temps de marche du puck sur un tour (s) et longueur fictive du sentier (km). */
 const LOOP_S = 16;
+/** Pause du puck à chaque marqueur (s). */
+const PAUSE_S = 1.4;
 const TRAIL_KM = 5.6;
 /** Position du puck quand la boucle est coupée (reduced motion). */
 const STATIC_PROGRESS = 0.4;
@@ -52,10 +54,24 @@ const MARKERS = [
   icon: UiIconName;
 }[];
 
+/** Keyframes de la boucle : chaque marqueur dupliqué = arrêt du puck. */
+const LOOP_VALUES = [0, ...MARKERS.flatMap(({ at }) => [at, at]), 1];
+const LOOP_DURATION_S = LOOP_S + MARKERS.length * PAUSE_S;
+const LOOP_TIMES = LOOP_VALUES.map((v, i) => {
+  const pausesEcoulees = Math.floor(i / 2);
+  return (v * LOOP_S + pausesEcoulees * PAUSE_S) / LOOP_DURATION_S;
+});
+/** Décélère à l'approche d'un marqueur, réaccélère au départ ; les segments
+    de pause (valeurs identiques) sont sans effet. */
+const LOOP_EASE = LOOP_VALUES.slice(1).map((_, i) =>
+  i % 2 === 0 ? ("easeInOut" as const) : ("linear" as const),
+);
+
 /**
  * Mockup de téléphone : l'écran de guidage de l'app. Le puck parcourt le
  * tracé en boucle (progression motion + getPointAtLength : géométrie exacte),
- * chaque marqueur « réagit » à son passage et la distance restante décompte.
+ * s'arrête un instant sur chaque marqueur — qui « réagit » à son passage —
+ * et la distance restante décompte.
  */
 export function LandingPhoneMockup() {
   const reduce = useReducedMotion();
@@ -101,9 +117,10 @@ export function LandingPhoneMockup() {
     }
     if (!inView) return undefined;
     progress.set(0);
-    const controls = animate(progress, [0, 1], {
-      duration: LOOP_S,
-      ease: "linear",
+    const controls = animate(progress, LOOP_VALUES, {
+      duration: LOOP_DURATION_S,
+      times: LOOP_TIMES,
+      ease: LOOP_EASE,
       repeat: Infinity,
     });
     return () => controls.stop();
