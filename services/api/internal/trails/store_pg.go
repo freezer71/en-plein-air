@@ -112,6 +112,28 @@ type BBox struct {
 	MinLng, MinLat, MaxLng, MaxLat float64
 }
 
+// IntRange borne une dimension numérique du sentier (longueur en mètres,
+// durée en minutes, dénivelé en mètres D+). Min/Max à 0 = sans borne sur ce
+// côté. Une borne NULL en base (durée, dénivelé : colonnes nullable) est
+// naturellement exclue dès qu'un filtre borné est actif sur cette
+// dimension — une comparaison SQL avec NULL n'est ni vraie ni fausse.
+type IntRange struct {
+	Min, Max int
+}
+
+// dimensionFilter ajoute au WHERE les filtres dimensionnels (longueur,
+// durée, dénivelé, boucle). Les 7 index (chacun réutilisé deux fois via la
+// notation `%[n]d`) reçoivent dans l'ordre : lenMin, lenMax, durMin, durMax,
+// ascMin, ascMax, loop. `loop` est un `*bool` nil ⇒ NULL côté pgx ⇒ filtre
+// indifférent.
+const dimensionFilter = `AND ($%[1]d = 0 OR t.length_m >= $%[1]d)
+	  AND ($%[2]d = 0 OR t.length_m <= $%[2]d)
+	  AND ($%[3]d = 0 OR t.duration_est_min >= $%[3]d)
+	  AND ($%[4]d = 0 OR t.duration_est_min <= $%[4]d)
+	  AND ($%[5]d = 0 OR t.ascent_m >= $%[5]d)
+	  AND ($%[6]d = 0 OR t.ascent_m <= $%[6]d)
+	  AND ($%[7]d::boolean IS NULL OR t.is_loop = $%[7]d)`
+
 // bboxLimit plafonne le mode carte : assez pour peupler un viewport,
 // assez peu pour borner le coût quel que soit le dézoom.
 const bboxLimit = 250
@@ -130,6 +152,12 @@ type ListParams struct {
 	// BBox : mode carte — remplace near/limit/offset (plafond bboxLimit,
 	// tri par longueur décroissante, pas de pagination).
 	BBox *BBox
+	// Length/Duration/Ascent : filtres dimensionnels (0 = sans borne sur
+	// chaque côté). Loop filtre sur `is_loop` ; nil = indifférent.
+	Length   IntRange
+	Duration IntRange
+	Ascent   IntRange
+	Loop     *bool
 }
 
 // normalize applique défauts et bornes. Appelée par le handler (qui a besoin
@@ -148,9 +176,11 @@ func (p ListParams) normalize() ListParams {
 }
 
 // List recherche des sentiers : triés par distance quand `Near` est fourni
-// (borné à `RadiusM` si non nul), sinon par nom ; filtrés par nom (`Q`) et
-// par niveaux d'effort (`Efforts`, vide = tous). Le tri est stable (`id` en
-// départage) pour que la pagination par `Offset` ne saute ni ne double rien.
+// (borné à `RadiusM` si non nul), sinon par nom ; filtrés par nom (`Q`), par
+// niveaux d'effort (`Efforts`, vide = tous) et par les filtres dimensionnels
+// (`Length`/`Duration`/`Ascent`/`Loop`, voir dimensionFilter). Le tri est
+// stable (`id` en départage) pour que la pagination par `Offset` ne saute ni
+// ne double rien.
 func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 	p = p.normalize()
 	var rows pgx.Rows
@@ -165,9 +195,12 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 			  AND (COALESCE(cardinality($2::int[]), 0) = 0 OR t.effort_level = ANY($2::int[]))
 			  AND ST_Intersects(t.geom_simplified, ST_MakeEnvelope($3, $4, $5, $6, 4326))
 			  `+fmt.Sprintf(blockedAuthorFilter, 7)+`
+			  `+fmt.Sprintf(dimensionFilter, 8, 9, 10, 11, 12, 13, 14)+`
 			ORDER BY t.length_m DESC, t.id
 			LIMIT `+strconv.Itoa(bboxLimit),
-			p.Q, p.Efforts, b.MinLng, b.MinLat, b.MaxLng, b.MaxLat, p.ViewerID)
+			p.Q, p.Efforts, b.MinLng, b.MinLat, b.MaxLng, b.MaxLat, p.ViewerID,
+			p.Length.Min, p.Length.Max, p.Duration.Min, p.Duration.Max,
+			p.Ascent.Min, p.Ascent.Max, p.Loop)
 	} else if p.Near != nil {
 		// Le filtre ST_DWithin en geography (mètres vrais) ne profite pas de
 		// trails_geom_idx (geometry), mais le scan reste piloté par le KNN
@@ -184,10 +217,12 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 			  AND ($5 = 0 OR ST_DWithin(t.geom_simplified::geography,
 					ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $5))
 			  `+fmt.Sprintf(blockedAuthorFilter, 8)+`
+			  `+fmt.Sprintf(dimensionFilter, 9, 10, 11, 12, 13, 14, 15)+`
 			ORDER BY t.geom_simplified <-> ST_SetSRID(ST_MakePoint($1, $2), 4326), t.id
 			LIMIT $6 OFFSET $7`,
 			p.Near.Lng, p.Near.Lat, p.Q, p.Efforts, p.RadiusM, p.Limit, p.Offset,
-			p.ViewerID)
+			p.ViewerID, p.Length.Min, p.Length.Max, p.Duration.Min, p.Duration.Max,
+			p.Ascent.Min, p.Ascent.Max, p.Loop)
 	} else {
 		rows, err = s.pool.Query(ctx, `
 			SELECT `+summaryColumns+`
@@ -196,9 +231,12 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 			  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%')
 			  AND (COALESCE(cardinality($2::int[]), 0) = 0 OR t.effort_level = ANY($2::int[]))
 			  `+fmt.Sprintf(blockedAuthorFilter, 5)+`
+			  `+fmt.Sprintf(dimensionFilter, 6, 7, 8, 9, 10, 11, 12)+`
 			ORDER BY t.name, t.id
 			LIMIT $3 OFFSET $4`,
-			p.Q, p.Efforts, p.Limit, p.Offset, p.ViewerID)
+			p.Q, p.Efforts, p.Limit, p.Offset, p.ViewerID,
+			p.Length.Min, p.Length.Max, p.Duration.Min, p.Duration.Max,
+			p.Ascent.Min, p.Ascent.Max, p.Loop)
 	}
 	if err != nil {
 		return nil, err

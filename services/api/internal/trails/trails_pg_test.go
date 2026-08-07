@@ -193,6 +193,165 @@ func TestListFiltersByEffort(t *testing.T) {
 	}
 }
 
+// TestListFiltersByLength vérifie le filtre `Length` (min et max) sur les
+// trois branches SQL de List (sans critère géo, near, bbox) : c'est là que
+// le recalage des index `$n` se joue, d'où la répétition explicite.
+func TestListFiltersByLength(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	near := &Near{Lat: 45.92, Lng: 6.87}
+	bbox := &BBox{MinLng: 6.5, MinLat: 45.8, MaxLng: 7.0, MaxLat: 46.2}
+
+	branches := []struct {
+		name  string
+		build func(l IntRange) ListParams
+	}{
+		{"sans", func(l IntRange) ListParams { return ListParams{Length: l, Limit: 10} }},
+		{"near", func(l IntRange) ListParams { return ListParams{Near: near, Length: l, Limit: 10} }},
+		{"bbox", func(l IntRange) ListParams { return ListParams{BBox: bbox, Length: l} }},
+	}
+
+	for _, b := range branches {
+		// lmin=5000 : exclut le Balcon (2 500 m), garde le Tour des Fiz (14 000 m).
+		min, err := store.List(ctx, b.build(IntRange{Min: 5_000}))
+		if err != nil {
+			t.Fatalf("%s lmin=5000 : %v", b.name, err)
+		}
+		if len(min) != 1 || min[0].Slug != "tour-des-fiz-102" {
+			t.Fatalf("%s lmin=5000 : %+v", b.name, min)
+		}
+
+		// lmax=5000 : garde le Balcon, exclut le Tour des Fiz.
+		max, err := store.List(ctx, b.build(IntRange{Max: 5_000}))
+		if err != nil {
+			t.Fatalf("%s lmax=5000 : %v", b.name, err)
+		}
+		if len(max) != 1 || max[0].Slug != "balcon-de-chamonix-101" {
+			t.Fatalf("%s lmax=5000 : %+v", b.name, max)
+		}
+
+		// Sans borne (0) : les deux, comportement historique.
+		all, err := store.List(ctx, b.build(IntRange{}))
+		if err != nil || len(all) != 2 {
+			t.Fatalf("%s sans borne : %+v, %v", b.name, all, err)
+		}
+	}
+}
+
+// TestListFiltersByDurationExcludesNull couvre le cas d'une durée inconnue
+// en base (traces GPX importées sans estimation) : un sentier à
+// `duration_est_min` NULL doit être exclu dès qu'un filtre borné sur la
+// durée est actif (comparaison SQL avec NULL, ni vraie ni fausse), qu'il
+// soit filtré par `dmin` ou `dmax`. La branche `near` est exercée ici pour
+// vérifier le recalage des index sur cette branche également.
+func TestListFiltersByDurationExcludesNull(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+	near := &Near{Lat: 45.92, Lng: 6.87}
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m, ascent_m)
+		VALUES ('sentier-duree-inconnue-105', 'Sentier durée inconnue', '',
+			ST_GeomFromText('MULTILINESTRING((6.80 45.80,6.81 45.81))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.80 45.80,6.81 45.81))', 4326), 3000, 200)`); err != nil {
+		t.Fatalf("fixture durée inconnue : %v", err)
+	}
+
+	// Sans filtre durée : les trois sentiers, y compris celui à durée NULL.
+	all, err := store.List(ctx, ListParams{Limit: 10})
+	if err != nil || len(all) != 3 {
+		t.Fatalf("sans filtre durée : %+v, %v", all, err)
+	}
+
+	// dmax=120 : le Balcon (90 min) passe, le Tour des Fiz (420 min) et le
+	// sentier à durée NULL sont exclus.
+	short, err := store.List(ctx, ListParams{Duration: IntRange{Max: 120}, Limit: 10})
+	if err != nil {
+		t.Fatalf("List dmax=120 : %v", err)
+	}
+	if len(short) != 1 || short[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("dmax=120 : %+v", short)
+	}
+
+	// dmin=400, branche near : seul le Tour des Fiz (420 min) passe, le
+	// sentier à durée NULL reste exclu.
+	long, err := store.List(ctx, ListParams{Near: near, Duration: IntRange{Min: 400}, Limit: 10})
+	if err != nil {
+		t.Fatalf("List near dmin=400 : %v", err)
+	}
+	if len(long) != 1 || long[0].Slug != "tour-des-fiz-102" {
+		t.Fatalf("near dmin=400 : %+v", long)
+	}
+}
+
+// TestListFiltersByAscent vérifie le filtre `Ascent` (min et max), y
+// compris sur la branche bbox pour couvrir le recalage des index sur cette
+// branche.
+func TestListFiltersByAscent(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	bbox := &BBox{MinLng: 6.5, MinLat: 45.8, MaxLng: 7.0, MaxLat: 46.2}
+
+	// amax=500 : le Balcon (300 m D+) passe, le Tour des Fiz (1 200 m) exclu.
+	low, err := store.List(ctx, ListParams{Ascent: IntRange{Max: 500}, Limit: 10})
+	if err != nil {
+		t.Fatalf("List amax=500 : %v", err)
+	}
+	if len(low) != 1 || low[0].Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("amax=500 : %+v", low)
+	}
+
+	// amin=1000, branche bbox : seul le Tour des Fiz passe.
+	high, err := store.List(ctx, ListParams{BBox: bbox, Ascent: IntRange{Min: 1_000}})
+	if err != nil {
+		t.Fatalf("List bbox amin=1000 : %v", err)
+	}
+	if len(high) != 1 || high[0].Slug != "tour-des-fiz-102" {
+		t.Fatalf("bbox amin=1000 : %+v", high)
+	}
+}
+
+// TestListFiltersByLoop réutilise le pattern de fixture de
+// TestListExposesIsLoop (sentier fermé inséré dans le test) pour vérifier
+// le filtre `Loop` : `nil` = indifférent, `&true`/`&false` filtrent sur
+// `is_loop`. La branche near est exercée pour couvrir son recalage d'index.
+func TestListFiltersByLoop(t *testing.T) {
+	store, pool := newTestStore(t)
+	ctx := context.Background()
+	near := &Near{Lat: 45.92, Lng: 6.87}
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO trails (slug, name, description, geom, geom_simplified, length_m)
+		VALUES ('boucle-du-lac-103', 'Boucle du lac', '',
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326),
+			ST_GeomFromText('MULTILINESTRING((6.90 45.90,6.93 45.93,6.90 45.9004))', 4326), 7000)`); err != nil {
+		t.Fatalf("fixture boucle : %v", err)
+	}
+
+	trueVal, falseVal := true, false
+
+	loops, err := store.List(ctx, ListParams{Loop: &trueVal, Limit: 10})
+	if err != nil {
+		t.Fatalf("List loop=true : %v", err)
+	}
+	if len(loops) != 1 || loops[0].Slug != "boucle-du-lac-103" {
+		t.Fatalf("loop=true : %+v", loops)
+	}
+
+	open, err := store.List(ctx, ListParams{Near: near, Loop: &falseVal, Limit: 10})
+	if err != nil {
+		t.Fatalf("List near loop=false : %v", err)
+	}
+	if len(open) != 2 {
+		t.Fatalf("near loop=false : %+v", open)
+	}
+
+	all, err := store.List(ctx, ListParams{Limit: 10})
+	if err != nil || len(all) != 3 {
+		t.Fatalf("loop nil : %+v, %v", all, err)
+	}
+}
+
 func TestDetailIncludesDescription(t *testing.T) {
 	store, _ := newTestStore(t)
 	detail, err := store.GetBySlug(context.Background(), "balcon-de-chamonix-101", "")
