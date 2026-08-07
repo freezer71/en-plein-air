@@ -6,7 +6,7 @@ import type {
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { haversineDistance, type LatLng } from '@epa/core';
+import { formatKmValue, haversineDistance, type LatLng } from '@epa/core';
 import { EFFORT_LEVELS } from '@/components/effort-badge';
 import { MapControls } from '@/components/map-controls';
 import { MapStyleToggle } from '@/components/map-style-toggle';
@@ -21,7 +21,7 @@ import { useViewportTrails, type TrailSummary } from '@/features/trails/api';
 import type { ZoneBounds } from '@/features/zones/api';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { t } from '@/lib/i18n';
-import { mapStyleUrl, useMapStyle } from '@/lib/map-styles';
+import { mapLabelFont, mapStyleUrl, useMapStyle } from '@/lib/map-styles';
 
 let maplibre: typeof import('@maplibre/maplibre-react-native') | null = null;
 try {
@@ -118,7 +118,14 @@ export function ExploreMap({
         .filter((t) => !pillIds.has(t.id) && t.startLat != null && t.startLng != null)
         .map((t) => ({
           type: 'Feature' as const,
-          properties: { id: t.id, effortLevel: t.effortLevel ?? 3 },
+          properties: {
+            id: t.id,
+            effortLevel: t.effortLevel ?? 3,
+            // Précalculés pour la couche pilules (zoom ≥ 10) : même lecture
+            // que les pilules-marqueurs de la recherche (virgule française).
+            label: `${formatKmValue(t.lengthM)} km`,
+            lengthM: t.lengthM,
+          },
           geometry: {
             type: 'Point' as const,
             coordinates: [t.startLng!, t.startLat!],
@@ -219,8 +226,18 @@ export function ExploreMap({
           }}
         />
 
-        {/* Image de style pour le puck d'orientation (calque symbol ci-dessous). */}
-        <Images images={{ 'fleche-cap': require('@/assets/images/fleche-cap.png') }} />
+        {/* Images de style : puck d'orientation + 5 pilules d'effort (couche
+            symbol `viewport-trails-pills` ci-dessous, zoom serré). */}
+        <Images
+          images={{
+            'fleche-cap': require('@/assets/images/fleche-cap.png'),
+            'pilule-effort-1': require('@/assets/images/pilule-effort-1.png'),
+            'pilule-effort-2': require('@/assets/images/pilule-effort-2.png'),
+            'pilule-effort-3': require('@/assets/images/pilule-effort-3.png'),
+            'pilule-effort-4': require('@/assets/images/pilule-effort-4.png'),
+            'pilule-effort-5': require('@/assets/images/pilule-effort-5.png'),
+          }}
+        />
 
         {/* Relief ombré + tamis sombre, montés en premier → sous le tracé. */}
         <TerrainLayer />
@@ -228,8 +245,10 @@ export function ExploreMap({
         {/* Zones réglementées bivouac : au-dessus du relief, sous le tracé. */}
         <ZonesLayer bounds={regionBounds} />
 
-        {/* Sentiers de l'emprise : points colorés par effort, sous les
-            pilules. Tap → sélection comme une pilule. */}
+        {/* Sentiers de l'emprise : points colorés par effort en dessous du
+            zoom 10, pilules étiquetées « x,x km » à partir du zoom 10 (même
+            lecture que les pilules-marqueurs de la recherche). Tap →
+            sélection identique quelle que soit la couche touchée. */}
         <GeoJSONSource
           id="viewport-trails"
           data={viewportFeatures}
@@ -238,11 +257,13 @@ export function ExploreMap({
           <Layer
             id="viewport-trails-halo"
             type="circle"
+            maxzoom={10}
             paint={{ 'circle-radius': 7, 'circle-color': '#ffffff', 'circle-opacity': 0.9 }}
           />
           <Layer
             id="viewport-trails-dots"
             type="circle"
+            maxzoom={10}
             paint={{
               'circle-radius': 5,
               'circle-color': [
@@ -255,6 +276,41 @@ export function ExploreMap({
                 5, EFFORT_LEVELS[5]!.bg,
                 EFFORT_LEVELS[3]!.bg,
               ],
+            }}
+          />
+          {/* Inconditionnelle (pas le piège des `key` documenté plus bas pour
+              user-location) : cette couche est toujours montée, seul son
+              `minzoom` en contrôle l'affichage — aucune bascule de type de
+              calque à un même index d'enfant. */}
+          <Layer
+            id="viewport-trails-pills"
+            type="symbol"
+            minzoom={10}
+            layout={{
+              'icon-image': [
+                'match',
+                ['get', 'effortLevel'],
+                1, 'pilule-effort-1',
+                2, 'pilule-effort-2',
+                3, 'pilule-effort-3',
+                4, 'pilule-effort-4',
+                5, 'pilule-effort-5',
+                'pilule-effort-3',
+              ],
+              'icon-text-fit': 'both',
+              'icon-text-fit-padding': [3, 8, 3, 8],
+              'text-field': ['get', 'label'],
+              'text-size': 12,
+              'text-font': mapLabelFont(styleId),
+              // Pas de icon/text-allow-overlap : les collisions masquent des
+              // pilules plutôt que de les superposer illisibles. Les plus
+              // longs sentiers gagnent la place (mêmes têtes d'affiche qu'au
+              // dézoom, cf. web `trails-bbox-layer.ts`).
+              'symbol-sort-key': ['*', -1, ['get', 'lengthM']],
+            }}
+            paint={{
+              /* fixe : texte blanc sur capsule pleine couleur, hors thème */
+              'text-color': '#ffffff',
             }}
           />
         </GeoJSONSource>

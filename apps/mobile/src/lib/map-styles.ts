@@ -59,6 +59,21 @@ export function hasDarkVariant(id: MapStyleId): boolean {
   return MAP_STYLES[id].darkUrl != null;
 }
 
+/**
+ * Fonte des labels de la couche pilules (`viewport-trails-pills`), une par
+ * fond de carte — le glyphs server d'un style ne sait servir que SES fontes ;
+ * en demander une absente casse silencieusement le rendu du texte (aucune
+ * erreur). Contrairement au web (`pickTextFont` dans
+ * `apps/web/src/lib/trails-bbox-layer.ts`, qui scanne le style chargé), on ne
+ * peut pas introspecter le style natif ici : fontes vérifiées à la main
+ * auprès des serveurs de glyphes de chaque fournisseur (liberty et sa
+ * variante sombre servent toutes deux « Noto Sans Bold » ; Plan IGN sert
+ * « Source Sans Pro Bold »).
+ */
+export function mapLabelFont(styleId: MapStyleId): string[] {
+  return styleId === 'planIgn' ? ['Source Sans Pro Bold'] : ['Noto Sans Bold'];
+}
+
 interface MapStyleState {
   styleId: MapStyleId;
   /** Relief ombré (hillshade) affiché sous le tracé — activé par défaut. */
