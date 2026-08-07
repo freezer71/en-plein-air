@@ -10,3 +10,4 @@ export * from "./weather/index";
 export * from "./format/index";
 export * from "./outing/index";
 export * from "./theme/index";
+export * from "./trail-filters/index";
