@@ -303,3 +303,8 @@ export function EyeIcon(props: IconProps) {
 export function EyeOffIcon(props: IconProps) {
   return <Icon name="oeil-barre" {...props} />;
 }
+
+/** Grille : vue d'ensemble en cases. */
+export function GridIcon(props: IconProps) {
+  return <Icon name="grille" {...props} />;
+}

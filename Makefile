@@ -47,5 +47,5 @@ psql: ## Ouvrir un shell SQL dans la base locale
 test-integration: ## Tests Go, intégration incluse (crée la base epa_test si besoin)
 	docker compose exec -T db psql -U epa -d epa -tc "SELECT 1 FROM pg_database WHERE datname='epa_test'" | grep -q 1 \
 		|| docker compose exec -T db psql -U epa -d epa -c "CREATE DATABASE epa_test"
-	# -p 1 : les packages auth, trails et zones partagent epa_test (TRUNCATE croisés)
+	# -p 1 : les packages admin, auth, trails et zones partagent epa_test (TRUNCATE croisés)
 	cd services/api && TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -p 1 ./...

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EffortBadge } from "@/components/effort-badge";
 import { GlobeIcon, LockIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
+import { INPUT_CLASS } from "@/lib/ui-classes";
 import { api, useSession } from "@/lib/web-session";
 
 /**
@@ -116,9 +117,6 @@ function ImportForm({ onImported }: { onImported: () => void }) {
     onImported();
   };
 
-  const inputClass =
-    "w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze";
-
   return (
     <form
       onSubmit={submit}
@@ -136,7 +134,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
           />
         </label>
         <input
-          className={`${inputClass} mt-3`}
+          className={`${INPUT_CLASS} mt-3`}
           placeholder="Nom de la trace (optionnel)"
           value={name}
           onChange={(e) => setName(e.target.value)}

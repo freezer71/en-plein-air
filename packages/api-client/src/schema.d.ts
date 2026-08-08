@@ -571,7 +571,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Lister les contenus pour l'administration (catalogue et traces)
+         * @description Vue d'administration du contenu. Contrairement à GET /trails, elle distingue le catalogue (sans propriétaire) des traces importées par les utilisateurs, montre aussi les traces privées, expose l'auteur, le statut d'enrichissement et le nombre de signalements ouverts, et n'applique pas les masquages d'auteurs du modérateur. Les sentiers supprimés restent exclus.
+         */
+        get: operations["adminListTrails"];
         put?: never;
         /** Créer un sentier depuis une trace GPX (admin) */
         post: operations["adminCreateTrail"];
@@ -631,6 +635,67 @@ export interface paths {
         head?: never;
         /** Clore un signalement (traité ou rejeté) */
         patch: operations["adminUpdateReport"];
+        trace?: never;
+    };
+    "/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chiffres clés du tableau de bord d'administration */
+        get: operations["adminStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lister les comptes (recherche, pagination) */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        /** Détail d'un compte */
+        get: operations["adminGetUser"];
+        put?: never;
+        post?: never;
+        /**
+         * Supprimer définitivement un compte (droit à l'effacement)
+         * @description Même effacement que DELETE /me : la ligne du compte est supprimée et la cascade emporte identifiants, sessions, consentements, traces importées, sorties, favoris et points de repère. Attention à l'asymétrie avec DELETE /admin/trails, qui n'est qu'une suppression logique : ici les traces du compte sont détruites physiquement. Les signalements qu'il a émis survivent, détachés de leur auteur, pour que la file de modération reste exploitable. Un administrateur ne peut pas supprimer son propre compte par cette route — il utilise DELETE /me.
+         */
+        delete: operations["adminDeleteUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Changer le rôle d'un compte
+         * @description Un administrateur ne peut pas se retirer son propre rôle. Cette règle garantit à elle seule qu'il reste toujours au moins un administrateur : on ne peut retirer le rôle que d'un autre compte, le sien restant admin. Une garde en base refuse en plus la rétrogradation du dernier administrateur.
+         */
+        patch: operations["adminUpdateUserRole"];
         trace?: never;
     };
 }
@@ -737,6 +802,97 @@ export interface components {
             trailName: string;
             /** @description Le sentier visé a été supprimé (le signalement reste dans la file tant qu'il n'est pas clos). */
             trailDeleted: boolean;
+        };
+        AdminStats: {
+            trails: {
+                /** @description Sentiers du catalogue (OSM ou créés par un admin) */
+                catalogue: number;
+                /** @description Traces importées par un compte et publiées */
+                userPublished: number;
+                /** @description Traces importées restées privées */
+                userPrivate: number;
+                /** @description Traces dont l'enrichissement (eau, bivouacs) a échoué. Ne couvre pas celles restées « pending » après un redémarrage. */
+                enrichmentFailed: number;
+            };
+            users: {
+                total: number;
+                /** @description Comptes dont l'adresse email est vérifiée */
+                verified: number;
+                admins: number;
+                /** @description Inscriptions des 30 derniers jours */
+                signups30d: number;
+            };
+            reports: {
+                /** @description Signalements en attente de modération */
+                open: number;
+            };
+            trips: {
+                total: number;
+            };
+            /**
+             * Format: date-time
+             * @description Instant du calcul côté serveur — les compteurs ne sont pas mis en cache
+             */
+            generatedAt: string;
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            displayName: string;
+            /** @enum {string} */
+            role: "user" | "admin";
+            emailVerified: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Traces importées, hors traces supprimées */
+            trailsCount: number;
+            /** @description Parmi elles, celles publiées */
+            publishedTrailsCount: number;
+            tripsCount: number;
+            /** @description Signalements émis depuis ce compte */
+            reportsCount: number;
+        };
+        AdminUserDetail: components["schemas"]["AdminUser"] & {
+            /** @description Faux pour un compte créé uniquement par connexion Apple ou Google */
+            hasPassword: boolean;
+            oauthProviders: ("apple" | "google")[];
+            savedTrailsCount: number;
+        };
+        AdminTrailSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            /** @description Fournie ici parce qu'un contenu dépublié n'est plus lisible via sa fiche publique : sans elle, l'édition partirait d'un champ vide et écraserait le texte existant. */
+            description: string;
+            ref?: string;
+            lengthM: number;
+            ascentM?: number;
+            effortLevel?: number;
+            /** @enum {string} */
+            visibility: "public" | "private";
+            /**
+             * Format: uuid
+             * @description Absent pour un sentier du catalogue
+             */
+            ownerId?: string;
+            /**
+             * Format: email
+             * @description Auteur de la trace — réservé à l'administration
+             */
+            ownerEmail?: string;
+            ownerDisplayName?: string;
+            /**
+             * Format: date-time
+             * @description Date d'import (catalogue OSM, création admin ou import GPX)
+             */
+            createdAt: string;
+            /** @enum {string} */
+            enrichmentStatus: "pending" | "done" | "failed";
+            /** @description Signalements ouverts visant ce contenu */
+            openReportsCount: number;
         };
         /** @enum {string} */
         CheckpointKind: "bivouac" | "eau" | "ravitaillement" | "repos" | "vue" | "autre";
@@ -2054,6 +2210,44 @@ export interface operations {
             400: components["responses"]["Error"];
         };
     };
+    adminListTrails: {
+        parameters: {
+            query?: {
+                /** @description « catalogue » : sentiers OSM ou créés par un administrateur (sans propriétaire). « utilisateurs » : traces importées par un compte. */
+                source?: "catalogue" | "utilisateurs" | "all";
+                visibility?: "public" | "private" | "all";
+                /** @description Ne garder que les traces de cet auteur */
+                ownerId?: string;
+                /** @description Recherche par nom */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contenus, du plus récemment ajouté au plus ancien */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        trails: components["schemas"]["AdminTrailSummary"][];
+                        /** @description Offset de la page suivante, null quand la page n'est pas pleine. Aucun COUNT global n'est calculé. */
+                        nextOffset: number | null;
+                    };
+                };
+            };
+            /** @description Paramètre invalide (codes : invalid_source, invalid_visibility, invalid_owner, invalid_limit, invalid_offset) */
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     adminCreateTrail: {
         parameters: {
             query?: never;
@@ -2132,6 +2326,11 @@ export interface operations {
                     description?: string;
                     technicityLevel?: number;
                     riskLevel?: number;
+                    /**
+                     * @description « private » dépublie sans supprimer : le contenu disparaît de GET /trails et des fiches publiques. Son propriétaire continue de le voir dans /me/trails et peut le republier ; un sentier de catalogue dépublié se retrouve via GET /admin/trails?visibility=private.
+                     * @enum {string}
+                     */
+                    visibility?: "public" | "private";
                 };
             };
         };
@@ -2147,6 +2346,8 @@ export interface operations {
                     };
                 };
             };
+            /** @description Requête invalide (codes : malformed_json, invalid_visibility, invalid_technicity, invalid_risk) */
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -2216,6 +2417,146 @@ export interface operations {
             403: components["responses"]["Error"];
             /** @description Signalement introuvable ou déjà clos */
             404: components["responses"]["Error"];
+        };
+    };
+    adminStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compteurs, lus à chaud */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStats"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                /** @description Recherche insensible à la casse, par sous-chaîne, sur l'adresse email et le nom d'affichage. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comptes, du plus récemment inscrit au plus ancien */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        users: components["schemas"]["AdminUser"][];
+                        nextOffset: number | null;
+                    };
+                };
+            };
+            /** @description Paramètre invalide (codes : invalid_limit, invalid_offset) */
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    adminGetUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compte */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    adminDeleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compte effacé */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description Code : self_deletion */
+            409: components["responses"]["Error"];
+        };
+    };
+    adminUpdateUserRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    role: "user" | "admin";
+                };
+            };
+        };
+        responses: {
+            /** @description Compte mis à jour */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Codes : malformed_json, invalid_role */
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description Codes : self_demotion — un administrateur ne peut pas se rétrograder lui-même ; last_admin — il doit rester au moins un administrateur. */
+            409: components["responses"]["Error"];
         };
     };
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { INPUT_CLASS } from "@/lib/ui-classes";
 import { ERROR_MESSAGES, useSession } from "@/lib/web-session";
 
 /** Formulaire partagé connexion / inscription. */
@@ -49,9 +50,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   };
 
-  const inputClass =
-    "w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze";
-
   return (
     <main className="bg-contours flex flex-1 items-center justify-center px-6 py-16">
       <form
@@ -67,7 +65,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <div className="mt-6 flex flex-col gap-3">
           {mode === "register" && (
             <input
-              className={inputClass}
+              className={INPUT_CLASS}
               placeholder={t("auth.displayName")}
               aria-label={t("auth.displayName")}
               value={displayName}
@@ -76,7 +74,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             />
           )}
           <input
-            className={inputClass}
+            className={INPUT_CLASS}
             type="email"
             required
             placeholder={t("auth.email")}
@@ -86,7 +84,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             autoComplete="email"
           />
           <input
-            className={inputClass}
+            className={INPUT_CLASS}
             type="password"
             required
             placeholder={t("auth.password")}

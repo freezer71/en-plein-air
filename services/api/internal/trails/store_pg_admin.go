@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"enpleinair/api/internal/seed"
 )
@@ -91,6 +92,11 @@ type TrailPatch struct {
 	Description     *string
 	TechnicityLevel *int
 	RiskLevel       *int
+	// Visibility dépublie ("private") ou republie ("public") sans supprimer.
+	// Vaut pour une trace d'utilisateur comme pour un sentier du catalogue —
+	// ce dernier n'ayant pas de propriétaire, seul un admin peut le remettre
+	// en public, en le retrouvant via ListAdminTrails(visibility private).
+	Visibility *string
 }
 
 func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) error {
@@ -100,10 +106,11 @@ func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) 
 			ref = COALESCE($3, ref),
 			description = COALESCE($4, description),
 			technicity_level = COALESCE($5, technicity_level),
-			risk_level = COALESCE($6, risk_level)
+			risk_level = COALESCE($6, risk_level),
+			visibility = COALESCE($7, visibility)
 		WHERE id = $1 AND deleted_at IS NULL`,
 		id, patch.Name, patch.Ref, patch.Description,
-		patch.TechnicityLevel, patch.RiskLevel)
+		patch.TechnicityLevel, patch.RiskLevel, patch.Visibility)
 	if isInvalidUUID(err) {
 		// Un id malformé n'est pas une erreur interne : ressource introuvable.
 		return ErrNotFound
@@ -115,6 +122,87 @@ func (s *PgStore) UpdateTrail(ctx context.Context, id string, patch TrailPatch) 
 		return ErrNotFound
 	}
 	return nil
+}
+
+// AdminTrailSummary est une ligne de la vue d'administration du contenu.
+// Volontairement distincte de Summary : elle porte l'auteur (email compris,
+// réservé aux admins), la date d'ajout et la charge de modération, et n'a pas
+// de notion de distance au viewer.
+type AdminTrailSummary struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	// Description : présente ici et pas seulement sur la fiche, parce qu'un
+	// contenu dépublié n'est plus lisible publiquement — l'éditer depuis
+	// l'administration partirait sinon d'un champ vide.
+	Description      string    `json:"description"`
+	Ref              *string   `json:"ref,omitempty"`
+	LengthM          int       `json:"lengthM"`
+	AscentM          *int      `json:"ascentM,omitempty"`
+	EffortLevel      *int      `json:"effortLevel,omitempty"`
+	Visibility       string    `json:"visibility"`
+	OwnerID          *string   `json:"ownerId,omitempty"`
+	OwnerEmail       *string   `json:"ownerEmail,omitempty"`
+	OwnerDisplayName *string   `json:"ownerDisplayName,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
+	EnrichmentStatus string    `json:"enrichmentStatus"`
+	OpenReportsCount int       `json:"openReportsCount"`
+}
+
+// AdminTrailFilters : "all" (ou chaîne vide) = filtre inactif.
+type AdminTrailFilters struct {
+	// Source : "catalogue" (sans propriétaire), "utilisateurs" ou "all".
+	Source     string
+	Visibility string
+	OwnerID    string
+	Q          string
+	Limit      int
+	Offset     int
+}
+
+// ListAdminTrails alimente la vue d'administration du contenu. Contrairement à
+// List, elle ne filtre ni sur la visibilité ni sur les auteurs masqués par le
+// modérateur : un contenu à modérer ne doit jamais être invisible à cause des
+// préférences de celui qui le modère.
+//
+// Le tri par date d'ajout ne s'appuie sur aucun index : c'est un tri en mémoire
+// sur quelques milliers de lignes, négligeable et réservé aux admins.
+func (s *PgStore) ListAdminTrails(ctx context.Context, f AdminTrailFilters) ([]AdminTrailSummary, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id, t.slug, t.name, t.description, t.ref, t.length_m, t.ascent_m, t.effort_level,
+			t.visibility, t.owner_id, u.email, u.display_name,
+			t.imported_at, t.enrichment_status,
+			(SELECT count(*) FROM trail_reports r
+			  WHERE r.trail_id = t.id AND r.status = 'open')
+		FROM trails t
+		LEFT JOIN users u ON u.id = t.owner_id
+		WHERE t.deleted_at IS NULL
+		  AND ($1 = 'all'
+			   OR ($1 = 'catalogue'    AND t.owner_id IS NULL)
+			   OR ($1 = 'utilisateurs' AND t.owner_id IS NOT NULL))
+		  AND ($2 = 'all' OR t.visibility = $2)
+		  AND ($3 = ''    OR t.owner_id = NULLIF($3, '')::uuid)
+		  AND ($4 = ''    OR t.name ILIKE '%' || $4 || '%')
+		ORDER BY t.imported_at DESC, t.id
+		LIMIT $5 OFFSET $6`,
+		f.Source, f.Visibility, f.OwnerID, f.Q, f.Limit, f.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []AdminTrailSummary{}
+	for rows.Next() {
+		var t AdminTrailSummary
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Name, &t.Description, &t.Ref, &t.LengthM,
+			&t.AscentM, &t.EffortLevel, &t.Visibility, &t.OwnerID,
+			&t.OwnerEmail, &t.OwnerDisplayName, &t.CreatedAt,
+			&t.EnrichmentStatus, &t.OpenReportsCount); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // DeleteTrail retire un sentier du catalogue par soft-delete : on pose

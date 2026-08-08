@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"enpleinair/api/internal/admin"
 	"enpleinair/api/internal/auth"
 	"enpleinair/api/internal/config"
 	"enpleinair/api/internal/geocode"
@@ -51,6 +52,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 					Mount(r, authHandler.RequireAuth, authHandler.OptionalAuth)
 				trails.NewMineHandler(trailStore, nil, nil).Mount(r, authHandler.RequireAuth)
 				trails.NewAdminHandler(trailStore, nil, nil).
+					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
+				admin.NewHandler(admin.NewPgStore(pool), authSvc).
 					Mount(r, authHandler.RequireAuth, authHandler.RequireAdmin)
 				trips.NewHandler(trips.NewPgStore(pool)).Mount(r, authHandler.RequireAuth)
 				zones.NewHandler(zones.NewPgStore(pool)).Mount(r, authHandler.OptionalAuth)

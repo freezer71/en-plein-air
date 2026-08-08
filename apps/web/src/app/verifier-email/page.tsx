@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { INPUT_CLASS } from "@/lib/ui-classes";
 import { ERROR_MESSAGES, useSession } from "@/lib/web-session";
 
 /**
@@ -46,9 +47,6 @@ export default function VerifierEmailPage() {
     if (ok) setResent(true);
   };
 
-  const inputClass =
-    "w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze";
-
   return (
     <main className="bg-contours flex flex-1 items-center justify-center px-6 py-16">
       <form
@@ -69,7 +67,7 @@ export default function VerifierEmailPage() {
 
         <div className="mt-6">
           <input
-            className={`${inputClass} text-center tracking-[0.4em]`}
+            className={`${INPUT_CLASS} text-center tracking-[0.4em]`}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}

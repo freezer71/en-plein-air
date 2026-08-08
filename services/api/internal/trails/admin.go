@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"enpleinair/api/internal/auth"
 	"enpleinair/api/internal/seed"
 )
 
@@ -98,6 +100,7 @@ func NewAdminHandler(store *PgStore, elevations ElevationFetcher, waterways Wate
 func (h *AdminHandler) Mount(r chi.Router, requireAuth, requireAdmin func(http.Handler) http.Handler) {
 	r.Group(func(r chi.Router) {
 		r.Use(requireAuth, requireAdmin)
+		r.Get("/admin/trails", h.listTrails)
 		r.Post("/admin/trails", h.create)
 		r.Patch("/admin/trails/{trailID}", h.update)
 		r.Delete("/admin/trails/{trailID}", h.delete)
@@ -106,14 +109,104 @@ func (h *AdminHandler) Mount(r chi.Router, requireAuth, requireAdmin func(http.H
 	})
 }
 
-// Bornes de la file de modération, alignées sur le catalogue.
+// Bornes des listes d'administration (contenus et file de modération),
+// alignées sur le catalogue.
 const (
-	reportsLimitDefault = 50
-	reportsLimitMax     = 100
+	adminLimitDefault = 50
+	adminLimitMax     = 100
 )
 
 var reportStatuses = map[string]bool{
 	"open": true, "resolved": true, "rejected": true, "all": true,
+}
+
+var (
+	adminSources      = map[string]bool{"catalogue": true, "utilisateurs": true, "all": true}
+	adminVisibilities = map[string]bool{"public": true, "private": true, "all": true}
+	adminUUIDRe       = regexp.MustCompile(
+		`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// parseAdminPaging lit limit/offset selon la convention commune : limit borné
+// silencieusement à adminLimitMax, offset positif ou nul. Renvoie ok=false
+// après avoir écrit l'erreur.
+func parseAdminPaging(w http.ResponseWriter, q url.Values) (limit, offset int, ok bool) {
+	limit = adminLimitDefault
+	if raw := q.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limit attend un entier positif")
+			return 0, 0, false
+		}
+		limit = min(v, adminLimitMax)
+	}
+	if raw := q.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_offset", "offset attend un entier positif ou nul")
+			return 0, 0, false
+		}
+		offset = v
+	}
+	return limit, offset, true
+}
+
+// listTrails : vue d'administration du contenu, catalogue et traces
+// d'utilisateurs confondus mais distinguables par le filtre « source ».
+func (h *AdminHandler) listTrails(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	source := q.Get("source")
+	if source == "" {
+		source = "all"
+	}
+	if !adminSources[source] {
+		writeError(w, http.StatusBadRequest, "invalid_source",
+			"source attend « catalogue », « utilisateurs » ou « all »")
+		return
+	}
+
+	visibility := q.Get("visibility")
+	if visibility == "" {
+		visibility = "all"
+	}
+	if !adminVisibilities[visibility] {
+		writeError(w, http.StatusBadRequest, "invalid_visibility",
+			"visibility attend « public », « private » ou « all »")
+		return
+	}
+
+	// Un ownerId malformé atteindrait la base en erreur de cast : on le refuse
+	// ici, comme une requête invalide et non comme une panne interne.
+	ownerID := strings.TrimSpace(q.Get("ownerId"))
+	if ownerID != "" && !adminUUIDRe.MatchString(ownerID) {
+		writeError(w, http.StatusBadRequest, "invalid_owner", "ownerId attend un identifiant valide")
+		return
+	}
+
+	limit, offset, ok := parseAdminPaging(w, q)
+	if !ok {
+		return
+	}
+
+	list, err := h.store.ListAdminTrails(r.Context(), AdminTrailFilters{
+		Source:     source,
+		Visibility: visibility,
+		OwnerID:    ownerID,
+		Q:          strings.TrimSpace(q.Get("q")),
+		Limit:      limit,
+		Offset:     offset,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "erreur interne")
+		return
+	}
+	var next *int
+	if len(list) == limit {
+		v := offset + len(list)
+		next = &v
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trails": list, "nextOffset": next})
 }
 
 // listReports : file de modération, paginée comme le catalogue (offset/limit,
@@ -131,24 +224,9 @@ func (h *AdminHandler) listReports(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := reportsLimitDefault
-	if raw := q.Get("limit"); raw != "" {
-		v, err := strconv.Atoi(raw)
-		if err != nil || v < 1 {
-			writeError(w, http.StatusBadRequest, "invalid_limit", "limit attend un entier positif")
-			return
-		}
-		limit = min(v, reportsLimitMax)
-	}
-
-	offset := 0
-	if raw := q.Get("offset"); raw != "" {
-		v, err := strconv.Atoi(raw)
-		if err != nil || v < 0 {
-			writeError(w, http.StatusBadRequest, "invalid_offset", "offset attend un entier positif ou nul")
-			return
-		}
-		offset = v
+	limit, offset, ok := parseAdminPaging(w, q)
+	if !ok {
+		return
 	}
 
 	list, err := h.store.ListReports(r.Context(), status, limit, offset)
@@ -292,6 +370,7 @@ func (h *AdminHandler) update(w http.ResponseWriter, r *http.Request) {
 		Description     *string `json:"description"`
 		TechnicityLevel *int    `json:"technicityLevel"`
 		RiskLevel       *int    `json:"riskLevel"`
+		Visibility      *string `json:"visibility"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "malformed_json", "corps JSON invalide")
@@ -301,12 +380,18 @@ func (h *AdminHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, code, msg)
 		return
 	}
-	err := h.store.UpdateTrail(r.Context(), chi.URLParam(r, "trailID"), TrailPatch{
+	if req.Visibility != nil && *req.Visibility != "public" && *req.Visibility != "private" {
+		writeError(w, http.StatusBadRequest, "invalid_visibility", "visibility attend « public » ou « private »")
+		return
+	}
+	trailID := chi.URLParam(r, "trailID")
+	err := h.store.UpdateTrail(r.Context(), trailID, TrailPatch{
 		Name:            req.Name,
 		Ref:             req.Ref,
 		Description:     req.Description,
 		TechnicityLevel: req.TechnicityLevel,
 		RiskLevel:       req.RiskLevel,
+		Visibility:      req.Visibility,
 	})
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "sentier introuvable")
@@ -315,6 +400,13 @@ func (h *AdminHandler) update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "mise à jour impossible")
 		return
+	}
+	// Une dépublication est un geste de modération : on la trace, par uuid
+	// seulement (aucune donnée personnelle dans les logs).
+	if req.Visibility != nil {
+		actor, _ := auth.UserIDFromContext(r.Context())
+		slog.Info("admin : visibilité modifiée",
+			"sentier", trailID, "visibilite", *req.Visibility, "par", actor)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
