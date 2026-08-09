@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
-import { INPUT_CLASS } from "@/lib/ui-classes";
+import { BUTTON_PRIMARY_CLASS, INPUT_CLASS } from "@/lib/ui-classes";
 import { ERROR_MESSAGES, useSession } from "@/lib/web-session";
 
 /** Formulaire partagé connexion / inscription. */
@@ -94,7 +94,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             autoComplete={mode === "login" ? "current-password" : "new-password"}
           />
           {mode === "register" && (
-            <p className="text-xs text-ink-faint">{t("auth.passwordHint")}.</p>
+            <p className="text-xs text-ink-soft">{t("auth.passwordHint")}.</p>
           )}
         </div>
 
@@ -106,7 +106,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               type="checkbox"
               checked={termsAccepted}
               onChange={(e) => setTermsAccepted(e.target.checked)}
-              className="mt-1 accent-blaze"
+              className="mt-0.5 size-4 shrink-0 accent-blaze"
               aria-label={`${t("auth.termsAccept")} ${t("auth.termsLink")}`}
             />
             <span>
@@ -130,7 +130,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <button
           type="submit"
           disabled={busy || !email || !password || (mode === "register" && !termsAccepted)}
-          className="mt-6 w-full rounded-full bg-blaze py-2.5 font-semibold text-white transition-opacity disabled:opacity-50">
+          className={`mt-6 w-full ${BUTTON_PRIMARY_CLASS}`}>
           {busy
             ? "…"
             : mode === "login"

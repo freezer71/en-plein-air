@@ -5,9 +5,15 @@
  * depuis un Server Component comme depuis un Client Component.
  */
 
-/** Champ de saisie standard (input, textarea, select). */
+/**
+ * Champ de saisie standard (input, textarea, select).
+ * Le fond est « creusé » (paper-sunken) et non « surélevé » : posé sur une carte
+ * en paper-raised, un champ en paper-raised se confondait avec elle, et en thème
+ * sombre le trait de contour (translucide) ne le rattrapait pas. L'anneau de
+ * focus double la bordure blaze, invisible à elle seule sur fond sombre.
+ */
 export const INPUT_CLASS =
-  "w-full rounded-xl border border-contour bg-paper-raised px-4 py-2.5 text-sm outline-none placeholder:text-ink-faint focus:border-blaze disabled:opacity-60";
+  "w-full rounded-xl border border-contour bg-paper-sunken px-4 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft focus:border-blaze focus:ring-2 focus:ring-blaze/30 disabled:opacity-60";
 
 /** Encart / carte. */
 export const CARD_CLASS = "rounded-2xl border border-contour bg-paper-raised p-6";
@@ -16,9 +22,14 @@ export const CARD_CLASS = "rounded-2xl border border-contour bg-paper-raised p-6
 export const LIST_CLASS =
   "divide-y divide-contour rounded-2xl border border-contour bg-paper-raised";
 
-/** Action principale. */
+/**
+ * Action principale. Désactivée, elle passe sur la teinte sourde de la marque
+ * plutôt que sur un aplat blaze à 50 % d'opacité, qui rendait le libellé
+ * illisible (~2,3:1) — et sur blaze-soft plutôt que sur le fond des champs,
+ * pour rester un bouton à l'œil.
+ */
 export const BUTTON_PRIMARY_CLASS =
-  "rounded-full bg-blaze px-6 py-2.5 font-semibold text-white transition-opacity disabled:opacity-50";
+  "rounded-full bg-blaze px-6 py-2.5 font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:bg-blaze-soft disabled:text-ink-soft";
 
 /** Action destructrice, en retrait tant qu'elle n'est pas survolée. */
 export const BUTTON_DANGER_CLASS =
