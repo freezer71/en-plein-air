@@ -28,7 +28,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service) http.Hand
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	// Formateur maison (logger.go) : le Logger de chi écrirait la query string
+	// et l'IP, donc les coordonnées GPS et les recherches des utilisateurs.
+	r.Use(requestLogger())
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(30 * time.Second))
 	r.Use(corsMiddleware(cfg.CORSOrigins, cfg.Env == "dev"))

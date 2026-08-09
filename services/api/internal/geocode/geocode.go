@@ -149,7 +149,10 @@ func (h *Handler) HandleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	places, err := h.fetcher.Search(r.Context(), q, limit)
 	if err != nil {
-		slog.Error("géocodage amont indisponible", "err", err, "q", q)
+		// Jamais `q` : c'est le texte tapé par l'utilisateur, donc une donnée
+		// personnelle. Sa longueur suffit à distinguer une requête absurde
+		// d'une panne amont.
+		slog.Error("géocodage amont indisponible", "err", err, "longueur_q", len(q))
 		writeError(w, http.StatusBadGateway, "geocode_unavailable", "géocodage indisponible")
 		return
 	}

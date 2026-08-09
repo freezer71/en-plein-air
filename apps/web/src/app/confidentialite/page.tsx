@@ -42,10 +42,11 @@ export default function Confidentialite() {
         <p>Selon votre usage du service :</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong>Compte</strong> : adresse email, nom d’affichage, et mot de
-            passe (jamais stocké en clair — uniquement une empreinte chiffrée
+            <strong>Compte</strong> : adresse email, pseudo facultatif, et mot
+            de passe (jamais stocké en clair — uniquement une empreinte chiffrée
             argon2id). Si vous vous connectez avec Apple ou Google, un
-            identifiant technique fourni par ce service.
+            identifiant technique fourni par ce service. Nous ne demandons ni
+            votre nom, ni votre date de naissance, ni votre numéro de téléphone.
           </li>
           <li>
             <strong>Vérification de l’email</strong> : un code à usage unique
@@ -59,10 +60,20 @@ export default function Confidentialite() {
             défaut.
           </li>
           <li>
+            <strong>Signalements</strong> : si vous signalez un contenu sans
+            être connecté, nous conservons une empreinte cryptographique de
+            votre adresse IP — jamais l’adresse elle-même — uniquement pour
+            limiter les envois abusifs.
+          </li>
+          <li>
             <strong>Données techniques</strong> : lors de chaque requête, notre
-            serveur journalise temporairement l’adresse IP, la date, le chemin
-            appelé et le statut de la réponse, à des fins de sécurité et de bon
-            fonctionnement.
+            serveur journalise temporairement la date, la route appelée, le
+            statut et la durée de la réponse, à des fins de sécurité et de bon
+            fonctionnement. Ces journaux ne contiennent{" "}
+            <strong>
+              ni votre adresse IP, ni les paramètres de vos requêtes
+            </strong>{" "}
+            — donc ni vos coordonnées, ni vos recherches de lieux.
           </li>
         </ul>
         <p>
@@ -92,13 +103,18 @@ export default function Confidentialite() {
       <LegalSection title="Géolocalisation">
         <p>
           La localisation n’est demandée que <strong>lorsque l’application est
-          utilisée</strong> (jamais en arrière-plan). Elle sert principalement à
-          afficher votre position et votre progression sur la carte, localement
-          sur votre appareil. Elle n’est transmise à notre serveur que lorsque
-          vous activez le filtre « Autour de moi » (pour trier les sentiers par
-          proximité) : ces coordonnées servent au calcul et ne sont pas
-          conservées en base, mais peuvent apparaître temporairement dans les
-          journaux d’accès.
+          utilisée</strong> (jamais en arrière-plan). Votre position exacte sert
+          à afficher votre progression sur la carte et à vous guider :{" "}
+          <strong>elle ne quitte pas votre appareil</strong>.
+        </p>
+        <p>
+          Pour chercher les sentiers autour de vous ou la météo du secteur, nous
+          avons besoin de savoir approximativement où vous êtes. Dans ce cas,
+          l’application <strong>arrondit votre position à environ un
+          kilomètre</strong> avant de la transmettre : le serveur ne reçoit
+          jamais votre position exacte. Cette zone approximative sert au seul
+          calcul de la réponse ; elle n’est ni conservée en base, ni journalisée,
+          ni rattachée à votre compte.
         </p>
       </LegalSection>
 

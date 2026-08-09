@@ -28,7 +28,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "En Plein Air",
   slug: "en-plein-air",
   owner: "tharsan71",
-  version: "1.1.0",
+  version: "1.2.0",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: "enpleinair",
@@ -43,6 +43,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     associatedDomains: ["applinks:enpleinair.koumalabs.org"],
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      // La fiche App Store déduit sa liste « Langues » des localisations
+      // déclarées par le binaire — il n'existe aucun champ éditable côté App
+      // Store Connect. Le template Expo laisse CFBundleDevelopmentRegion à
+      // $(DEVELOPMENT_LANGUAGE), que Xcode résout depuis `developmentRegion =
+      // en` du pbxproj : l'app, 100 % française, s'affichait donc « Anglais ».
+      // Une valeur littérale écrase la variable au prebuild (le provider
+      // infoPlist applique la config par-dessus le plist du template).
+      // « fr » et non « fr-FR » : un iPhone en fr-CA ou fr-BE correspond
+      // aussi. CFBundleAllowMixedLocalizations reste absente à dessein — sans
+      // effet sur la fiche, elle ouvrirait les ressources localisées des
+      // frameworks embarqués (MapLibre en embarque une soixantaine).
+      CFBundleDevelopmentRegion: "fr",
+      CFBundleLocalizations: ["fr"],
     },
   },
   android: {

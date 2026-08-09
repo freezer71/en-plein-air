@@ -3,6 +3,7 @@ import {
   angleDelta,
   bearing,
   boundsContainPoint,
+  coarseLatLng,
   elevationAtM,
   formatPlaceContext,
   headingRelativeBearing,
@@ -20,6 +21,32 @@ import {
 // Points de référence réels : gare de Chamonix et sommet du mont Blanc.
 const chamonix = { lat: 45.9237, lng: 6.8694 };
 const montBlanc = { lat: 45.8326, lng: 6.8652 };
+
+describe("coarseLatLng", () => {
+  it("arrondit au centième de degré", () => {
+    expect(coarseLatLng({ lat: 45.923712, lng: 6.869433 })).toEqual({
+      lat: 45.92,
+      lng: 6.87,
+    });
+  });
+
+  it("ne laisse jamais plus de deux décimales, quel que soit le point", () => {
+    for (const p of [
+      { lat: 45.923712, lng: 6.869433 },
+      { lat: -0.000049, lng: 179.999951 },
+      { lat: 48.856614, lng: 2.352222 },
+    ]) {
+      const arrondi = coarseLatLng(p);
+      expect(arrondi.lat).toBeCloseTo(Number(arrondi.lat.toFixed(2)), 10);
+      expect(arrondi.lng).toBeCloseTo(Number(arrondi.lng.toFixed(2)), 10);
+    }
+  });
+
+  it("reste à moins de 700 m du point d'origine", () => {
+    const p = { lat: 45.929999, lng: 6.874999 };
+    expect(haversineDistance(p, coarseLatLng(p))).toBeLessThan(700);
+  });
+});
 
 describe("haversineDistance", () => {
   it("retourne 0 pour un point identique", () => {

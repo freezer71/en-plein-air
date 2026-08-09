@@ -180,12 +180,12 @@
     "email": "Adresse email",
     "password": "Mot de passe",
     "passwordHint": "12 caractères minimum",
-    "displayName": "Prénom ou pseudo",
+    "displayName": "Pseudo",
     "noAccount": "Pas encore de compte ?",
     "haveAccount": "Déjà un compte ?",
     "signedInAs": "Connecté en tant que",
     "labels": {
-      "displayName": "Prénom ou pseudo",
+      "displayName": "Pseudo",
       "email": "Adresse email",
       "password": "Mot de passe"
     },
@@ -211,7 +211,7 @@
       "too_many_attempts": "Trop de tentatives. Demandez un nouveau code.",
       "invalid_current_password": "Mot de passe actuel incorrect.",
       "no_password_set": "Ce compte n'a pas de mot de passe (connexion via Apple ou Google).",
-      "invalid_display_name": "Ce nom est trop long.",
+      "invalid_display_name": "Ce pseudo est trop long.",
       "network": "Connexion au serveur impossible. Réessayez.",
       "unknown": "Une erreur est survenue. Réessayez."
     }
@@ -233,7 +233,7 @@
     "passwordSection": "Mot de passe",
     "passwordDescription": "Changer votre mot de passe déconnecte vos autres appareils.",
     "dangerSection": "Zone de danger",
-    "displayName": "Prénom ou pseudo",
+    "displayName": "Pseudo",
     "currentPassword": "Mot de passe actuel",
     "newPassword": "Nouveau mot de passe",
     "confirmPassword": "Confirmer le nouveau mot de passe",

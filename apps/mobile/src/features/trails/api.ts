@@ -1,4 +1,4 @@
-import type { LatLng } from '@epa/core';
+import { coarseLatLng, type LatLng } from '@epa/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/features/auth/session';
@@ -67,7 +67,11 @@ function rangeQueryParams(query: TrailQuery) {
 }
 
 export function fetchTrails(query: TrailQuery, limit: number, offset = 0) {
-  const near = query.near ?? DEFAULT_NEAR;
+  // Arrondi au centième de degré (~1,1 km) : la position exacte ne quitte pas
+  // l'appareil. Seul endroit du code qui écrit `near` — l'arrondir ici couvre
+  // tous les chemins (bouton « autour de moi », recentrage, pan), sans toucher
+  // à l'état `near` qui pilote aussi la caméra de la carte.
+  const near = coarseLatLng(query.near ?? DEFAULT_NEAR);
   return api.GET('/trails', {
     params: {
       query: {
@@ -109,14 +113,18 @@ function fetchTrailsBBox(
   filters: BBoxFilters = {},
 ) {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  // Snap vers l'extérieur au centième de degré, même seuil que `near` : au
+  // zoom maximum, une emprise au dix-millième (~11 m) révélerait la position
+  // aussi finement qu'un relevé GPS brut. L'emprise transmise grandit de
+  // 1,1 km au plus par côté — sans effet, la réponse étant de toute façon
+  // plafonnée côté serveur — et les clés de cache deviennent stables sur les
+  // micro-pans.
   const bbox = [
-    clamp(bounds.west, -180, 180),
-    clamp(bounds.south, -90, 90),
-    clamp(bounds.east, -180, 180),
-    clamp(bounds.north, -90, 90),
-  ]
-    .map((v) => v.toFixed(4))
-    .join(',');
+    Math.floor(clamp(bounds.west, -180, 180) * 100) / 100,
+    Math.floor(clamp(bounds.south, -90, 90) * 100) / 100,
+    Math.ceil(clamp(bounds.east, -180, 180) * 100) / 100,
+    Math.ceil(clamp(bounds.north, -90, 90) * 100) / 100,
+  ].join(',');
   return api.GET('/trails', {
     params: {
       query: {

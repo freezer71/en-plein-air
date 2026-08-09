@@ -331,7 +331,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   too_many_attempts: "Trop de tentatives. Demandez un nouveau code.",
   invalid_current_password: "Mot de passe actuel incorrect.",
   no_password_set: "Ce compte n'a pas de mot de passe (connexion via Apple ou Google).",
-  invalid_display_name: "Ce nom est trop long.",
+  invalid_display_name: "Ce pseudo est trop long.",
   network: "Connexion au serveur impossible. Réessayez.",
   unknown: "Une erreur est survenue. Réessayez.",
 };

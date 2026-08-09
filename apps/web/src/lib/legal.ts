@@ -10,9 +10,12 @@
  */
 export const LEGAL = {
   /** Date affichée en tête de chaque page (« Dernière mise à jour »). */
-  // À garder synchronisé avec auth.TermsVersion côté API (services/api) : c'est
-  // la version référencée par les preuves de consentement en base.
-  lastUpdated: "25 juillet 2026",
+  // Ne PAS répercuter mécaniquement sur auth.TermsVersion (services/api) :
+  // cette constante-là date les CGU, et elle est référencée par les preuves de
+  // consentement en base. On ne la bouge qu'en cas de changement des CGU
+  // elles-mêmes — une politique de confidentialité qui réduit la collecte n'a
+  // pas à être re-consentie.
+  lastUpdated: "9 août 2026",
 
   siteName: "En Plein Air",
   siteUrl: "https://enpleinair.koumalabs.org",

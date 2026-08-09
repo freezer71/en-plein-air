@@ -1,3 +1,4 @@
+import { coarseLatLng } from '@epa/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { readApiCache, writeApiCache } from '@/lib/api-cache';
@@ -58,7 +59,10 @@ export function usePaginatedTrails(query: TrailQuery, pageSize = 50): PaginatedT
     queryRef.current = query;
   });
 
-  const near = query.near ?? DEFAULT_NEAR;
+  // Même arrondi que le paramètre réellement transmis (cf. fetchTrails) : la
+  // clé suit ce qui part sur le réseau, un micro-pan ne relance donc plus la
+  // page 0 pour une requête identique.
+  const near = coarseLatLng(query.near ?? DEFAULT_NEAR);
   // Rayon arrondi au km : un micro-pan qui ne change que de quelques mètres
   // la diagonale du viewport ne doit pas relancer la recherche à lui seul.
   const radiusKm = query.radiusM != null ? Math.max(1, Math.round(query.radiusM / 1000)) : null;
