@@ -95,8 +95,10 @@ func (h *Handler) listByBBox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(features) == maxMapFeatures {
+		// Sans le bbox : c'est l'emprise de carte de l'utilisateur. Le plafond
+		// atteint est l'information utile, pas où il l'a été.
 		slog.Warn("zones bivouac : plafond de la couche carte atteint, réponse tronquée",
-			"bbox", r.URL.Query().Get("bbox"), "max", maxMapFeatures)
+			"max", maxMapFeatures)
 	}
 
 	out := make([]mapFeatureJSON, 0, len(features))

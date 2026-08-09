@@ -27,6 +27,24 @@ export function haversineDistance(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/**
+ * Arrondit un point au centième de degré (~1,1 km) avant de le transmettre au
+ * serveur. Apple qualifie de « Precise Location » toute résolution égale ou
+ * supérieure à trois décimales ; en rester à deux fait sortir la donnée de
+ * cette définition, et sa grossièreté suffit à ce qu'elle ne désigne plus une
+ * personne.
+ *
+ * À n'appliquer QU'À la frontière réseau : l'affichage de la position sur la
+ * carte et le guidage travaillent sur le relevé GPS brut, qui ne quitte jamais
+ * l'appareil.
+ */
+export function coarseLatLng(p: LatLng): LatLng {
+  return {
+    lat: Math.round(p.lat * 100) / 100,
+    lng: Math.round(p.lng * 100) / 100,
+  };
+}
+
 /** Cap initial de a vers b, en degrés [0, 360). */
 export function bearing(a: LatLng, b: LatLng): number {
   const φ1 = a.lat * DEG;

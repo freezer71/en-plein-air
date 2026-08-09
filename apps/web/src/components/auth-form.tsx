@@ -64,13 +64,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         <div className="mt-6 flex flex-col gap-3">
           {mode === "register" && (
+            // Pseudo, pas identité civile : autoComplete="nickname" pour que
+            // le navigateur ne propose pas le nom réel.
             <input
               className={INPUT_CLASS}
               placeholder={t("auth.displayName")}
               aria-label={t("auth.displayName")}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              autoComplete="name"
+              autoComplete="nickname"
             />
           )}
           <input

@@ -93,13 +93,15 @@ function InfoSection({ user }: { user: SessionUser }) {
           disabled
           aria-label={t("auth.email")}
         />
+        {/* Pseudo, pas identité civile : autoComplete="nickname" pour que le
+            navigateur ne propose pas le nom réel. */}
         <input
           className={inputClass}
           placeholder={t("account.displayName")}
           aria-label={t("account.displayName")}
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
-          autoComplete="name"
+          autoComplete="nickname"
         />
 
         {error && <p className="text-sm font-medium text-blaze">{error}</p>}

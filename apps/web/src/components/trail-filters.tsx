@@ -7,6 +7,7 @@ import {
   ASCENT_RANGES,
   DURATION_RANGES,
   LENGTH_RANGES,
+  coarseLatLng,
   type FilterRange,
 } from "@epa/core";
 
@@ -184,13 +185,21 @@ export function TrailFilters() {
       return;
     }
     navigator.geolocation?.getCurrentPosition(
-      (pos) =>
+      (pos) => {
+        // Arrondi au centième de degré (~1,1 km) : ce `near` part dans l'URL,
+        // donc dans l'historique du navigateur, les liens partagés et les
+        // journaux. Il ne doit jamais désigner un domicile.
+        const near = coarseLatLng({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
         navigate({
-          near: `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`,
+          near: `${near.lat},${near.lng}`,
           lieu: null,
           // radius appartient à la carte : un near posé ici repart sans borne.
           radius: null,
-        }),
+        });
+      },
       () => navigate({ near: null, lieu: null, radius: null }),
       { timeout: 8000 },
     );

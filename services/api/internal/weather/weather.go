@@ -290,7 +290,9 @@ func (s *Service) HandleForecast(w http.ResponseWriter, r *http.Request) {
 	}
 	forecast, err := s.Forecast(r.Context(), lat, lng, elevation)
 	if err != nil {
-		slog.Error("météo amont indisponible", "err", err, "lat", lat, "lng", lng)
+		// Sans lat/lng : sur l'écran de guidage, c'est la position du
+		// randonneur. L'erreur amont se diagnostique sans le point.
+		slog.Error("météo amont indisponible", "err", err)
 		writeJSON(w, http.StatusBadGateway,
 			map[string]string{"code": "weather_unavailable", "message": "météo indisponible"})
 		return

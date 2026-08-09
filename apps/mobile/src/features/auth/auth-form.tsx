@@ -140,11 +140,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
                     style={inputStyle}
                     placeholder={t('auth.displayName')}
                     placeholderTextColor={theme.textSecondary}
-                    autoCapitalize="words"
+                    autoCapitalize="none"
                     autoCorrect={false}
                     spellCheck={false}
-                    textContentType="name"
-                    autoComplete="name"
+                    // Pseudo, pas identité civile : on ne veut ni la
+                    // capitalisation d'un prénom, ni l'autofill du nom réel.
+                    textContentType="nickname"
+                    autoComplete="nickname"
                     returnKeyType="next"
                     onSubmitEditing={() => emailRef.current?.focus()}
                     value={displayName}

@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { haversineDistance, iconSvgMarkup } from "@epa/core";
+import { coarseLatLng, haversineDistance, iconSvgMarkup } from "@epa/core";
 
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
@@ -150,7 +150,12 @@ export function CatalogueMap({ trails }: { trails: MapTrail[] }) {
     const radius = String(
       Math.round(Math.min(RADIUS_MAX_M, Math.max(RADIUS_MIN_M, halfDiagonal))),
     );
-    const near = `${center.lat.toFixed(5)},${center.lng.toFixed(5)}`;
+    // Arrondi au centième de degré (~1,1 km) : après un recentrage sur soi, ce
+    // centre EST la position de l'utilisateur, et il part dans l'URL — donc
+    // dans l'historique, les liens partagés et les journaux. Effet de bord
+    // bienvenu : la garde d'idempotence ci-dessous absorbe les micro-pans.
+    const centreGrossier = coarseLatLng({ lat: center.lat, lng: center.lng });
+    const near = `${centreGrossier.lat},${centreGrossier.lng}`;
 
     // Garde d'idempotence : vue déjà reflétée dans l'URL → no-op.
     const last = lastAppliedNear.current;

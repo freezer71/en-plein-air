@@ -187,11 +187,12 @@ export default function AccountScreen() {
                   style={inputStyle}
                   placeholder={t('auth.displayName')}
                   placeholderTextColor={theme.textSecondary}
-                  autoCapitalize="words"
+                  autoCapitalize="none"
                   autoCorrect={false}
                   spellCheck={false}
-                  textContentType="name"
-                  autoComplete="name"
+                  // Pseudo, pas identité civile (cf. auth-form.tsx).
+                  textContentType="nickname"
+                  autoComplete="nickname"
                   value={displayName}
                   onChangeText={setDisplayName}
                   testID="account-display-name"
