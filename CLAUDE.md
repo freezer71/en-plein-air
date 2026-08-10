@@ -12,7 +12,7 @@ Décisions d'architecture actées :
 - Auth **maison** (JWT + refresh tokens), pas de service tiers.
 
 Le monorepo contient deux mondes disjoints :
-- **TypeScript** : `apps/*` + `packages/*` — pnpm workspaces (`pnpm@10.33.0`, Node ≥24) + Turborepo. `services/*` et `tooling/*` sont **hors** workspace pnpm.
+- **TypeScript** : `apps/*` + `packages/*` — pnpm workspaces (`pnpm@10.33.0`, Node ≥24) + Turborepo. `services/*` et `tooling/*` sont **hors** workspace pnpm (`tooling/promo-video` a son propre npm — voir « Vidéo promo »).
 - **Go** : `services/api` (go 1.26) — piloté par le `Makefile` racine, pas par pnpm.
 
 `.npmrc` contient `node-linker=hoisted` : requis par Metro/React Native, ne pas le changer.
@@ -102,6 +102,29 @@ Ne jamais éditer `schema.d.ts` à la main.
 - `@epa/core` : logique pure TS (géo, formats, checklists, guidage) avec tests vitest colocalisés (`*.test.ts`). C'est ici que va la logique partageable entre apps.
 - `@epa/i18n` : i18next FR-only (`src/locales/fr/common.json`) ; chaque app crée son instance via `createI18n()`. **Toute chaîne UI passe par `t()`** — pas de texte en dur dans les composants.
 - `@epa/config` : `tsconfig.base.json` strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) étendu par les packages.
+
+## Vidéo promo (`tooling/promo-video`)
+
+Vidéo de lancement en motion design **Remotion** (V9 « UI plein cadre », 38,98 s, 9:16 + 16:9). Projet **npm autonome hors workspace pnpm** — `npm install` dans le dossier, jamais pnpm.
+
+```bash
+cd tooling/promo-video
+npm install               # première fois
+npx remotion studio       # prévisualiser / scruber les compositions
+npm run render:9x16       # → out/promo-9x16.mp4 (h264 crf 16)
+npm run render:16x9       # → out/promo-16x9.mp4
+npm run mix               # régénère public/audio/mix.m4a (musique + SFX)
+npm run vo                # (VO désactivée) régénère les clips Voxtral + vo.ts
+```
+
+Architecture — tout est piloté par **`src/durees.ts`** (chapitres, durées, offsets, drapeau `VO_ACTIVE=false`) :
+- `src/scenes/index.tsx` : registre chapitre → scène ; `src/PromoVideo.tsx` assemble en coupes franches.
+- UI recomposées en React (`src/ui/Panneaux.tsx`, `PhoneGuidage.tsx`) — jamais de capture d'écran ; textes écran dans `src/cartons/` (kickers + lignes éditoriales, la vidéo est **sans voix**).
+- Duo de randonneurs (`src/personnage/`) en **décor interactif** : il gravit les profils altimétriques (`MarcheursSurProfil`), s'arrête sur l'alerte, part à l'allumage météo — jamais en gros plan.
+- Audio : `scripts/mixage.mjs` mixe musique (-18 LUFS) + SFX Mixkit aux timings dérivés de `durees.ts` → un seul `<Audio>` dans la composition. Après tout changement de durées : relancer `npm run mix` avant le rendu.
+- Règles DA héritées de l'app : palette papier/encre/blaze de `globals.css`, Fraunces + Archivo, zéro emoji (copie du registre d'icônes dans `src/ui/icones.tsx`), pas de `filter` CSS sous la caméra, tout dérive de `useCurrentFrame`.
+- Garde-fous éditoriaux : iOS seul (« Android arrive »), zone pilote Chamonix, caveat bivouac à l'écran, attributions au CTA (Météo-France, OSM, IGN, DIN 33466, musique si CC BY).
+- Ignorés par git : `out/`, `node_modules/`, artefacts audio de travail (`battle/`, `candidates/`, `vo/brut/`). Le contexte détaillé des choix (et des pistes rejetées) vit dans la mémoire persistante `promo-video-workflow`.
 
 ## Conventions transverses
 
