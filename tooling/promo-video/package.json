@@ -1,0 +1,25 @@
+{
+  "name": "epa-promo-video",
+  "version": "9.0.0",
+  "private": true,
+  "description": "Vidéo de lancement En Plein Air — motion design Remotion (V9)",
+  "scripts": {
+    "studio": "remotion studio",
+    "render:9x16": "remotion render Promo-9x16 out/promo-9x16.mp4 --codec h264 --crf 16",
+    "render:16x9": "remotion render Promo-16x9 out/promo-16x9.mp4 --codec h264 --crf 16",
+    "vo": "node scripts/genere-vo.mjs",
+    "mix": "node scripts/mixage.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.507",
+    "@remotion/google-fonts": "4.0.507",
+    "@remotion/paths": "4.0.507",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.507"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "typescript": "5.8.2"
+  }
+}

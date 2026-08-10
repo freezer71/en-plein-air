@@ -1,0 +1,9 @@
+node_modules/
+out/
+.DS_Store
+
+# Artefacts de travail audio (battles de voix/musique, jamais dans le montage)
+public/audio/battle/
+public/audio/candidates/
+public/audio/vo/brut/
+public/audio/vo/*-ecoute.mp3
