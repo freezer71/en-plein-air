@@ -60,7 +60,8 @@ export interface ChapitreDef {
 // interface de l'app qui REMPLIT l'écran — pas d'histoire de personnages,
 // l'app est la star. ~39 s.
 const DEFS: readonly ChapitreDef[] = [
-  { id: "aube", base: 66, mode: "aube", vo: "v1-aube", voDecalage: 38, voDeborde: true },
+  // 96 frames : le hook respire — titre posé et LISIBLE, puis le lever.
+  { id: "aube", base: 96, mode: "aube", vo: "v1-aube", voDecalage: 38, voDeborde: true },
   { id: "int1", base: 48, mode: "encre", titre: "La flèche suit le sentier." },
   { id: "guidage", base: 175, mode: "clair", elastique: true, vo: "v3-guidage", voDecalage: 12 },
   { id: "int2", base: 48, mode: "encre", titre: "Le réseau s'arrête." },
@@ -74,12 +75,29 @@ const DEFS: readonly ChapitreDef[] = [
     id: "int4",
     base: 48,
     mode: "encre",
-    titre: "Déjà sur le terrain, autour de Chamonix.",
+    // Chiffre de preuve — 4 045 sentiers actifs en prod (arrondi conservateur).
+    titre: "4 000 sentiers, déjà sur le terrain.",
     vo: "v8-cta",
     voDecalage: 12,
     voDeborde: true,
   },
+  // Le payoff : la boucle du hook se referme — le duo est arrivé,
+  // « La montagne appelle. » → « Répondez. » — juste avant le CTA.
+  { id: "payoff", base: 90, mode: "crepuscule" },
   { id: "cta", base: 150, mode: "encre" },
+];
+
+/**
+ * MONTAGE COURT (15 s pile) pour Reels/TikTok : hook → guidage →
+ * hors-ligne → CTA, sans cartons — les plongées blaze enchaînent
+ * directement les scènes. Les scènes s'adaptent (timings relatifs à
+ * `chapitre.duree`).
+ */
+const DEFS_15: readonly ChapitreDef[] = [
+  { id: "aube", base: 50, mode: "aube" },
+  { id: "guidage", base: 140, mode: "clair" },
+  { id: "horsligne", base: 120, mode: "clair" },
+  { id: "cta", base: 140, mode: "encre" },
 ];
 
 export interface Chapitre extends ChapitreDef {
@@ -89,10 +107,10 @@ export interface Chapitre extends ChapitreDef {
   debut: number;
 }
 
-function calculeChapitres(): Chapitre[] {
+function calculeChapitres(defs: readonly ChapitreDef[]): Chapitre[] {
   const chapitres: Chapitre[] = [];
   let curseur = 0;
-  for (const def of DEFS) {
+  for (const def of defs) {
     let duree = def.base;
     if (VO_ACTIVE && def.elastique && def.vo) {
       const clip = VO[def.vo];
@@ -106,9 +124,21 @@ function calculeChapitres(): Chapitre[] {
   return chapitres;
 }
 
-export const CHAPITRES: readonly Chapitre[] = calculeChapitres();
+/**
+ * Beats du hook d'ouverture (frames locales au chapitre aube), partagés
+ * entre S1Aube et scripts/mixage.mjs : un thump par mot du titre, puis le
+ * LEVER de soleil (boom, flash, musique). Dérivés de la durée du chapitre :
+ * le montage principal (96) respire, le cut 15 s (50) reste serré.
+ */
+export function beatsAube(duree: number) {
+  return { mots: [6, 13, 20] as const, lever: Math.max(28, duree - 40) };
+}
+
+export const CHAPITRES: readonly Chapitre[] = calculeChapitres(DEFS);
+export const CHAPITRES_15: readonly Chapitre[] = calculeChapitres(DEFS_15);
 
 export const TOTAL_FRAMES = CHAPITRES.reduce((somme, c) => somme + c.duree, 0);
+export const TOTAL_FRAMES_15 = CHAPITRES_15.reduce((somme, c) => somme + c.duree, 0);
 
 export function chapitre(id: string): Chapitre {
   const trouve = CHAPITRES.find((c) => c.id === id);

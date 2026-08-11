@@ -1,6 +1,9 @@
+import { useCurrentFrame } from "remotion";
+
 /**
  * Courbes de niveau en filigrane — la texture signature du site
  * (.bg-contours de globals.css), redessinée en SVG plein cadre.
+ * Le filigrane DÉRIVE lentement : le papier respire, il n'est jamais figé.
  */
 
 const COURBES = [
@@ -16,6 +19,7 @@ export const Contours: React.FC<{
   opacite?: number;
   epaisseur?: number;
 }> = ({ couleur, opacite = 0.16, epaisseur = 1.1 }) => {
+  const frame = useCurrentFrame();
   return (
     <svg
       viewBox="0 0 420 420"
@@ -26,7 +30,10 @@ export const Contours: React.FC<{
         fill="none"
         stroke={couleur}
         strokeOpacity={opacite}
-        strokeWidth={epaisseur}>
+        strokeWidth={epaisseur}
+        transform={`translate(${Math.sin(frame / 110) * 7} ${
+          Math.cos(frame / 140) * 5
+        })`}>
         {COURBES.map((d) => (
           <path key={d} d={d} />
         ))}

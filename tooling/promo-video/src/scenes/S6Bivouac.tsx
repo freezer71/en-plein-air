@@ -1,7 +1,8 @@
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { ARCHIVO } from "../fontes";
 import { CielEtoile } from "../nature/CielEtoile";
 import { Randonneur } from "../personnage/Randonneuse";
+import { deroule, LOURD, secousse } from "../physique";
 import { SOMBRE } from "../theme";
 import { Contours } from "../ui/Contours";
 import { Icone } from "../ui/icones";
@@ -26,30 +27,38 @@ const COULEURS_NUIT_LUI = {
 };
 
 /**
- * CH6 — bivouac, UI PLEIN CADRE de nuit : le panneau (tracé, spots, fiche
- * pente/eau) remplit l'écran sur un ciel étoilé discret, Ken Burns lent.
- * Caveat réglementaire obligatoire à l'écran.
+ * CH6 — bivouac, UI PLEIN CADRE de nuit, révélée À LA LANTERNE : un halo
+ * chaud s'élargit depuis le centre et découvre le panneau dans le noir.
+ * La fiche du spot tombe et se pose (secousse caméra), la tente se monte
+ * trait à trait. Caveat réglementaire obligatoire à l'écran.
  */
 export const S6Bivouac: Scene = ({ chapitre, format }) => {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const vertical = format === "9x16";
 
-  const entree = interpolate(frame, [4, 50], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const fiche = interpolate(frame, [52, 68], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
   const caveat = interpolate(frame, [chapitre.duree - 58, chapitre.duree - 44], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const punch = interpolate(frame, [0, 9], [1.09, 1], { extrapolateRight: "clamp" });
+  // Entrée avec masse + Ken Burns lent.
+  const pose = spring({ frame: frame - 1, fps, config: LOURD });
+  const punch = 1.12 - 0.12 * pose;
   const kenburns = 1 + (frame / chapitre.duree) * 0.05;
   const echelle = ((vertical ? width * 0.96 : width * 0.46) / 440) * punch * kenburns;
+  // La fiche atterrit vers f68 (ressort adouci) — la caméra encaisse.
+  const sec = secousse(frame, 68, 0.5);
+  // Perspective : bascule d'entrée + dérive continue.
+  const rotX = (1 - pose) * 26 + Math.cos(frame / 46) * 1;
+  const rotY = Math.sin(frame / 39) * 1.5;
+
+  // La lanterne : halo qui s'élargit sur la nuit puis s'efface.
+  const halo = deroule(frame, 0, 46);
+  const rayon = 10 + halo * 130;
+  const voile = interpolate(frame, [40, 54], [1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
   return (
     <AbsoluteFill style={{ backgroundColor: SOMBRE.paper }}>
@@ -80,8 +89,13 @@ export const S6Bivouac: Scene = ({ chapitre, format }) => {
           justifyContent: "center",
           paddingBottom: vertical ? height * 0.06 : 0,
         }}>
-        <div style={{ transform: `scale(${echelle})` }}>
-          <PanneauBivouac pal={SOMBRE} entree={entree} fiche={fiche} />
+        <div style={{ perspective: 1100 }}>
+          <div
+            style={{
+              transform: `translateY(${sec * 7}px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(${echelle})`,
+            }}>
+            <PanneauBivouac pal={SOMBRE} frame={frame} fps={fps} />
+          </div>
         </div>
       </div>
       {/* Décor : le camp SE MONTE — la tente se dessine trait à trait
@@ -125,11 +139,27 @@ export const S6Bivouac: Scene = ({ chapitre, format }) => {
           </div>
         );
       })()}
+      {/* La lanterne — le halo découvre la scène dans le noir. */}
+      {voile > 0.005 ? (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            background: `radial-gradient(circle at 50% 44%, rgba(19,26,21,0) ${Math.max(
+              0,
+              rayon - 12,
+            )}%, rgba(19,26,21,0.94) ${rayon + 16}%)`,
+            opacity: voile,
+          }}
+        />
+      ) : null}
       {/* Caveat réglementaire — obligatoire */}
       <div
         style={{
           position: "absolute",
-          bottom: vertical ? height * 0.045 : 24,
+          // Safe zone 9:16 : au-dessus de la zone légende de TikTok/Instagram.
+          bottom: vertical ? height * 0.075 : 24,
           width: "100%",
           display: "flex",
           justifyContent: "center",

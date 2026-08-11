@@ -1,6 +1,8 @@
 import { getLength, getPointAtLength } from "@remotion/paths";
+import { spring } from "remotion";
 import { ARCHIVO, FRAUNCES } from "../fontes";
 import { Randonneur } from "../personnage/Randonneuse";
+import { claque, CLAQUE, deroule, LOURD, Onde, poser, REBOND, TAMPON } from "../physique";
 import { CLAIR, type Palette } from "../theme";
 import { Icone } from "./icones";
 
@@ -9,7 +11,10 @@ import { Icone } from "./icones";
  * apps/web/src/components/landing-illustrations.tsx : hors-ligne, météo,
  * bivouac, étapes, GPX. Mêmes contenus (chaînes validées de la landing),
  * couleurs par palette pour vivre en clair comme en encre.
- * Tous sont pensés à ~440 px de large, à mettre à l'échelle par transform.
+ *
+ * Tous reçoivent `frame`/`fps` et animent AVEC POIDS (physique.tsx) :
+ * les lignes claquent, les cartes tombent, les coches se tamponnent.
+ * Pensés à ~440 px de large, à mettre à l'échelle par transform.
  */
 
 export const LARGEUR_PANNEAU = 440;
@@ -43,8 +48,16 @@ function Carte({
   );
 }
 
-/** Barres de signal barrées : le réseau n'est plus là. */
-export function IconeSansSignal({ taille = 20, pal = CLAIR }: { taille?: number; pal?: Palette }) {
+/** Barres de signal barrées ; `barre` (0→1) dessine la rayure blaze. */
+export function IconeSansSignal({
+  taille = 20,
+  pal = CLAIR,
+  barre = 1,
+}: {
+  taille?: number;
+  pal?: Palette;
+  barre?: number;
+}) {
   return (
     <svg viewBox="0 0 24 24" width={taille} height={taille} style={{ flexShrink: 0 }} aria-hidden>
       <g fill={pal.inkFaint}>
@@ -53,7 +66,14 @@ export function IconeSansSignal({ taille = 20, pal = CLAIR }: { taille?: number;
         <rect x="13" y="8" width="3" height="12" rx="1" opacity="0.55" />
         <rect x="18" y="5" width="3" height="15" rx="1" opacity="0.3" />
       </g>
-      <path d="M 4 20 L 20 4" stroke={pal.blaze} strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M 4 20 L 20 4"
+        stroke={pal.blaze}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeDasharray={23}
+        strokeDashoffset={23 * (1 - Math.max(0, Math.min(1, barre)))}
+      />
     </svg>
   );
 }
@@ -135,21 +155,24 @@ export function Sparkline({
   );
 }
 
-/** CH4 — la fiche sentier hors ligne (port d'OfflineIllustration). */
+/**
+ * CH4 — la fiche sentier hors ligne. Les lignes claquent en cascade ; à
+ * `coupure`, LE moment du chapitre : la bannière « Hors ligne » CLAQUE
+ * plein cadre (échelle 1,55 → tassement) pendant que la rayure du signal
+ * se raye — la scène parente secoue la caméra au même instant.
+ */
 export const PanneauOffline: React.FC<{
   pal?: Palette;
-  /** 0→1 : entrée en cascade des lignes. */
-  entree?: number;
+  frame: number;
+  fps: number;
+  /** Frame locale de la coupure réseau. */
+  coupure?: number;
   /** 0→1 : le duo gravit le profil altimétrique (dénivelé = terrain). */
   marche?: number;
-}> = ({ pal = CLAIR, entree = 1, marche }) => {
-  const ligne = (i: number): React.CSSProperties => {
-    const p = Math.max(0, Math.min(1, entree * 5 - i));
-    return {
-      opacity: p,
-      transform: `translateY(${(1 - p) * 14}px)`,
-    };
-  };
+}> = ({ pal = CLAIR, frame, fps, coupure = 30, marche }) => {
+  const l = (i: number) => poser(claque(frame, fps, 4 + i * 6));
+  const slam = spring({ frame: frame - coupure, fps, config: CLAQUE });
+  const barre = spring({ frame: frame - coupure - 3, fps, config: TAMPON });
   return (
     <Carte pal={pal}>
       <div
@@ -158,7 +181,7 @@ export const PanneauOffline: React.FC<{
           justifyContent: "space-between",
           alignItems: "flex-start",
           gap: 12,
-          ...ligne(0),
+          ...l(0),
         }}>
         <span style={{ fontFamily: FRAUNCES, fontSize: 24, fontWeight: 600 }}>
           Grand Balcon Sud
@@ -176,6 +199,8 @@ export const PanneauOffline: React.FC<{
           RW16
         </span>
       </div>
+      {/* Emplacement réservé dès le départ (aucun saut de mise en page) :
+          la bannière n'existe pas… puis CLAQUE à la coupure. */}
       <div
         style={{
           display: "flex",
@@ -186,17 +211,36 @@ export const PanneauOffline: React.FC<{
           padding: "9px 12px",
           fontSize: 15,
           fontWeight: 600,
-          ...ligne(1),
+          opacity: slam > 0.02 ? Math.min(1, slam * 1.6) : 0,
+          transform: `scale(${1.55 - 0.55 * slam})`,
+          boxShadow: `0 0 0 ${Math.max(0, (1 - slam) * 14)}px ${pal.blazeSoft}55`,
         }}>
-        <IconeSansSignal taille={18} pal={pal} />
+        <IconeSansSignal taille={18} pal={pal} barre={barre} />
         Hors ligne — données enregistrées il y a 2 h
       </div>
-      <div style={{ fontSize: 17, color: pal.inkSoft, ...ligne(2) }}>
-        12,4 km · +860 m · 4 h 50
-      </div>
-      <div style={ligne(3)}>
+      {/* CHIFFRES GÉANTS : les stats arrivent en couvrant l'écran (échelle
+          6,5 — elles débordent de la carte) puis atterrissent lourdement
+          dans leur ligne. */}
+      {(() => {
+        const stat = spring({ frame: frame - 10, fps, config: LOURD });
+        return (
+          <div
+            style={{
+              fontSize: 17,
+              fontWeight: 600,
+              color: pal.ink,
+              opacity: Math.min(1, stat * 1.8),
+              transform: `scale(${1 + (1 - stat) * 5.5})`,
+              transformOrigin: "50% 50%",
+              whiteSpace: "nowrap",
+            }}>
+            12,4 km · +860 m · 4 h 50
+          </div>
+        );
+      })()}
+      <div style={l(2)}>
         <div style={{ position: "relative" }}>
-          <Sparkline pal={pal} dessin={Math.max(0, Math.min(1, entree * 2 - 0.7))} />
+          <Sparkline pal={pal} dessin={deroule(frame, 14, 40)} />
           {marche !== undefined ? (
             <MarcheursSurProfil
               cheminD={CHEMIN_SPARKLINE}
@@ -216,7 +260,7 @@ export const PanneauOffline: React.FC<{
           gap: 7,
           fontSize: 14.5,
           color: pal.inkSoft,
-          ...ligne(4),
+          ...l(3),
         }}>
         <Icone nom="eau" taille={16} couleur={pal.inkSoft} />
         3 points d'eau
@@ -228,22 +272,48 @@ export const PanneauOffline: React.FC<{
   );
 };
 
-/** CH5 — les fenêtres météo (port de WeatherIllustration). */
+/** Averse miniature qui tombe en boucle à côté de l'icône orage. */
+const PluieMini: React.FC<{ pal: Palette; frame: number }> = ({ pal, frame }) => (
+  <svg viewBox="0 0 22 18" width={20} height={16} aria-hidden style={{ flexShrink: 0 }}>
+    {[0, 1, 2].map((i) => {
+      const y = (frame * 1.7 + i * 6.5) % 15;
+      return (
+        <line
+          key={i}
+          x1={4 + i * 7}
+          y1={y}
+          x2={3 + i * 7}
+          y2={y + 4}
+          stroke={pal.inkSoft}
+          strokeWidth={1.6}
+          strokeLinecap="round"
+          opacity={0.7 * (1 - y / 15)}
+        />
+      );
+    })}
+  </svg>
+);
+
+/**
+ * CH5 — les fenêtres météo. Les trois cartes-jours TOMBENT du haut avec
+ * gravité (rebond + rotation qui se pose) ; à `allumage`, la fenêtre
+ * idéale BONDIT (ressort + onde de choc) et repousse physiquement les
+ * deux autres. Il pleut en boucle sur la carte orage.
+ */
 export const PanneauMeteo: React.FC<{
   pal?: Palette;
-  entree?: number;
-  /** 0→1 : la bonne fenêtre s'allume. */
+  frame: number;
+  fps: number;
+  /** Frame locale où la fenêtre idéale s'allume. */
   allumage?: number;
-}> = ({ pal = CLAIR, entree = 1, allumage = 1 }) => {
+}> = ({ pal = CLAIR, frame, fps, allumage = 62 }) => {
   const lignes = [
     { texte: "Vendredi — Correct", icone: "peu-nuageux" as const, ideal: false },
     { texte: "Samedi — Idéal", icone: "soleil" as const, ideal: true },
     { texte: "Dimanche — Orage", icone: "orage" as const, ideal: false },
   ];
-  const ligne = (i: number): React.CSSProperties => {
-    const p = Math.max(0, Math.min(1, entree * 5 - i));
-    return { opacity: p, transform: `translateX(${(1 - p) * 26}px)` };
-  };
+  const bond = spring({ frame: frame - allumage, fps, config: CLAQUE });
+  const chaud = Math.max(0, Math.min(1, bond * 1.15));
   return (
     <Carte pal={pal}>
       <div
@@ -252,7 +322,7 @@ export const PanneauMeteo: React.FC<{
           justifyContent: "space-between",
           alignItems: "baseline",
           padding: "0 2px",
-          ...ligne(0),
+          ...poser(claque(frame, fps, 3)),
         }}>
         <span
           style={{
@@ -277,30 +347,42 @@ export const PanneauMeteo: React.FC<{
         </span>
       </div>
       {lignes.map(({ texte, icone, ideal }, i) => {
-        const chaud = ideal ? allumage : 0;
+        const chute = spring({ frame: frame - 10 - i * 9, fps, config: REBOND });
+        const pousse = ideal ? 0 : chaud * 5;
         return (
           <div
             key={texte}
             style={{
+              position: "relative",
               display: "flex",
               alignItems: "center",
               gap: 12,
               borderRadius: 14,
-              border: `${1 + chaud}px solid ${
-                chaud > 0.5 ? pal.blaze : pal.contour
+              border: `${1 + (ideal ? chaud : 0)}px solid ${
+                ideal && chaud > 0.5 ? pal.blaze : pal.contour
               }`,
               backgroundColor: pal.paperRaised,
               padding: "10px 14px",
               fontSize: 16.5,
               fontWeight: ideal ? 700 : 400,
               color: ideal ? pal.ink : pal.inkSoft,
-              transform: `scale(${1 + chaud * 0.03}) ${
-                (ligne(i + 1).transform as string) ?? ""
-              }`,
-              opacity: ligne(i + 1).opacity,
+              opacity: Math.min(1, chute * 2) * (ideal ? 1 : 1 - chaud * 0.3),
+              transform: `translateY(${(1 - chute) * -110 + pousse}px) rotate(${
+                (1 - chute) * (i % 2 ? 3.5 : -3.5)
+              }deg) scale(${ideal ? 1 + Math.max(0, bond) * 0.06 : 1})`,
             }}>
+            {ideal ? (
+              <Onde
+                frame={frame}
+                depart={allumage}
+                couleur={pal.blaze}
+                taille={LARGEUR_PANNEAU * 1.3}
+                epaisseur={4}
+              />
+            ) : null}
             <Icone nom={icone} taille={22} couleur={ideal ? pal.blaze : pal.inkSoft} />
             <span style={{ flex: 1 }}>{texte}</span>
+            {icone === "orage" && chute > 0.55 ? <PluieMini pal={pal} frame={frame} /> : null}
             <span
               style={{
                 width: 10,
@@ -321,7 +403,7 @@ export const PanneauMeteo: React.FC<{
           textAlign: "center",
           fontSize: 14.5,
           color: pal.inkSoft,
-          ...ligne(4),
+          ...poser(claque(frame, fps, 38)),
         }}>
         Départ avant 11 h 20 pour finir de jour
       </div>
@@ -330,7 +412,7 @@ export const PanneauMeteo: React.FC<{
           fontSize: 11.5,
           color: pal.inkFaint,
           textAlign: "center",
-          ...ligne(5),
+          ...poser(claque(frame, fps, 46)),
         }}>
         Prévisions Météo-France AROME & ARPEGE, corrigées de l'altitude
       </div>
@@ -338,13 +420,19 @@ export const PanneauMeteo: React.FC<{
   );
 };
 
-/** CH6 — le spot de bivouac et sa fiche (port de BivouacIllustration). */
+/**
+ * CH6 — le spot de bivouac et sa fiche. Les spots surgissent avec rebond,
+ * le spot sélectionné claque avec une onde, la fiche TOMBE du haut et se
+ * pose (gravité + rotation qui s'annule).
+ */
 export const PanneauBivouac: React.FC<{
   pal?: Palette;
-  entree?: number;
-  /** 0→1 : la fiche du spot sélectionné s'ouvre. */
-  fiche?: number;
-}> = ({ pal = CLAIR, entree = 1, fiche = 1 }) => {
+  frame: number;
+  fps: number;
+}> = ({ pal = CLAIR, frame, fps }) => {
+  const trace = deroule(frame, 2, 40);
+  const fiche = spring({ frame: frame - 56, fps, config: REBOND });
+  const elu = spring({ frame: frame - 44, fps, config: CLAQUE });
   return (
     <div
       style={{
@@ -365,19 +453,19 @@ export const PanneauBivouac: React.FC<{
           strokeWidth={4.5}
           strokeLinecap="round"
           strokeDasharray={520}
-          strokeDashoffset={520 * (1 - Math.min(1, entree * 1.6))}
+          strokeDashoffset={520 * (1 - trace)}
         />
         <circle cx={18} cy={258} r={6} fill={pal.ink} />
         <circle cx={424} cy={74} r={6} fill={pal.paper} stroke={pal.trace} strokeWidth={2.5} />
       </svg>
-      {/* Spots suggérés */}
+      {/* Spots suggérés — surgissent avec rebond */}
       {(
         [
-          { left: 96, top: 224, delai: 1 },
-          { left: 352, top: 106, delai: 2 },
+          { left: 96, top: 224, depart: 24 },
+          { left: 352, top: 106, depart: 33 },
         ] as const
-      ).map(({ left, top, delai }) => {
-        const p = Math.max(0, Math.min(1, entree * 4 - delai));
+      ).map(({ left, top, depart }) => {
+        const p = spring({ frame: frame - depart, fps, config: REBOND });
         return (
           <span
             key={left}
@@ -398,7 +486,7 @@ export const PanneauBivouac: React.FC<{
           </span>
         );
       })}
-      {/* Spot sélectionné */}
+      {/* Spot sélectionné — claque avec onde de choc */}
       <span
         style={{
           position: "absolute",
@@ -406,16 +494,17 @@ export const PanneauBivouac: React.FC<{
           top: 190,
           width: 42,
           height: 42,
-          transform: `translate(-50%,-50%) scale(${Math.max(0, Math.min(1, entree * 4 - 2.6))})`,
+          transform: `translate(-50%,-50%) scale(${elu})`,
           display: "grid",
           placeItems: "center",
           borderRadius: "50%",
           border: `2.5px solid ${pal.blaze}`,
           backgroundColor: pal.paperRaised,
         }}>
+        <Onde frame={frame} depart={46} couleur={pal.blaze} taille={190} epaisseur={3} />
         <Icone nom="tente" taille={20} couleur={pal.blaze} />
       </span>
-      {/* Fiche du spot */}
+      {/* Fiche du spot — tombe et se pose */}
       <div
         style={{
           position: "absolute",
@@ -427,8 +516,8 @@ export const PanneauBivouac: React.FC<{
           backgroundColor: pal.paper,
           padding: 13,
           boxShadow: "0 10px 26px rgba(0,0,0,0.14)",
-          opacity: fiche,
-          transform: `translateY(${(1 - fiche) * 16}px) scale(${0.9 + fiche * 0.1})`,
+          opacity: Math.min(1, fiche * 2),
+          transform: `translateY(${(1 - fiche) * -70}px) rotate(${(1 - fiche) * 3}deg)`,
           color: pal.ink,
         }}>
         <p style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Spot de bivouac</p>
@@ -467,18 +556,21 @@ export const PanneauBivouac: React.FC<{
 const CHEMIN_ETAPES =
   "M 0 60 C 40 46 70 28 105 32 C 132 35 152 18 182 22 C 216 27 242 10 268 16 C 292 21 306 38 320 34";
 
-/** CH7a — étapes multi-jours (port de PlanIllustration). */
+/** CH7a — étapes multi-jours : le profil se dessine, les drapeaux
+ * rebondissent, les lignes d'étapes claquent depuis la droite. */
 export const PanneauEtapes: React.FC<{
   pal?: Palette;
-  entree?: number;
+  frame: number;
+  fps: number;
   /** 0→1 : le duo gravit le profil des trois jours. */
   marche?: number;
-}> = ({ pal = CLAIR, entree = 1, marche }) => {
+}> = ({ pal = CLAIR, frame, fps, marche }) => {
   const etapes = [
     "12,1 km · 5 h 05 · bivouac",
     "11,8 km · 4 h 50 · bivouac",
     "12,6 km · 5 h 15 · arrivée",
   ];
+  const dessin = deroule(frame, 4, 30);
   return (
     <Carte pal={pal}>
       <span
@@ -488,6 +580,7 @@ export const PanneauEtapes: React.FC<{
           textTransform: "uppercase",
           letterSpacing: "0.14em",
           color: pal.inkFaint,
+          ...poser(claque(frame, fps, 2)),
         }}>
         Trois jours, découpés pour vous
       </span>
@@ -500,9 +593,16 @@ export const PanneauEtapes: React.FC<{
           <path
             d={`${CHEMIN_ETAPES} L 320 72 L 0 72 Z`}
             fill={pal.inkFaint}
-            fillOpacity={0.18}
+            fillOpacity={0.18 * dessin}
           />
-          <path d={CHEMIN_ETAPES} fill="none" stroke={pal.inkSoft} strokeWidth={1.8} />
+          <path
+            d={CHEMIN_ETAPES}
+            fill="none"
+            stroke={pal.inkSoft}
+            strokeWidth={1.8}
+            strokeDasharray={420}
+            strokeDashoffset={420 * (1 - dessin)}
+          />
           {(
             [
               [105, 32],
@@ -511,7 +611,11 @@ export const PanneauEtapes: React.FC<{
           ).map(([x, y], i) => (
             <g
               key={x}
-              transform={`translate(${x} ${y}) scale(${Math.max(0, Math.min(1, entree * 4 - 1 - i))})`}>
+              transform={`translate(${x} ${y}) scale(${spring({
+                frame: frame - 18 - i * 10,
+                fps,
+                config: REBOND,
+              })})`}>
               <circle r={10} fill={pal.paperRaised} stroke={pal.contour} strokeWidth={1.5} />
               <path
                 d="M -4.5 3 L 0 -4 L 4.5 3 Z"
@@ -535,7 +639,7 @@ export const PanneauEtapes: React.FC<{
         ) : null}
       </div>
       {etapes.map((texte, i) => {
-        const p = Math.max(0, Math.min(1, entree * 4 - i * 0.8));
+        const r = claque(frame, fps, 20 + i * 9);
         return (
           <div
             key={texte}
@@ -547,8 +651,8 @@ export const PanneauEtapes: React.FC<{
               border: `1px solid ${pal.contour}`,
               backgroundColor: pal.paperRaised,
               padding: "8px 13px",
-              opacity: p,
-              transform: `translateX(${(1 - p) * 30}px)`,
+              opacity: Math.min(1, r * 1.7),
+              transform: `translateX(${(1 - r) * 70}px)`,
             }}>
             <span
               style={{
@@ -570,11 +674,13 @@ export const PanneauEtapes: React.FC<{
   );
 };
 
-/** CH7b — la checklist du sac, générée toute seule. */
-export const PanneauChecklist: React.FC<{ pal?: Palette; entree?: number }> = ({
-  pal = CLAIR,
-  entree = 1,
-}) => {
+/** CH7b — la checklist du sac : chaque coche est un COUP DE TAMPON
+ * (grosse échelle qui s'enfonce, rotation qui se pose, halo blaze). */
+export const PanneauChecklist: React.FC<{
+  pal?: Palette;
+  frame: number;
+  fps: number;
+}> = ({ pal = CLAIR, frame, fps }) => {
   const items = [
     "Doudoune — il fera sous 5 °C",
     "Provisions : ~750 g / pers / jour",
@@ -583,7 +689,7 @@ export const PanneauChecklist: React.FC<{ pal?: Palette; entree?: number }> = ({
   ];
   return (
     <Carte pal={pal}>
-      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 9, ...poser(claque(frame, fps, 2)) }}>
         <Icone nom="sac" taille={20} couleur={pal.ink} />
         <span
           style={{
@@ -597,8 +703,8 @@ export const PanneauChecklist: React.FC<{ pal?: Palette; entree?: number }> = ({
         </span>
       </div>
       {items.map((texte, i) => {
-        const p = Math.max(0, Math.min(1, entree * 5 - i * 0.9));
-        const coche = Math.max(0, Math.min(1, entree * 5 - i * 0.9 - 0.5));
+        const r = claque(frame, fps, 6 + i * 9);
+        const tampon = spring({ frame: frame - 15 - i * 9, fps, config: TAMPON });
         return (
           <div
             key={texte}
@@ -607,20 +713,34 @@ export const PanneauChecklist: React.FC<{ pal?: Palette; entree?: number }> = ({
               alignItems: "center",
               gap: 11,
               fontSize: 15.5,
-              opacity: p,
-              transform: `translateY(${(1 - p) * 10}px)`,
+              opacity: Math.min(1, r * 1.7),
+              transform: `translateY(${(1 - r) * 24}px)`,
             }}>
             <span
               style={{
                 width: 22,
                 height: 22,
                 borderRadius: 7,
-                border: `1.6px solid ${coche > 0.5 ? pal.blaze : pal.contour}`,
-                backgroundColor: coche > 0.5 ? pal.blazeSoft : pal.paperRaised,
+                border: `1.6px solid ${tampon > 0.4 ? pal.blaze : pal.contour}`,
+                backgroundColor: tampon > 0.4 ? pal.blazeSoft : pal.paperRaised,
+                boxShadow:
+                  tampon > 0.02 && tampon < 1
+                    ? `0 0 0 ${Math.max(0, (1 - tampon) * 10)}px ${pal.blazeSoft}66`
+                    : "none",
                 display: "grid",
                 placeItems: "center",
               }}>
-              {coche > 0.5 ? <Icone nom="coche" taille={13} couleur={pal.blaze} /> : null}
+              {tampon > 0.02 ? (
+                <span
+                  style={{
+                    display: "grid",
+                    placeItems: "center",
+                    opacity: Math.min(1, tampon * 2),
+                    transform: `scale(${2.6 - 1.6 * tampon}) rotate(${(1 - tampon) * -20}deg)`,
+                  }}>
+                  <Icone nom="coche" taille={13} couleur={pal.blaze} />
+                </span>
+              ) : null}
             </span>
             {texte}
           </div>
@@ -630,14 +750,17 @@ export const PanneauChecklist: React.FC<{ pal?: Palette; entree?: number }> = ({
   );
 };
 
-/** CH7c — l'import GPX (port de GpxIllustration, condensé). */
-export const PanneauGpx: React.FC<{ pal?: Palette; entree?: number }> = ({
-  pal = CLAIR,
-  entree = 1,
-}) => {
-  const p1 = Math.max(0, Math.min(1, entree * 3));
-  const p2 = Math.max(0, Math.min(1, entree * 3 - 0.8));
-  const p3 = Math.max(0, Math.min(1, entree * 3 - 1.5));
+/** CH7c — l'import GPX : le fichier TOMBE du haut du cadre avec gravité,
+ * la flèche se trace, la fiche calculée se soulève et se pose. */
+export const PanneauGpx: React.FC<{
+  pal?: Palette;
+  frame: number;
+  fps: number;
+}> = ({ pal = CLAIR, frame, fps }) => {
+  const chutePilule = spring({ frame: frame - 4, fps, config: REBOND });
+  const fleche = deroule(frame, 18, 32);
+  const carte = spring({ frame: frame - 22, fps, config: LOURD });
+  const dessin = deroule(frame, 30, 52);
   return (
     <div
       style={{
@@ -660,20 +783,24 @@ export const PanneauGpx: React.FC<{ pal?: Palette; entree?: number }> = ({
           padding: "8px 16px",
           fontSize: 15.5,
           fontWeight: 600,
-          opacity: p1,
-          transform: `translateY(${(1 - p1) * -14}px)`,
+          opacity: Math.min(1, chutePilule * 2.2),
+          transform: `translateY(${(1 - chutePilule) * -160}px) rotate(${
+            (1 - chutePilule) * -5
+          }deg)`,
           color: pal.ink,
         }}>
         <Icone nom="document" taille={16} couleur={pal.ink} />
         ma-trace.gpx
       </span>
-      <svg viewBox="0 0 24 30" width={22} height={27} aria-hidden style={{ opacity: p2 }}>
+      <svg viewBox="0 0 24 30" width={22} height={27} aria-hidden>
         <path
           d="M 12 1 V 19"
           stroke={pal.inkFaint}
           strokeWidth={2}
           strokeLinecap="round"
           strokeDasharray="1 5"
+          strokeDashoffset={0}
+          opacity={fleche}
         />
         <path
           d="M 5.5 20 L 12 27 L 18.5 20"
@@ -682,6 +809,8 @@ export const PanneauGpx: React.FC<{ pal?: Palette; entree?: number }> = ({
           strokeWidth={2}
           strokeLinecap="round"
           strokeLinejoin="round"
+          strokeDasharray={20}
+          strokeDashoffset={20 * (1 - fleche)}
         />
       </svg>
       <div
@@ -694,8 +823,8 @@ export const PanneauGpx: React.FC<{ pal?: Palette; entree?: number }> = ({
           display: "flex",
           flexDirection: "column",
           gap: 9,
-          opacity: p3,
-          transform: `translateY(${(1 - p3) * 18}px)`,
+          opacity: Math.min(1, carte * 1.6),
+          transform: `translateY(${(1 - carte) * 60}px)`,
           boxShadow: "0 10px 30px rgba(0,0,0,0.10)",
           color: pal.ink,
         }}>
@@ -719,10 +848,24 @@ export const PanneauGpx: React.FC<{ pal?: Palette; entree?: number }> = ({
             Privée
           </span>
         </div>
-        <span style={{ fontSize: 14.5, color: pal.inkSoft }}>
-          9,8 km · +540 m · 3 h 40 — calculés pour vous
-        </span>
-        <Sparkline pal={pal} hauteur={40} dessin={p3} />
+        {(() => {
+          const stat = spring({ frame: frame - 32, fps, config: LOURD });
+          return (
+            <span
+              style={{
+                fontSize: 14.5,
+                color: pal.inkSoft,
+                opacity: Math.min(1, stat * 1.8),
+                transform: `scale(${1 + (1 - stat) * 4.5})`,
+                transformOrigin: "50% 50%",
+                whiteSpace: "nowrap",
+                display: "inline-block",
+              }}>
+              9,8 km · +540 m · 3 h 40 — calculés pour vous
+            </span>
+          );
+        })()}
+        <Sparkline pal={pal} hauteur={40} dessin={dessin} />
         <div
           style={{
             display: "flex",

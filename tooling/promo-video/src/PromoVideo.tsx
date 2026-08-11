@@ -1,7 +1,7 @@
 import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
 import { LignesEditoriales } from "./cartons/LigneEditoriale";
 import { SousTitres } from "./cartons/SousTitres";
-import { CHAPITRES, VO_ACTIVE } from "./durees";
+import { CHAPITRES, VO_ACTIVE, type Chapitre } from "./durees";
 import type { Format } from "./format";
 import { SOMBRE } from "./theme";
 import { SCENES, ScenePlaceholder } from "./scenes";
@@ -10,14 +10,20 @@ import { SCENES, ScenePlaceholder } from "./scenes";
 const MIX_DISPONIBLE = true;
 
 /**
- * Le montage complet : chaque chapitre est une <Sequence> en coupe franche
- * (aucun chevauchement — l'alternance sombre/clair porte le rythme).
- * Les sous-titres cinétiques vivent en couche fixe au-dessus de tout.
+ * Le montage : chaque chapitre est une <Sequence> en coupe franche
+ * (aucun chevauchement — les plongées blaze portent les transitions).
+ * Paramétré par la liste de chapitres : le montage principal (défaut)
+ * et le cut 15 s partagent les mêmes scènes.
  */
-export const PromoVideo: React.FC<{ format: Format }> = ({ format }) => {
+export const PromoVideo: React.FC<{
+  format: Format;
+  chapitres?: readonly Chapitre[];
+  /** Piste masterisée correspondant au montage (voir scripts/mixage.mjs). */
+  audioSrc?: string;
+}> = ({ format, chapitres = CHAPITRES, audioSrc = "audio/mix.m4a" }) => {
   return (
     <AbsoluteFill style={{ backgroundColor: SOMBRE.paper }}>
-      {CHAPITRES.map((chap) => {
+      {chapitres.map((chap) => {
         const Scene = SCENES[chap.id] ?? ScenePlaceholder;
         return (
           <Sequence
@@ -29,8 +35,8 @@ export const PromoVideo: React.FC<{ format: Format }> = ({ format }) => {
           </Sequence>
         );
       })}
-      {VO_ACTIVE ? <SousTitres /> : <LignesEditoriales />}
-      {MIX_DISPONIBLE ? <Audio src={staticFile("audio/mix.m4a")} /> : null}
+      {VO_ACTIVE ? <SousTitres /> : <LignesEditoriales chapitres={chapitres} />}
+      {MIX_DISPONIBLE ? <Audio src={staticFile(audioSrc)} /> : null}
     </AbsoluteFill>
   );
 };

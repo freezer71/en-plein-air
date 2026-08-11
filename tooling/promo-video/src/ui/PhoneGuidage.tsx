@@ -244,14 +244,15 @@ export const EcranGuidage: React.FC<{
         );
       })}
 
-      {/* Chip d'alerte hors-tracé (bonus, apparaît puis s'apaise) */}
+      {/* Chip d'alerte hors-tracé — `alerte` arrive déjà en ressort de la
+          scène : le chip CLAQUE (dépasse 1 puis se tasse). */}
       {alerte > 0.01 ? (
         <div
           style={{
             position: "absolute",
             left: "50%",
             top: "18%",
-            transform: `translate(-50%, ${(1 - Math.min(1, alerte * 2)) * -14}px)`,
+            transform: `translate(-50%, 0) scale(${0.55 + 0.45 * alerte})`,
             opacity: Math.min(1, alerte * 2.5),
             display: "inline-flex",
             alignItems: "center",

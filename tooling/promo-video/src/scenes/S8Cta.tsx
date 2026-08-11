@@ -7,6 +7,7 @@ import {
 } from "remotion";
 import { ARCHIVO, FRAUNCES } from "../fontes";
 import { Randonneur } from "../personnage/Randonneuse";
+import { CLAQUE, Onde, plongeeEntree, secousse, VoileBlaze, voileEntree } from "../physique";
 import { SOMBRE } from "../theme";
 import { Contours } from "../ui/Contours";
 import type { Scene } from "./types";
@@ -34,6 +35,10 @@ export const S8Cta: Scene = ({ chapitre, format }) => {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+  // Le badge iOS a un poids : la colonne encaisse son atterrissage.
+  const sec = secousse(frame, 65, 0.7);
+  // La ligne d'action claque après le badge — la raison d'agir.
+  const action = spring({ frame: frame - 78, fps, config: CLAQUE });
 
   // Le duo marche vers la droite en bas de cadre, en silhouette.
   const marcheX = interpolate(frame, [0, chapitre.duree], [width * 0.06, width * 0.6]);
@@ -47,6 +52,8 @@ export const S8Cta: Scene = ({ chapitre, format }) => {
         backgroundColor: SOMBRE.paper,
         alignItems: "center",
         justifyContent: "center",
+        // FIL ROUGE : on émerge de la pastille du dernier carton.
+        transform: `scale(${plongeeEntree(frame, 10, 2.4)})`,
       }}>
       <Contours couleur={SOMBRE.inkFaint} opacite={0.14} epaisseur={1.4} />
       <div
@@ -56,6 +63,7 @@ export const S8Cta: Scene = ({ chapitre, format }) => {
           alignItems: "center",
           gap: height * 0.022,
           marginBottom: height * 0.06,
+          transform: `translateY(${sec * 6}px)`,
         }}>
         {/* Le massif du logo : deux faces qui s'auto-dessinent puis s'emplissent */}
         <svg
@@ -121,32 +129,53 @@ export const S8Cta: Scene = ({ chapitre, format }) => {
           }}>
           La montagne, balisée dans votre poche.
         </p>
-        <div
-          style={{
-            marginTop: height * 0.012,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 12,
-            borderRadius: 999,
-            border: `2px solid ${SOMBRE.blaze}`,
-            backgroundColor: SOMBRE.paperRaised,
-            color: SOMBRE.ink,
-            padding: vertical ? "16px 34px" : "12px 28px",
-            fontFamily: ARCHIVO,
-            fontWeight: 700,
-            fontSize: vertical ? width * 0.037 : width * 0.016,
-            transform: `scale(${badge})`,
-          }}>
-          Disponible sur iOS
-          <span
+        <div style={{ position: "relative", marginTop: height * 0.012 }}>
+          <Onde
+            frame={frame}
+            depart={63}
+            couleur={SOMBRE.blaze}
+            taille={width * (vertical ? 0.62 : 0.3)}
+            epaisseur={4}
+          />
+          <div
             style={{
-              fontWeight: 500,
-              color: SOMBRE.inkSoft,
-              fontSize: vertical ? width * 0.028 : width * 0.012,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 12,
+              borderRadius: 999,
+              border: `2px solid ${SOMBRE.blaze}`,
+              backgroundColor: SOMBRE.paperRaised,
+              color: SOMBRE.ink,
+              padding: vertical ? "16px 34px" : "12px 28px",
+              fontFamily: ARCHIVO,
+              fontWeight: 700,
+              fontSize: vertical ? width * 0.037 : width * 0.016,
+              transform: `scale(${badge}) rotate(${(1 - badge) * 4}deg)`,
             }}>
-            — Android arrive
-          </span>
+            Gratuite sur iOS
+            <span
+              style={{
+                fontWeight: 500,
+                color: SOMBRE.inkSoft,
+                fontSize: vertical ? width * 0.028 : width * 0.012,
+              }}>
+              — bientôt sur Android
+            </span>
+          </div>
         </div>
+        {/* La raison d'agir, sous le badge. */}
+        <p
+          style={{
+            margin: 0,
+            fontFamily: ARCHIVO,
+            fontWeight: 500,
+            fontSize: vertical ? width * 0.031 : width * 0.014,
+            color: SOMBRE.inkSoft,
+            opacity: Math.min(1, action * 1.5),
+            transform: `translateY(${(1 - action) * 18}px)`,
+          }}>
+          Téléchargez-la avant votre prochaine rando.
+        </p>
       </div>
 
       {/* Le duo s'éloigne le long d'une courbe de niveau */}
@@ -231,6 +260,7 @@ export const S8Cta: Scene = ({ chapitre, format }) => {
         Vallée de Chamonix — zone pilote. Catalogue et planification sur
         enpleinair.koumalabs.org
       </div>
+      <VoileBlaze opacite={voileEntree(frame)} />
     </AbsoluteFill>
   );
 };

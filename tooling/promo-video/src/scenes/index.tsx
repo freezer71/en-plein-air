@@ -73,6 +73,7 @@ import { S5Meteo } from "./S5Meteo";
 import { S6Bivouac } from "./S6Bivouac";
 import { S7Bonus } from "./S7Bonus";
 import { S8Cta } from "./S8Cta";
+import { S9Payoff } from "./S9Payoff";
 
 export const SCENES: Record<string, Scene> = {
   aube: S1Aube,
@@ -86,5 +87,6 @@ export const SCENES: Record<string, Scene> = {
   bivouac: S6Bivouac,
   bonus: S7Bonus,
   int4: SceneCarton,
+  payoff: S9Payoff,
   cta: S8Cta,
 };

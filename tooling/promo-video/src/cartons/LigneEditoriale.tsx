@@ -1,5 +1,5 @@
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { CHAPITRES } from "../durees";
+import { CHAPITRES, type Chapitre } from "../durees";
 import { ARCHIVO, FRAUNCES } from "../fontes";
 import { Icone, type NomIcone } from "../ui/icones";
 
@@ -88,19 +88,27 @@ const LIGNES: Ligne[] = [
   },
 ];
 
-export const LignesEditoriales: React.FC = () => {
+export const LignesEditoriales: React.FC<{
+  /** Montage affiché (défaut : le principal) — le cut 15 s a des chapitres
+   * plus courts, les fenêtres se clampent sur leur durée. */
+  chapitres?: readonly Chapitre[];
+}> = ({ chapitres = CHAPITRES }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
 
   for (const ligne of LIGNES) {
-    const chap = CHAPITRES.find((c) => c.id === ligne.chapitreId);
+    const chap = chapitres.find((c) => c.id === ligne.chapitreId);
     if (!chap) continue;
     const local = frame - chap.debut;
-    if (local < ligne.debut || local > ligne.fin) continue;
+    const fin = Math.min(ligne.fin, chap.duree - 10);
+    if (local < ligne.debut || local > fin) continue;
 
     const mots = ligne.texte.split(" ");
-    const sortie = Math.min(1, Math.max(0, (ligne.fin - local) / 8));
+    const sortie = Math.min(1, Math.max(0, (fin - local) / 8));
     const taille = width * 0.042;
+    // Safe zones 9:16 : TikTok/Instagram recouvrent le bas (~15 %) et le
+    // haut de l'écran — le texte remonte en vertical.
+    const vertical = height > width;
     const ressortKicker = spring({
       frame: local - ligne.debut,
       fps,
@@ -120,7 +128,7 @@ export const LignesEditoriales: React.FC = () => {
           <div
             style={{
               position: "absolute",
-              top: height * 0.055,
+              top: height * (vertical ? 0.075 : 0.055),
               left: 0,
               right: 0,
               display: "flex",
@@ -157,7 +165,7 @@ export const LignesEditoriales: React.FC = () => {
             position: "absolute",
             left: 0,
             right: 0,
-            bottom: height * 0.12,
+            bottom: height * (vertical ? 0.155 : 0.12),
             display: "flex",
             justifyContent: "center",
             transform: `translateY(${(1 - sortie) * 12}px)`,
@@ -182,7 +190,7 @@ export const LignesEditoriales: React.FC = () => {
             const ressort = spring({
               frame: local - ligne.debut - i * 2,
               fps,
-              config: { damping: 14, stiffness: 220 },
+              config: { damping: 15, stiffness: 175 },
             });
             if (ressort <= 0.001) return null;
             return (

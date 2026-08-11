@@ -1,6 +1,15 @@
-import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { Camera } from "../camera/Camera";
 import { DuoDecor } from "../personnage/DuoDecor";
+import {
+  CLAQUE,
+  plongeeEntree,
+  plongeeSortie,
+  secousse,
+  VoileBlaze,
+  voileEntree,
+  voileSortie,
+} from "../physique";
 import { COQUE } from "../theme";
 import {
   EcranGuidage,
@@ -14,14 +23,15 @@ import type { Scene } from "./types";
 /**
  * CH3 — le guidage plein cadre. L'écran de l'app est agrandi (échelle 6 :
  * canvas ~1680×3636), la caméra SUIT le puck le long du tracé avec les
- * pauses-marqueurs, dézoome sur le chip d'alerte hors-tracé (bonus) puis
- * sur la vue complète. Coupe franche en sortie vers l'inter-titre.
+ * pauses-marqueurs, en s'INCLINANT légèrement comme un drone tenu à la
+ * main. Sur l'alerte hors-tracé : secousse caméra + pulsation rouge des
+ * bords + chip qui claque. Coupe franche en sortie vers l'inter-titre.
  */
 const ECHELLE = 6;
 
 export const S3Guidage: Scene = ({ chapitre, format }) => {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const duree = chapitre.duree;
 
   // Fenêtres du chapitre : dessin du tracé, marche du puck, alerte, finale.
@@ -43,11 +53,13 @@ export const S3Guidage: Scene = ({ chapitre, format }) => {
   // Trois régimes : suivi serré → recul sur l'alerte → vue complète.
   const t1 = duree - 56;
   const t2 = duree - 30;
-  // L'alerte bonus n'apparaît qu'en vue large (sinon elle serait géante).
-  const alerte = interpolate(frame, [t2, t2 + 8, duree - 12, duree - 5], [0, 1, 1, 0], {
+  // Le chip d'alerte CLAQUE (ressort) puis s'efface avant la coupe.
+  const alerteRessort = spring({ frame: frame - t2, fps, config: CLAQUE });
+  const alerteFade = interpolate(frame, [duree - 12, duree - 5], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+  const alerte = alerteRessort * alerteFade;
   const zoom = Math.exp(
     interpolate(
       frame,
@@ -65,16 +77,45 @@ export const S3Guidage: Scene = ({ chapitre, format }) => {
     extrapolateRight: "clamp",
   });
 
+  // Inclinaison « drone » pendant le suivi (s'annule sur la vue large) +
+  // secousse d'impact quand l'alerte sonne. Léger sur-cadrage pour que la
+  // rotation ne découvre jamais les bords.
+  const bank =
+    Math.sin(frame / 16) *
+    interpolate(frame, [t1, t2], [1.3, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const sec = secousse(frame, t2, 1);
+  // Pulsation rouge des bords sur l'alerte.
+  const vignette = interpolate(frame, [t2, t2 + 6, t2 + 26], [0, 0.4, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  // FIL ROUGE : on émerge de la pastille du carton (le puck est au centre,
+  // la caméra recule) et on replonge vers le carton suivant à la coupe.
+  const zoomFil = plongeeEntree(frame, 10, 2.8) * plongeeSortie(frame, duree);
+  const voile = Math.max(voileEntree(frame), voileSortie(frame, duree));
+
   return (
-    <AbsoluteFill style={{ backgroundColor: COQUE }}>
-      <Camera etapes={[{ frame: 0, x: cx * ECHELLE, y: cy * ECHELLE, zoom }]}>
-        <EcranGuidage
-          progress={progress}
-          traceDessinee={traceDessinee}
-          alerte={alerte}
-          echelle={ECHELLE}
-        />
-      </Camera>
+    <AbsoluteFill
+      style={{
+        backgroundColor: COQUE,
+        transform: `scale(${zoomFil}) translateY(${sec * 9}px)`,
+      }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          transform: `rotate(${bank + sec * 0.5}deg) scale(1.04)`,
+        }}>
+        <Camera etapes={[{ frame: 0, x: cx * ECHELLE, y: cy * ECHELLE, zoom }]}>
+          <EcranGuidage
+            progress={progress}
+            traceDessinee={traceDessinee}
+            alerte={alerte}
+            echelle={ECHELLE}
+          />
+        </Camera>
+      </div>
       {/* Décor : le duo SUIT le guidage en marchant… et quand l'alerte
           hors-tracé se déclenche (t2), il s'arrête net et vérifie le
           téléphone — l'histoire de l'écran, jouée en bas de cadre. */}
@@ -98,6 +139,20 @@ export const S3Guidage: Scene = ({ chapitre, format }) => {
         }}>
         <DuoDecor action={frame < t2 ? "marche" : "consulte"} hauteur={height * 0.082} opacite={0.5} />
       </div>
+      {/* Pulsation rouge des bords — l'alerte se ressent physiquement. */}
+      {vignette > 0.005 ? (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            background:
+              "radial-gradient(ellipse at center, rgba(192,51,27,0) 55%, rgba(192,51,27,0.55) 130%)",
+            opacity: vignette,
+          }}
+        />
+      ) : null}
+      <VoileBlaze opacite={voile} />
     </AbsoluteFill>
   );
 };

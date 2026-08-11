@@ -2,6 +2,7 @@ import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { Camera } from "../camera/Camera";
 import { Paysage, MONDE_H, MONDE_L } from "../nature/Paysage";
 import { Randonneur } from "../personnage/Randonneuse";
+import { VoileBlaze, voileEntree } from "../physique";
 import type { Scene } from "./types";
 
 /**
@@ -40,6 +41,9 @@ export const N2Crepuscule: Scene = ({ chapitre, format }) => {
           </div>
         </Paysage>
       </Camera>
+      {/* FIL ROUGE : on émerge du voile chaud — raccord avec le soleil de
+          la carte météo idéale, qui « devient » ce soleil couchant. */}
+      <VoileBlaze opacite={voileEntree(frame, 7)} />
     </AbsoluteFill>
   );
 };
