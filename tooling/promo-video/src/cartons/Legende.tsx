@@ -109,6 +109,13 @@ export const Legendes: React.FC<{ stations: readonly Station[] }> = ({ stations 
 export const Wordmark: React.FC<{ stations: readonly Station[] }> = ({ stations }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
+  const vertical = height > width;
+  // Même base que le CTA (StationCta.tsx) : en 16:9 `width` (1920) est ~1,8×
+  // la largeur d'un cadre 9:16 de même hauteur, ce qui faisait rendre le
+  // wordmark plus gros que le mot-symbole héros du CTA (hiérarchie inversée
+  // sur l'image de fin, cf. revue finale I1). En 9:16 `base = width`,
+  // inchangé.
+  const base = vertical ? width : (height * 9) / 16;
   const r = reperes(stations);
   const orage = station(stations, "orage");
   const apres = stations.find((s) => orage && s.debut > orage.debut);
@@ -131,7 +138,7 @@ export const Wordmark: React.FC<{ stations: readonly Station[] }> = ({ stations 
         textAlign: "center",
         fontFamily: FRAUNCES,
         fontWeight: 900,
-        fontSize: width * 0.036,
+        fontSize: base * 0.036,
         color: CLAIR.ink,
         opacity: opacite,
         pointerEvents: "none",
