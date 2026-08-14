@@ -5,6 +5,8 @@ import type { Format } from "../format";
 import { PapierVivant } from "../fond/PapierVivant";
 import { CLAIR } from "../theme";
 import { StationAppel } from "./StationAppel";
+import { StationBivouac } from "./StationBivouac";
+import { StationCta } from "./StationCta";
 import { StationGuider } from "./StationGuider";
 import { StationOrage } from "./StationOrage";
 import { StationPreparer } from "./StationPreparer";
@@ -37,4 +39,6 @@ export const SCENES: Record<string, StationScene> = {
   preparer: StationPreparer,
   guider: StationGuider,
   orage: StationOrage,
+  bivouac: StationBivouac,
+  cta: StationCta,
 };
