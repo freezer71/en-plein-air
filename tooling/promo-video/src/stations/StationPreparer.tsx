@@ -34,7 +34,7 @@ export const StationPreparer: StationScene = ({ format }) => {
       <PapierVivant />
       <Telephone
         pose={ajoute(plan.pose, derive(local + index * 100, 1))}
-        largeur={width * (format === "9x16" ? 0.54 : 0.25)}>
+        largeur={width * (format === "9x16" ? 0.54 : 0.17)}>
         <Ecran src={plan.src} depuisSeconde={0.3} />
       </Telephone>
     </>

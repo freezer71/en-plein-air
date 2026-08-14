@@ -22,7 +22,7 @@ export const StationAppel: StationScene = ({ station, format }) => {
   return (
     <>
       <PapierVivant />
-      <Telephone pose={pose} largeur={width * (format === "9x16" ? 0.52 : 0.24)}>
+      <Telephone pose={pose} largeur={width * (format === "9x16" ? 0.52 : 0.17)}>
         <Ecran src="captures/appel.mp4" depuisSeconde={0} />
       </Telephone>
     </>

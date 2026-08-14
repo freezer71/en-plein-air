@@ -16,7 +16,7 @@ export const StationGuider: StationScene = ({ format }) => {
       <PapierVivant />
       <Telephone
         pose={ajoute(A_PLAT, derive(frame, 0.8))}
-        largeur={width * (format === "9x16" ? 0.6 : 0.27)}>
+        largeur={width * (format === "9x16" ? 0.6 : 0.2)}>
         <Ecran src="captures/guider.mp4" depuisSeconde={0.5} />
       </Telephone>
     </>

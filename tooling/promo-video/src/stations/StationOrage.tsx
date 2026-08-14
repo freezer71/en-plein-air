@@ -29,7 +29,7 @@ export const StationOrage: StationScene = ({ station, stations, format }) => {
   const r = reperes(stations);
   const tonnerre = r.tonnerre - station.debut;
   const pleinCadre = r.pleinCadre - station.debut;
-  const largeur = width * (format === "9x16" ? 0.56 : 0.26);
+  const largeur = width * (format === "9x16" ? 0.56 : 0.17);
   // Échelle plein cadre : c'est l'ÉCRAN qui doit couvrir la dimension
   // limitante du format, pas la coque — d'où `tailleEcran` (le liseré est
   // un padding pris SUR la largeur de coque). En 9:16 la contrainte est la

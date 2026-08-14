@@ -24,7 +24,7 @@ export const StationBivouac: StationScene = ({ format }) => {
       <PapierVivant ambiance="soir" progression={or} />
       <Telephone
         pose={ajoute(SOIR, derive(frame, 1))}
-        largeur={width * (format === "9x16" ? 0.52 : 0.24)}>
+        largeur={width * (format === "9x16" ? 0.52 : 0.15)}>
         <Ecran src="captures/bivouac.mp4" depuisSeconde={0.5} />
       </Telephone>
     </>
