@@ -1,34 +1,33 @@
 import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
-import { STATIONS, type Station } from "./durees";
+import { PLANS, type Plan } from "./durees";
 import type { Format } from "./format";
 import { CLAIR } from "./theme";
-import { SCENES, StationPlaceholder } from "./stations";
+import { SCENES, PlanPlaceholder } from "./plans";
 import { Wordmark, Legendes } from "./cartons/Legende";
 
 /**
- * Le montage : chaque station est une <Sequence> en coupe franche.
- * Paramétré par la liste de stations : montage principal (défaut) et
- * cut 15 s partagent les mêmes scènes. Les scènes réelles remplacent
- * le placeholder au fil des tâches (registre src/stations/, Task 6).
+ * Le montage : chaque plan est une <Sequence> en coupe franche. Paramétré
+ * par la liste de plans : montage principal (défaut) et cut 15 s partagent
+ * les mêmes scènes.
  */
 export const PromoVideo: React.FC<{
   format: Format;
-  stations?: readonly Station[];
+  plans?: readonly Plan[];
   /** Piste masterisée correspondant au montage (scripts/mixage.mjs). */
   audioSrc?: string;
-}> = ({ format, stations = STATIONS, audioSrc = "audio/mix.m4a" }) => {
+}> = ({ format, plans = PLANS, audioSrc = "audio/mix.m4a" }) => {
   return (
     <AbsoluteFill style={{ backgroundColor: CLAIR.paper }}>
-      {stations.map((st) => {
-        const Scene = SCENES[st.id] ?? StationPlaceholder;
+      {plans.map((p) => {
+        const Scene = SCENES[p.id] ?? PlanPlaceholder;
         return (
-          <Sequence key={st.id} from={st.debut} durationInFrames={st.duree} name={st.id}>
-            <Scene station={st} stations={stations} format={format} />
+          <Sequence key={p.id} from={p.debut} durationInFrames={p.duree} name={p.id}>
+            <Scene plan={p} plans={plans} format={format} />
           </Sequence>
         );
       })}
-      <Wordmark stations={stations} />
-      <Legendes stations={stations} />
+      <Wordmark plans={plans} />
+      <Legendes plans={plans} />
       <Audio src={staticFile(audioSrc)} />
     </AbsoluteFill>
   );

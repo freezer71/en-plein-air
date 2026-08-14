@@ -3,47 +3,55 @@ import { test } from "node:test";
 import {
   FPS,
   MICRO_COUPES,
-  STATIONS,
-  STATIONS_15,
+  PLANS,
+  PLANS_15,
   TOTAL_FRAMES,
   TOTAL_FRAMES_15,
+  plan,
   reperes,
-  station,
 } from "./durees.ts";
 
-test("montage principal : 900 frames = 30 s pile, stations contiguës", () => {
+test("montage principal : 900 frames = 30 s pile, plans contigus", () => {
   assert.equal(TOTAL_FRAMES, 900);
   assert.equal(TOTAL_FRAMES / FPS, 30);
   let curseur = 0;
-  for (const s of STATIONS) {
-    assert.equal(s.debut, curseur);
-    curseur += s.duree;
+  for (const p of PLANS) {
+    assert.equal(p.debut, curseur);
+    curseur += p.duree;
   }
 });
 
-test("cut 15 s : 450 frames pile, appel → orage → cta", () => {
+test("cut 15 s : 450 frames pile, foret → duo → signature → meteo → cta", () => {
   assert.equal(TOTAL_FRAMES_15, 450);
   assert.deepEqual(
-    STATIONS_15.map((s) => s.id),
-    ["appel", "orage", "cta"],
+    PLANS_15.map((p) => p.id),
+    ["foret", "duo", "signature", "meteo", "cta"],
   );
 });
 
-test("repères : dans les bornes de leur station, montage principal", () => {
-  const r = reperes(STATIONS);
-  const orage = station(STATIONS, "orage");
-  const cta = station(STATIONS, "cta");
-  assert.ok(orage && cta);
+test("micro-coupes : locales à preparer, dans ses 90 frames", () => {
+  const prep = plan(PLANS, "preparer");
+  assert.ok(prep);
+  assert.equal(prep.duree, 90);
+  for (const c of MICRO_COUPES) assert.ok(c >= 0 && c < prep.duree);
+});
+
+test("repères : dans les bornes de leur plan, montage principal", () => {
+  const r = reperes(PLANS);
+  const meteo = plan(PLANS, "meteo");
+  const cta = plan(PLANS, "cta");
+  assert.ok(meteo && cta);
   assert.equal(r.microCoupes.length, MICRO_COUPES.length);
-  assert.ok(r.tonnerre > orage.debut && r.tonnerre < orage.debut + orage.duree);
-  assert.ok(r.pleinCadre > r.tonnerre);
+  assert.ok(r.tonnerre > meteo.debut && r.tonnerre < meteo.debut + meteo.duree);
+  assert.ok(r.pluie > r.tonnerre);
   assert.ok(r.ctaBadge > cta.debut && r.ctaAction > r.ctaBadge);
   assert.ok(r.ctaAction < cta.debut + cta.duree);
 });
 
-test("repères : le cut 15 s n'a ni micro-coupes ni quatreMille", () => {
-  const r = reperes(STATIONS_15);
+test("repères du cut 15 s : ni micro-coupes, ni quatreMille, ni souffle", () => {
+  const r = reperes(PLANS_15);
   assert.deepEqual(r.microCoupes, []);
   assert.equal(r.quatreMille, null);
+  assert.equal(r.souffle, null);
   assert.ok(r.tonnerre < TOTAL_FRAMES_15);
 });
