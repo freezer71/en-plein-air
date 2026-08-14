@@ -5,6 +5,23 @@ import type { Pose } from "./poses";
 export const RATIO_COQUE = 2.16;
 
 /**
+ * Épaisseur du liseré de coque autour de l'écran, en fraction de la
+ * largeur. La coque est en `box-sizing: border-box` : le liseré est un
+ * `padding` PRIS SUR la largeur, donc l'écran réellement visible mesure
+ * `largeur * (1 - 2 * LISERE)` sur `largeur * (RATIO_COQUE - 2 * LISERE)`.
+ * Exporté parce que la station orage en dérive son échelle plein cadre.
+ */
+export const LISERE = 0.018;
+
+/** Dimensions de l'écran visible pour une largeur de coque donnée. */
+export function tailleEcran(largeur: number): { largeur: number; hauteur: number } {
+  return {
+    largeur: largeur * (1 - 2 * LISERE),
+    hauteur: largeur * (RATIO_COQUE - 2 * LISERE),
+  };
+}
+
+/**
  * L'iPhone 3D façon keynote — CSS pur (perspective + rotations), pas de
  * three.js. Coque encre, Dynamic Island, reflet fixe, ombres portées en
  * box-shadow étagés (PAS de filter CSS). L'écran (children, en général
@@ -17,7 +34,7 @@ export const Telephone: React.FC<{
   children: React.ReactNode;
 }> = ({ pose, largeur, children }) => {
   const hauteur = largeur * RATIO_COQUE;
-  const lisere = largeur * 0.018;
+  const lisere = largeur * LISERE;
   return (
     <div
       style={{
@@ -49,7 +66,7 @@ export const Telephone: React.FC<{
           style={{
             width: "100%",
             height: "100%",
-            borderRadius: pose.echelle >= 1.5 ? 0 : largeur * 0.145,
+            borderRadius: largeur * 0.145,
             overflow: "hidden",
             position: "relative",
             background: "#0b0f0c",
