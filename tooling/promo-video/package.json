@@ -1,14 +1,15 @@
 {
   "name": "epa-promo-video",
-  "version": "9.0.0",
+  "version": "12.0.0",
   "private": true,
-  "description": "Vidéo de lancement En Plein Air — motion design Remotion (V9)",
+  "description": "Vidéo de lancement En Plein Air — motion design Remotion (V12 : captures réelles, six stations)",
   "scripts": {
     "studio": "remotion studio",
     "render:9x16": "remotion render Promo-9x16 out/promo-9x16.mp4 --codec h264 --crf 16",
     "render:16x9": "remotion render Promo-16x9 out/promo-16x9.mp4 --codec h264 --crf 16",
-    "vo": "node scripts/genere-vo.mjs",
-    "mix": "node scripts/mixage.mjs"
+    "render:15s": "remotion render Promo-15s-9x16 out/promo-15s-9x16.mp4 --codec h264 --crf 16",
+    "test": "node --experimental-strip-types --test src/durees.test.ts src/telephone/poses.test.ts",
+    "mix": "node --experimental-strip-types scripts/mixage.mjs"
   },
   "dependencies": {
     "@remotion/cli": "4.0.507",

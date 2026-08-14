@@ -1,42 +1,39 @@
 import { AbsoluteFill, Audio, Sequence, staticFile } from "remotion";
-import { LignesEditoriales } from "./cartons/LigneEditoriale";
-import { SousTitres } from "./cartons/SousTitres";
-import { CHAPITRES, VO_ACTIVE, type Chapitre } from "./durees";
+import { STATIONS, type Station } from "./durees";
+import { FRAUNCES } from "./fontes";
 import type { Format } from "./format";
-import { SOMBRE } from "./theme";
-import { SCENES, ScenePlaceholder } from "./scenes";
-
-/** Le mix (VO + musique) est masterisé hors Remotion par scripts/mixage.mjs. */
-const MIX_DISPONIBLE = true;
+import { CLAIR } from "./theme";
 
 /**
- * Le montage : chaque chapitre est une <Sequence> en coupe franche
- * (aucun chevauchement — les plongées blaze portent les transitions).
- * Paramétré par la liste de chapitres : le montage principal (défaut)
- * et le cut 15 s partagent les mêmes scènes.
+ * Le montage : chaque station est une <Sequence> en coupe franche.
+ * Paramétré par la liste de stations : montage principal (défaut) et
+ * cut 15 s partagent les mêmes scènes. Les scènes réelles remplacent
+ * le placeholder au fil des tâches (registre src/stations/, Task 6).
  */
 export const PromoVideo: React.FC<{
   format: Format;
-  chapitres?: readonly Chapitre[];
-  /** Piste masterisée correspondant au montage (voir scripts/mixage.mjs). */
+  stations?: readonly Station[];
+  /** Piste masterisée correspondant au montage (scripts/mixage.mjs). */
   audioSrc?: string;
-}> = ({ format, chapitres = CHAPITRES, audioSrc = "audio/mix.m4a" }) => {
+}> = ({ format, stations = STATIONS, audioSrc = "audio/mix.m4a" }) => {
   return (
-    <AbsoluteFill style={{ backgroundColor: SOMBRE.paper }}>
-      {chapitres.map((chap) => {
-        const Scene = SCENES[chap.id] ?? ScenePlaceholder;
-        return (
-          <Sequence
-            key={chap.id}
-            from={chap.debut}
-            durationInFrames={chap.duree}
-            name={chap.id}>
-            <Scene chapitre={chap} format={format} />
-          </Sequence>
-        );
-      })}
-      {VO_ACTIVE ? <SousTitres /> : <LignesEditoriales chapitres={chapitres} />}
-      {MIX_DISPONIBLE ? <Audio src={staticFile(audioSrc)} /> : null}
+    <AbsoluteFill style={{ backgroundColor: CLAIR.paper }}>
+      {stations.map((st) => (
+        <Sequence key={st.id} from={st.debut} durationInFrames={st.duree} name={st.id}>
+          <AbsoluteFill
+            style={{
+              backgroundColor: CLAIR.paper,
+              alignItems: "center",
+              justifyContent: "center",
+              fontFamily: FRAUNCES,
+              fontSize: 64,
+              color: CLAIR.ink,
+            }}>
+            {st.id} — {st.duree} f
+          </AbsoluteFill>
+        </Sequence>
+      ))}
+      <Audio src={staticFile(audioSrc)} />
     </AbsoluteFill>
   );
 };
