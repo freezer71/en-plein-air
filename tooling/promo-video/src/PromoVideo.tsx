@@ -3,6 +3,7 @@ import { STATIONS, type Station } from "./durees";
 import { FRAUNCES } from "./fontes";
 import type { Format } from "./format";
 import { CLAIR } from "./theme";
+import { PapierVivant } from "./fond/PapierVivant";
 
 /**
  * Le montage : chaque station est une <Sequence> en coupe franche.
@@ -20,16 +21,18 @@ export const PromoVideo: React.FC<{
     <AbsoluteFill style={{ backgroundColor: CLAIR.paper }}>
       {stations.map((st) => (
         <Sequence key={st.id} from={st.debut} durationInFrames={st.duree} name={st.id}>
-          <AbsoluteFill
-            style={{
-              backgroundColor: CLAIR.paper,
-              alignItems: "center",
-              justifyContent: "center",
-              fontFamily: FRAUNCES,
-              fontSize: 64,
-              color: CLAIR.ink,
-            }}>
-            {st.id} — {st.duree} f
+          <AbsoluteFill>
+            <PapierVivant />
+            <AbsoluteFill
+              style={{
+                alignItems: "center",
+                justifyContent: "center",
+                fontFamily: FRAUNCES,
+                fontSize: 64,
+                color: CLAIR.ink,
+              }}>
+              {st.id} — {st.duree} f
+            </AbsoluteFill>
           </AbsoluteFill>
         </Sequence>
       ))}
