@@ -24,7 +24,7 @@ const LIGNES: readonly Ligne[] = [
   { stationId: "appel", texte: "La montagne, sans réseau ni hasard.", debut: 20, fin: 200 },
   { stationId: "preparer", texte: "4 000 sentiers, déjà sur le terrain.", debut: 12, fin: 174 },
   { stationId: "guider", texte: "Le tracé vous suit, pas l'inverse.", debut: 10, fin: 129 },
-  { stationId: "orage", texte: "Météo montagne. Consultable hors ligne.", debut: 14, fin: 204 },
+  { stationId: "orage", texte: "Météo montagne. Consultable hors ligne.", debut: 102, fin: 204 },
   {
     stationId: "bivouac",
     texte: "Bivouac : les zones autorisées.",
@@ -116,7 +116,7 @@ export const Wordmark: React.FC<{ stations: readonly Station[] }> = ({ stations 
     orage && apres
       ? interpolate(
           frame,
-          [r.tonnerre, r.pleinCadre, apres.debut - 1, apres.debut + 8],
+          [r.tonnerre - 30, r.tonnerre - 6, apres.debut - 1, apres.debut + 8],
           [1, 0, 0, 1],
           { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
         )
