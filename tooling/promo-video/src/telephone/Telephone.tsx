@@ -49,7 +49,7 @@ export const Telephone: React.FC<{
           style={{
             width: "100%",
             height: "100%",
-            borderRadius: largeur * 0.145,
+            borderRadius: pose.echelle >= 1.5 ? 0 : largeur * 0.145,
             overflow: "hidden",
             position: "relative",
             background: "#0b0f0c",

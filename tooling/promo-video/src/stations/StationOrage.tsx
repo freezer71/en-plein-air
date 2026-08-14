@@ -1,5 +1,5 @@
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { reperes, type Station } from "../durees";
+import { reperes } from "../durees";
 import { PapierVivant } from "../fond/PapierVivant";
 import { Ecran } from "../telephone/Ecran";
 import { Telephone } from "../telephone/Telephone";
