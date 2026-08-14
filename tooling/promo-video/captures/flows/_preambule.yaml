@@ -1,0 +1,72 @@
+# Sous-flow réutilisé en tête de chaque clip (`runFlow: _preambule.yaml`,
+# juste après `launchApp`). Écarte en boucle toutes les superpositions
+# transitoires observées pendant le tournage, jusqu'à l'écran Explorer :
+#  - le tutoriel « This is the developer menu » et le rappel « Open DevTools »
+#    d'expo-dev-client peuvent réapparaître à un lancement (pas seulement au
+#    tout premier) ;
+#  - un toast rouge « Uncaught … » ponctuel (lecture SecureStore avant que le
+#    Keychain du simulateur soit prêt) — cosmétique, sans effet sur la
+#    navigation, mais inacceptable à l'écran ;
+#  - l'écran de bienvenue, au tout premier lancement seulement ;
+#  - une sortie de guidage laissée active par un clip précédent (guider.yaml) :
+#    la reprise automatique rouvrirait le guidage au lieu de l'Explorer.
+# Même idiome que l'onboarding de apps/mobile/maestro/store-captures.yaml.
+appId: app.koumalabs.enpleinair
+---
+- repeat:
+    times: 15
+    while:
+      notVisible: "Rechercher un sentier ou un lieu…"
+    commands:
+      - runFlow:
+          when:
+            visible: "This is the developer menu.*"
+          commands:
+            - tapOn: "Continue"
+      - runFlow:
+          when:
+            visible: "Open DevTools"
+          commands:
+            - swipe:
+                start: 50%, 55%
+                end: 50%, 95%
+                duration: 400
+      - runFlow:
+          when:
+            visible: "Uncaught.*"
+          commands:
+            - tapOn:
+                point: 96%, 97%
+      - runFlow:
+          when:
+            visible:
+              id: "welcome-screen"
+          commands:
+            - tapOn:
+                id: "welcome-explore"
+      - runFlow:
+          when:
+            visible:
+              id: "guidance-details-toggle"
+          commands:
+            - tapOn:
+                id: "guidance-details-toggle"
+            - extendedWaitUntil:
+                visible:
+                  id: "outing-finish"
+                timeout: 8000
+            - tapOn:
+                id: "outing-finish"
+            - tapOn: "Terminer la sortie"
+            - runFlow:
+                when:
+                  visible:
+                    id: "recap-screen"
+                commands:
+                  - tapOn:
+                      id: "recap-close"
+      - waitForAnimationToEnd:
+          timeout: 2000
+- extendedWaitUntil:
+    visible: "Rechercher un sentier ou un lieu…"
+    timeout: 20000

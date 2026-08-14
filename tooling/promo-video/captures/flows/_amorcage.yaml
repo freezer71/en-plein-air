@@ -1,0 +1,43 @@
+# Amorçage (PAS un clip, à lancer une fois avant le premier tournage) :
+# connecte le dev build fraîchement installé au Metro local, écarte les
+# superpositions expo-dev-client (`_preambule.yaml`), puis désactive
+# durablement la bulle flottante du menu dev (« Tools button ») pour que les
+# 9 tournages suivants en soient débarrassés — la préférence persiste tant
+# que l'app n'est pas réinstallée (ni `clearState`).
+#
+# Le deep link est joué app ARRÊTÉE : enchaîner `launchApp` puis `openLink`
+# fait redémarrer le process en pleine séquence et Maestro perd l'app
+# (« App crashed or stopped while executing flow ») — vérifié au tournage.
+#
+# Les coordonnées du menu dev sont relevées à l'écran (iPhone 17 Pro, iOS
+# 26.4) : bulle en haut à droite, puis un scroll amène « Tools button » à
+# 66 % de hauteur, la croix de fermeture restant à 91 %/11 %.
+appId: app.koumalabs.enpleinair
+---
+- stopApp
+- openLink: "enpleinair://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
+- setLocation:
+    latitude: 45.94
+    longitude: 6.80
+- runFlow: _preambule.yaml
+# Ouvrir le menu dev, y couper l'interrupteur « Tools button » (fait
+# disparaître la bulle flottante), puis refermer.
+- tapOn:
+    point: 90%, 12%
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: 50%, 88%
+    end: 50%, 55%
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    point: 85%, 66%
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    point: 91%, 11%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible: "Rechercher un sentier ou un lieu…"

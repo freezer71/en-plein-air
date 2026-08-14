@@ -1,0 +1,35 @@
+# Clip « orage » (~8 s) : fiche sentier → fenêtres météo, pause pour laisser
+# lire l'état « Défavorable » / « Orage ».
+#
+# Sentier : « Sentier des Gardes » — même raison que prep-horsligne.yaml
+# (« Lac Cornu » n'existe pas en base de PROD).
+#
+# La météo réelle du jour n'affiche ni « Défavorable » ni « Orage » : ce clip
+# se tourne derrière `meteo-orage-proxy.mjs`, qui relaie la prod SAUF
+# /v1/weather (voir captures/README.md).
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-sentier-des-gardes-2572951"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "weather-windows"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: "weather-windows"
+- waitForAnimationToEnd:
+    timeout: 5000

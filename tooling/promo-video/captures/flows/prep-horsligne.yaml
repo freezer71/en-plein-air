@@ -1,0 +1,41 @@
+# Clip « prep-horsligne » (~3 s) : fiche sentier → téléchargement hors-ligne.
+# Bouton vérifié dans le source : apps/mobile/src/app/sentier/[slug].tsx,
+# testID "trail-offline-pack" (3 états : télécharger/en cours/prêt).
+#
+# Sentier retenu : « Sentier des Gardes » (sentier-des-gardes-2572951).
+# Les flows de apps/mobile/maestro/ visent « Lac Cornu », qui n'existe QUE
+# dans un catalogue importé en local : il est absent de la base de PROD sur
+# laquelle on tourne (vérifié par /v1/trails?q=Lac Cornu → 0 résultat). Le
+# Sentier des Gardes est, lui, la PREMIÈRE ligne de la liste au centre de
+# carte par défaut (DEFAULT_NEAR = 45.9237, 6.8694), donc atteignable sans
+# scroll ni recherche.
+#
+# On passe par la liste plutôt que par le marqueur de carte : le marqueur
+# n'est cliquable que s'il tombe dans le viewport, ce qui dépend du zoom et
+# a fait boucler Maestro jusqu'au timeout au premier essai.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-sentier-des-gardes-2572951"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "trail-offline-pack"
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 1200
+- tapOn:
+    id: "trail-offline-pack"
+- waitForAnimationToEnd:
+    timeout: 4000

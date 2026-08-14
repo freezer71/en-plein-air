@@ -1,0 +1,52 @@
+# Clip « prep-checklist » (~3 s) : guide du sac (100 % local, sans réseau —
+# apps/mobile/src/app/guide-sac.tsx), on coche 3 items.
+# Trips (tab, libellé « Trips ») → « Guide du sac à dos » (trips-guide-link)
+# → guide-sac. Items de tête (section « Abri & couchage ») : tente, duvet,
+# matelas → testID checklist-item-<id> (packages/core/src/checklists/index.ts).
+#
+# PIÈGE : `checklist-item-*` est une BASCULE et l'état est écrit sur disque
+# (features/trips/local-checklist.ts → <Documents>/generic-checklist.json),
+# donc il survit à `launchApp: stopApp: true`. Rejoué sur un état déjà coché,
+# ce flow DÉCOCHE les items (mauvais sens à l'écran).
+#
+# On NE repart PAS d'un `launchApp: clearState: true` pour autant : clearState
+# réinitialise aussi la préférence expo-dev-client et fait revenir la bulle
+# flottante du menu dev dans le cadre (défaut constaté sur la 1ʳᵉ version de
+# ce clip). À la place, le fichier est supprimé du conteneur AVANT la prise,
+# ce qui laisse l'app et ses préférences intactes :
+#
+#   DC=$(xcrun simctl get_app_container booted app.koumalabs.enpleinair data)
+#   rm -f "$DC/Documents/generic-checklist.json"
+#
+# (voir captures/README.md — la commande est rappelée dans la section tournage)
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- tapOn: "Trips"
+- extendedWaitUntil:
+    visible:
+      id: "trips-guide-link"
+    timeout: 10000
+- tapOn:
+    id: "trips-guide-link"
+- extendedWaitUntil:
+    visible:
+      id: "guide-sac"
+    timeout: 10000
+- assertVisible: "0/23 préparés"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "checklist-item-tente"
+- waitForAnimationToEnd:
+    timeout: 700
+- tapOn:
+    id: "checklist-item-duvet"
+- waitForAnimationToEnd:
+    timeout: 700
+- tapOn:
+    id: "checklist-item-matelas"
+- waitForAnimationToEnd:
+    timeout: 1500

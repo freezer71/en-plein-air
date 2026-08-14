@@ -1,0 +1,58 @@
+# Clip « guider » (~6 s) : démarrage du guidage, la position avance sur le
+# tracé pendant l'enregistrement.
+#
+# Sentier : « Sentier des Gardes » — même raison que prep-horsligne.yaml
+# (« Lac Cornu », visé par apps/mobile/maestro/, n'existe pas en base de PROD).
+# La position est posée au départ EXACT du tracé (premier point de la
+# géométrie renvoyée par /v1/trails/sentier-des-gardes-2572951) : posée à la
+# position d'ambiance 45.94,6.80, l'app bascule au bout de quelques secondes
+# sur le bandeau « hors sentier » et `outing-remaining` disparaît.
+#
+# Écart au cahier des charges (délibéré) : la progression est injectée par la
+# commande Maestro `travel` (points réels échantillonnés tous les ~30 m sur le
+# début du tracé) plutôt que par un `xcrun simctl location booted start …`
+# lancé en parallèle de tournage.sh. `travel` est intégré au flow et évite une
+# course entre deux processus (recordVideo + location) qui rendrait le calage
+# du rognage imprévisible.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- setLocation:
+    latitude: 45.965557
+    longitude: 6.897094
+- runFlow: _preambule.yaml
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 15000
+- tapOn:
+    id: "trail-sentier-des-gardes-2572951"
+- extendedWaitUntil:
+    visible: "Checkpoints & bivouac"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "trail-start"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "trail-start"
+- extendedWaitUntil:
+    visible:
+      id: "outing-remaining"
+    timeout: 25000
+- waitForAnimationToEnd:
+    timeout: 3000
+- travel:
+    points:
+      - "45.965557,6.897094"
+      - "45.965348,6.896690"
+      - "45.964752,6.896320"
+      - "45.964342,6.896186"
+      - "45.964124,6.896362"
+      - "45.963909,6.896081"
+    speed: 45
+- waitForAnimationToEnd:
+    timeout: 2500

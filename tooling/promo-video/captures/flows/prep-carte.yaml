@@ -1,0 +1,18 @@
+# Clip « prep-carte » (~3 s) : exploration de la carte, deux swipes lents.
+# Les swipes arrivent tout à la fin du brut (~25 s de lancement + préambule
+# avant) : c'est cette fenêtre-là qu'il faut rogner, cf. captures/README.md.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- waitForAnimationToEnd:
+    timeout: 4000
+- swipe:
+    start: 50%, 60%
+    end: 50%, 40%
+    duration: 1200
+- swipe:
+    start: 40%, 45%
+    end: 60%, 55%
+    duration: 1200

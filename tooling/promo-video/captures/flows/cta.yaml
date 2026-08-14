@@ -1,0 +1,16 @@
+# Clip « cta » (~5 s) : carte posée, pan très lent, rien d'autre.
+# Le rognage prend un instant de carte posée AVANT le swipe, puis le pan :
+# démarrer pile sur le mouvement donne un clip qui commence en sursaut.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- swipe:
+    start: 55%, 55%
+    end: 45%, 45%
+    duration: 2000
+- waitForAnimationToEnd:
+    timeout: 1500

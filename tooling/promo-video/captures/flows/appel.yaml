@@ -1,0 +1,12 @@
+# Clip « appel » (~5 s) : lancement de l'app, la carte de Chamonix se pose.
+# La fenêtre utile est la fin du lancement à froid : logo de démarrage, puis
+# les tuiles, puis les marqueurs de sentiers, puis la couche zones bivouac.
+# Le brut contient AVANT cela l'écran d'accueil iOS et le bandeau
+# « Downloading … » du dev-client — à laisser hors du rognage.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- waitForAnimationToEnd:
+    timeout: 6000

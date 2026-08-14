@@ -1,0 +1,23 @@
+# Clip « prep-filtres » (~3 s) : bascule liste, filtre par niveau d'effort.
+# Sélecteurs : explore-toggle-mode, chip-effort-{1..5}
+# (apps/mobile/src/app/(tabs)/index.tsx).
+# « Sentier des Gardes » sert de sentinelle d'attente : c'est la première
+# ligne de la liste au centre de carte par défaut, sur la base de PROD.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- tapOn:
+    id: "explore-toggle-mode"
+- extendedWaitUntil:
+    visible: "Sentier des Gardes.*"
+    timeout: 15000
+- tapOn:
+    id: "chip-effort-1"
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: "chip-effort-2"
+- waitForAnimationToEnd:
+    timeout: 1500

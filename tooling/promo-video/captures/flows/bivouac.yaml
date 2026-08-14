@@ -1,0 +1,35 @@
+# Clip « bivouac » (~6 s) : couche zones réglementaires bivouac sur la
+# carte, bascule off/on.
+# Sélecteurs repris de apps/mobile/maestro/14-zones-bivouac.yaml : map-zones,
+# zones-legend. La couche est ACTIVE par défaut : on la masque puis on la
+# remontre, et c'est la seconde moitié (la révélation des polygones + la
+# légende) qu'on garde au rognage.
+# Prérequis données : zones importées côté API (`make import-zones`) — c'est
+# déjà le cas en PROD.
+# Ce flow est aussi celui qui hérite de la sortie laissée ouverte par
+# guider.yaml : c'est _preambule.yaml qui la termine.
+appId: app.koumalabs.enpleinair
+---
+- launchApp:
+    stopApp: true
+- runFlow: _preambule.yaml
+- assertVisible:
+    id: "map-zones"
+- extendedWaitUntil:
+    visible:
+      id: "zones-legend"
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn:
+    id: "map-zones"
+- waitForAnimationToEnd:
+    timeout: 1200
+- tapOn:
+    id: "map-zones"
+- extendedWaitUntil:
+    visible:
+      id: "zones-legend"
+    timeout: 8000
+- waitForAnimationToEnd:
+    timeout: 2000
