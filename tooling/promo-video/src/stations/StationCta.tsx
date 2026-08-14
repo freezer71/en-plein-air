@@ -8,9 +8,6 @@ import { ajoute, derive, melange, type Pose } from "../telephone/poses";
 import { CLAIR } from "../theme";
 import type { StationScene } from "./index";
 
-const ARRIVEE: Pose = { x: 0, y: -60, echelle: 0.88, rotX: 4, rotY: -14, rotZ: 2 };
-const FACE: Pose = { x: 0, y: -80, echelle: 0.8, rotX: 0, rotY: 0, rotZ: 0 };
-
 const MENTIONS =
   "Météo-France AROME & ARPEGE · OpenStreetMap · Plan IGN Géoplateforme · " +
   "Norme DIN 33466 / Vallée de Chamonix — zone pilote · " +
@@ -24,6 +21,13 @@ export const StationCta: StationScene = ({ station, stations, format }) => {
   const badge = r.ctaBadge - station.debut;
   const action = r.ctaAction - station.debut;
   const vertical = height > width;
+  // Poses en px : `y` fixe convient au 9:16 (référence validée, NE PAS
+  // CHANGER), mais en 16:9 `height` est bien plus petite (1080 vs 1920) —
+  // un offset fixe ne remonte plus assez le téléphone pour dégager le bloc
+  // texte. En 16:9 on dérive donc `y` de `height`, au même ratio ARRIVEE/FACE
+  // (0,75) que les valeurs 9:16 d'origine (-60/-80).
+  const ARRIVEE: Pose = { x: 0, y: vertical ? -60 : -height * 0.12, echelle: 0.88, rotX: 4, rotY: -14, rotZ: 2 };
+  const FACE: Pose = { x: 0, y: vertical ? -80 : -height * 0.16, echelle: 0.8, rotX: 0, rotY: 0, rotZ: 0 };
 
   const t = interpolate(frame, [0, 26], [0, 1], {
     extrapolateLeft: "clamp",
@@ -43,14 +47,22 @@ export const StationCta: StationScene = ({ station, stations, format }) => {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const tailleMot = width * (vertical ? 0.09 : 0.05);
+  // Taille de typo dérivée de la LARGEUR ÉQUIVALENTE 9:16 (`base`), jamais
+  // de la largeur réelle du cadre : en 16:9, `width` (1920) est ~1,8× la
+  // largeur d'un cadre 9:16 de même hauteur, ce qui faisait exploser le
+  // bloc texte (96 px sur 1080 de haut) jusqu'à chevaucher le téléphone.
+  // `base` ramène le calcul à la largeur qu'aurait un cadre 9:16 de la
+  // même hauteur : le mot-symbole rend à la même taille dans les deux
+  // formats.
+  const base = vertical ? width : (height * 9) / 16;
+  const tailleMot = base * 0.09;
 
   return (
     <>
       <PapierVivant />
       <Telephone
         pose={ajoute(melange(ARRIVEE, FACE, t), derive(frame, 0.6))}
-        largeur={width * (vertical ? 0.34 : 0.16)}>
+        largeur={width * (vertical ? 0.34 : 0.13)}>
         <Ecran src="captures/cta.mp4" depuisSeconde={0.5} />
       </Telephone>
       <div style={{ position: "absolute", left: 0, right: 0, bottom: height * (vertical ? 0.17 : 0.09), textAlign: "center", pointerEvents: "none" }}>
