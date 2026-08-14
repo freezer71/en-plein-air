@@ -5,6 +5,8 @@ import type { Format } from "../format";
 import { PapierVivant } from "../fond/PapierVivant";
 import { CLAIR } from "../theme";
 import { StationAppel } from "./StationAppel";
+import { StationGuider } from "./StationGuider";
+import { StationOrage } from "./StationOrage";
 import { StationPreparer } from "./StationPreparer";
 
 export type StationScene = React.FC<{
@@ -33,4 +35,6 @@ export const StationPlaceholder: StationScene = ({ station }) => (
 export const SCENES: Record<string, StationScene> = {
   appel: StationAppel,
   preparer: StationPreparer,
+  guider: StationGuider,
+  orage: StationOrage,
 };
