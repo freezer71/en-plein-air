@@ -7,6 +7,7 @@ import { PapierVivant } from "./fond/PapierVivant";
 import { Telephone } from "./telephone/Telephone";
 import { Ecran } from "./telephone/Ecran";
 import { POSE_NEUTRE, ajoute, derive } from "./telephone/poses";
+import { Wordmark, Legendes } from "./cartons/Legende";
 
 /** Composant de test : affiche le téléphone avec dérive (Step 5 de Task 3). */
 const TelephoneTest: React.FC = () => {
@@ -51,6 +52,8 @@ export const PromoVideo: React.FC<{
           </AbsoluteFill>
         </Sequence>
       ))}
+      <Wordmark stations={stations} />
+      <Legendes stations={stations} />
       <Audio src={staticFile(audioSrc)} />
     </AbsoluteFill>
   );
