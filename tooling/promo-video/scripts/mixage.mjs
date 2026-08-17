@@ -1,10 +1,10 @@
 /**
- * Mixage V13 : musique -18 LUFS + SFX calés sur les repères de durees.ts —
- * thump sur chaque coupe franche, thumps légers sur les micro-coupes,
- * accent doux « 4 000 sentiers », riser + tonnerre + pluie à la météo,
- * claque au badge. Produit UN MIX PAR MONTAGE : mix.m4a et mix-15.m4a.
- * Ajustement a minima pour le squelette V13 (10 plans) : les nouveaux SFX
- * (oiseaux/pas) arrivent en Task 8.
+ * Mixage V13 : musique -18 LUFS (Mixkit 282, énergique) + SFX calés sur les
+ * repères de durees.ts — oiseaux de forêt à l'ouverture, thump sur chaque
+ * coupe franche, thumps légers sur les micro-coupes, accent doux
+ * « 4 000 sentiers », pas de marche sur la montée, riser + tonnerre + pluie
+ * à la météo, claque au badge. Produit UN MIX PAR MONTAGE : mix.m4a et
+ * mix-15.m4a.
  * Usage : node --experimental-strip-types scripts/mixage.mjs
  */
 
@@ -66,14 +66,20 @@ function ecrireMix(plans, nomSortie) {
   for (const debutF of r.microCoupes.slice(1)) {
     sfx.push({ fichier: "thump.wav", debutF, dureeS: 0.45, vol: 0.22, fondu: 0.01 });
   }
+  // Ouverture : oiseaux de forêt sous la musique.
+  sfx.push({ fichier: "oiseaux.mp3", debutF: 4, dureeS: 3.2, vol: 0.22, fondu: 0.6 });
   // Accent doux à l'apparition de « 4 000 sentiers ».
   if (r.quatreMille !== null) {
     sfx.push({ fichier: "boom.wav", debutF: r.quatreMille, dureeS: 1.6, vol: 0.3, fondu: 0.01 });
   }
+  // La montée : pas sur le sentier (montage principal seulement).
+  if (r.souffle !== null) {
+    sfx.push({ fichier: "pas.mp3", debutF: r.souffle, dureeS: 3.2, vol: 0.24, fondu: 0.5 });
+  }
   // Météo : riser → tonnerre (pic du film) → nappe de pluie sous la musique.
   sfx.push({ fichier: "riser.wav", debutF: Math.max(0, r.tonnerre - 31), dureeS: 1.05, vol: 0.45, fondu: 0.08 });
   sfx.push({ fichier: "tonnerre.wav", debutF: r.tonnerre, dureeS: 3.2, vol: 0.55, fondu: 0.01 });
-  sfx.push({ fichier: "pluie.wav", debutF: r.pluie, dureeS: 4.5, vol: 0.25, fondu: 0.8 });
+  sfx.push({ fichier: "pluie.wav", debutF: r.pluie, dureeS: 3.5, vol: 0.25, fondu: 0.8 });
   // CTA : la claque du badge, le clic de l'action.
   sfx.push({ fichier: "thump.wav", debutF: r.ctaBadge, dureeS: 0.45, vol: 0.5, fondu: 0.01 });
   sfx.push({ fichier: "clic.mp3", debutF: r.ctaAction, dureeS: 0.35, vol: 0.3 });
