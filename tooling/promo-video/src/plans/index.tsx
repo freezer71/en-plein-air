@@ -4,6 +4,7 @@ import { FRAUNCES } from "../fontes";
 import type { Format } from "../format";
 import { PapierVivant } from "../fond/PapierVivant";
 import { CLAIR } from "../theme";
+import { PlanIa } from "./PlanIa";
 
 export type PlanScene = React.FC<{
   plan: Plan;
@@ -28,5 +29,18 @@ export const PlanPlaceholder: PlanScene = ({ plan }) => (
   </AbsoluteFill>
 );
 
+/** Fabrique une scène pour un plan en prise de vues plein cadre (`PlanIa`). */
+const planVideo = (src: string, depuisSeconde = 0): PlanScene => {
+  const Scene: PlanScene = () => <PlanIa src={src} depuisSeconde={depuisSeconde} />;
+  return Scene;
+};
+
 /** Registre id → scène, rempli par les tâches 4 à 7. */
-export const SCENES: Record<string, PlanScene> = {};
+export const SCENES: Record<string, PlanScene> = {
+  foret: planVideo("ia/foret.mp4"),
+  duo: planVideo("ia/duo.mp4"),
+  sac: planVideo("ia/sac.mp4"),
+  montee: planVideo("ia/montee.mp4"),
+  ciel: planVideo("ia/ciel.mp4"),
+  sommet: planVideo("ia/sommet.mp4"),
+};
