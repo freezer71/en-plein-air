@@ -5,6 +5,8 @@ import type { Format } from "../format";
 import { PapierVivant } from "../fond/PapierVivant";
 import { CLAIR } from "../theme";
 import { PlanIa } from "./PlanIa";
+import { PlanPreparer } from "./PlanPreparer";
+import { PlanMeteo } from "./PlanMeteo";
 
 export type PlanScene = React.FC<{
   plan: Plan;
@@ -43,4 +45,6 @@ export const SCENES: Record<string, PlanScene> = {
   montee: planVideo("ia/montee.mp4"),
   ciel: planVideo("ia/ciel.mp4"),
   sommet: planVideo("ia/sommet.mp4"),
+  preparer: PlanPreparer,
+  meteo: PlanMeteo,
 };
