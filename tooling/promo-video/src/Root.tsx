@@ -1,11 +1,21 @@
 import { Composition } from "remotion";
 import { FPS, PLANS_15, TOTAL_FRAMES, TOTAL_FRAMES_15 } from "./durees";
+import { ExtraitV14 } from "./ExtraitV14";
 import { DIMENSIONS } from "./format";
 import { PromoVideo } from "./PromoVideo";
 
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      {/* Preuve V14 « en vrai » : 10 s, beats ciel → alerte réelle → couchant. */}
+      <Composition
+        id="Extrait-V14"
+        component={ExtraitV14}
+        durationInFrames={300}
+        fps={FPS}
+        width={DIMENSIONS["9x16"].largeur}
+        height={DIMENSIONS["9x16"].hauteur}
+      />
       <Composition
         id="Promo-9x16"
         component={PromoVideo}
