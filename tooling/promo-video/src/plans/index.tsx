@@ -4,6 +4,7 @@ import { FRAUNCES } from "../fontes";
 import type { Format } from "../format";
 import { PapierVivant } from "../fond/PapierVivant";
 import { CLAIR } from "../theme";
+import { PlanCta } from "./PlanCta";
 import { PlanIa } from "./PlanIa";
 import { PlanPreparer } from "./PlanPreparer";
 import { PlanMeteo } from "./PlanMeteo";
@@ -47,4 +48,5 @@ export const SCENES: Record<string, PlanScene> = {
   sommet: planVideo("ia/sommet.mp4"),
   preparer: PlanPreparer,
   meteo: PlanMeteo,
+  cta: PlanCta,
 };
