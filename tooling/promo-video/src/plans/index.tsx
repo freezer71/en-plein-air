@@ -8,6 +8,7 @@ import { PlanCta } from "./PlanCta";
 import { PlanIa } from "./PlanIa";
 import { PlanPreparer } from "./PlanPreparer";
 import { PlanMeteo } from "./PlanMeteo";
+import { PlanSignature } from "./PlanSignature";
 
 export type PlanScene = React.FC<{
   plan: Plan;
@@ -48,5 +49,6 @@ export const SCENES: Record<string, PlanScene> = {
   sommet: planVideo("ia/sommet.mp4"),
   preparer: PlanPreparer,
   meteo: PlanMeteo,
+  signature: PlanSignature,
   cta: PlanCta,
 };
