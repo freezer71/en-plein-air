@@ -34,8 +34,27 @@ ffmpeg -ss 5.0 -t 1.9 -i px-4763827.mp4 \
   -an -c:v libx264 -crf 16 consultation.mp4
 ```
 
-L'écran du téléphone (noir dans le rush) reçoit la vraie UI par transform
-rigide dans `ExtraitV14.tsx` (`ECRAN_CLES`, clés calées sur stills rendus).
+### Incrustation par IA → `alerte-en-main.mp4`
+
+L'incrustation CSS (transform rigide) a été rejetée au gate : c'est
+désormais **l'IA qui compose et anime le plan** (`alerte-en-main.mp4`,
+1076×1928, 24 fps, 5 s — fenêtre utilisée : 2,6 → 4,4 s, le doigt pointe
+l'alerte). Pipeline Higgsfield (12,75 crédits le 18/08/2026) :
+
+1. **Nano Banana Pro** (image, 2k, 9:16) : frame 0 de `consultation.mp4` +
+   capture `captures/orage.mp4` à 1,7 s → la vraie UI posée sur l'écran
+   noir (perspective, bezel, reflets, lueur sur les doigts). Job retenu :
+   `6eeb2521-8312-4d91-b8c5-aecc2f018e38` (variante A, layout fidèle).
+2. **Kling 3.0** (`kling3_0`, mode pro, 5 s, sound off, start_image = job
+   ci-dessus) : anime le still — micro-mouvements de mains, écran figé,
+   geste de pointage en fin de clip. Job :
+   `ad4fc56b-0c44-4a18-b888-37017d199e78`. (MiniMax H3 tenté en parallèle :
+   failed, non facturé.)
+
+Prompt vidéo clé : « the app interface on the screen stays perfectly
+frozen, sharp and unchanged — no scrolling, no text morphing, no flicker ;
+camera locked ». L'insert POV plein cadre qui suit montre la vraie capture
+(`orage.mp4` à 3,5 s) — raccord de contenu, pas de timecode.
 
 Autres clips repérés de la même série (même couple, même étalonnage) pour le
 film complet : 43152 (forêt, 20 s), 43150 (révélation du pic, 10 s), 43148

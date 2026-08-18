@@ -26,31 +26,17 @@ import { CLAIR } from "./theme";
 /** Découpage : coupes franches à 2,5 s / 4,3 s / 6,0 s / 8,0 s (mix calé dessus). */
 const COUPES = {
   ciel: { debut: 0, duree: 75, src: "reel/ciel.mp4", depuisS: 2.8 },
-  // Elle a le téléphone en main, l'alerte est à l'écran (UI incrustée).
-  enMain: { debut: 75, duree: 54, src: "reel/consultation.mp4", depuisS: 0 },
-  // Insert POV : la même UI, plein cadre, dans la continuité du timecode.
+  // Elle a le téléphone en main, l'alerte est à l'écran. Plan fabriqué par
+  // l'IA (incrustation Nano Banana Pro + animation Kling 3.0 pro, depuis le
+  // rush Pexels 4763827 et la capture réelle orage.mp4) : perspective,
+  // reflets et lueur d'écran vrais, geste de pointage vers l'alerte en fin
+  // de fenêtre. Voir public/reel/SOURCES.md.
+  enMain: { debut: 75, duree: 54, src: "reel/alerte-en-main.mp4", depuisS: 2.6 },
+  // Insert POV : la vraie UI plein cadre, raccord de contenu sur le même écran.
   alertePov: { debut: 129, duree: 51, src: "captures/orage.mp4", depuisS: 3.5 },
   decision: { debut: 180, duree: 60, src: "reel/decision.mp4", depuisS: 2.4 },
   couchant: { debut: 240, duree: 60, src: "reel/couchant.mp4", depuisS: 1.2 },
 } as const;
-
-/** L'UI qui tourne sur l'écran du téléphone pendant enMain (timecode 1,7→3,5 s). */
-const UI_EN_MAIN = { src: "captures/orage.mp4", depuisS: 1.7 } as const;
-
-/**
- * Calage de l'écran dans reel/consultation.mp4 (1080×1920, 24 fps) : centre,
- * rotation et long axe mesurés sur 5 frames grille (rush Pexels 4763827,
- * fenêtre 5,0→6,9 s). Dérive douce vers le bas-droit, échelle constante.
- */
-const ECRAN_CLES = {
-  frames: [0, 15, 30, 45, 54],
-  cx: [598, 606, 612, 622, 632],
-  cy: [996, 1026, 1046, 1060, 1070],
-  rot: [43.5, 45, 45.5, 46.5, 46.5],
-} as const;
-/** Dimensions du quad écran (source 1080×1920) : long axe ≈ 613 px calé sur stills. */
-const ECRAN_L = 282;
-const ECRAN_H = Math.round((ECRAN_L * 2348) / 1080); // ratio de la capture → 565
 
 /** Bande cinéma 1920×1080 posée pleine largeur : 1080 × 608. */
 const BANDE_HAUTEUR = 608;
@@ -122,60 +108,16 @@ const UiPleinCadre: React.FC<{ src: string; depuisS: number; duree: number }> = 
   );
 };
 
-/**
- * Le téléphone en main : rush plein cadre + vraie UI incrustée dans le quad
- * écran par transform rigide (position/rotation interpolées sur les clés
- * mesurées). Lueur d'écran en boxShadow — crédible au crépuscule, et elle
- * fond les bords du calage (pas de filter CSS, règle DA).
- */
+/** Le téléphone en main : plan IA plein cadre (1076×1928, posé en cover). */
 const TelephoneEnMain: React.FC = () => {
-  const frame = useCurrentFrame();
-  const cles = ECRAN_CLES.frames as unknown as number[];
-  const cx = interpolate(frame, cles, ECRAN_CLES.cx as unknown as number[], {
-    extrapolateRight: "clamp",
-  });
-  const cy = interpolate(frame, cles, ECRAN_CLES.cy as unknown as number[], {
-    extrapolateRight: "clamp",
-  });
-  const rot = interpolate(frame, cles, ECRAN_CLES.rot as unknown as number[], {
-    extrapolateRight: "clamp",
-  });
   return (
     <AbsoluteFill style={{ backgroundColor: CLAIR.paper, overflow: "hidden" }}>
       <OffthreadVideo
         src={staticFile(COUPES.enMain.src)}
         muted
+        startFrom={Math.round(COUPES.enMain.depuisS * FPS)}
         style={{ width: 1080, height: 1920, objectFit: "cover" }}
       />
-      <div
-        style={{
-          position: "absolute",
-          left: cx - ECRAN_L / 2,
-          top: cy - ECRAN_H / 2,
-          width: ECRAN_L,
-          height: ECRAN_H,
-          transform: `rotate(${rot}deg)`,
-          borderRadius: 14,
-          overflow: "hidden",
-          boxShadow: "0 0 30px 8px rgba(198, 212, 238, 0.30)",
-        }}
-      >
-        <OffthreadVideo
-          src={staticFile(UI_EN_MAIN.src)}
-          muted
-          startFrom={Math.round(UI_EN_MAIN.depuisS * FPS)}
-          style={{ width: ECRAN_L, height: ECRAN_H }}
-        />
-        {/* Voile d'intégration : reflet haut-gauche, ombre bas-droit. */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background:
-              "linear-gradient(115deg, rgba(255,255,255,0.10), rgba(255,255,255,0) 38%, rgba(0,0,0,0.20) 88%)",
-          }}
-        />
-      </div>
     </AbsoluteFill>
   );
 };
