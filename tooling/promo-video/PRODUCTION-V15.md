@@ -21,9 +21,13 @@ no digital smoothing » + régime par acte : aube dorée froide (1-4), signe
 avant-orage (5), plombé dramatique (6-8), couchant sous les nuages (9),
 nuit bleue / lueur tente + orage lointain (10), matin doré lavé (11).
 
-## Images-clés (gate 1 — en cours)
+## Images-clés (gate 1 — planche livrée, en attente de validation)
 
-Batch du 18/08/2026, nano_banana_pro 2k 9:16 :
+Batch du 18/08/2026, nano_banana_pro 2k 9:16. Retake plan 11 (raccord
+tente sable avec le plan 10, une seule tente) : job final
+`93d889bd-a84c-462f-8392-0612f897a496` (v1 dédoublée rejetée :
+`51f46c3c-3034-4ef1-b6b5-4a0a5882f8c4`). Observation notée au gate :
+direction de marche ambiguë au plan 9 (à trancher par l'animation).
 
 | Plan | Job ID |
 | --- | --- |
