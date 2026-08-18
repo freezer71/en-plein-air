@@ -45,6 +45,26 @@ direction de marche ambiguë au plan 9 (à trancher par l'animation).
 
 Plan 12 = CTA : StationCta existante (Remotion), pas d'image IA.
 
+## Animation (gate 2 — en cours)
+
+Batch du 18/08/2026, kling3_0 mode pro, 5 s, sound off, 9:16,
+start_image = image-clé du plan (preset « IN THE DARK » décliné,
+`declined_preset_id: 24bae836-2c4a-48e0-89b6-49fcc0b21612`) :
+
+| Plan | Job vidéo |
+| --- | --- |
+| 1 | `3d132091-a5d5-464c-ab46-675f6972a0d5` |
+| 2 | `8adf5855-0143-4a2f-b506-7ea673f0e137` |
+| 3 | `0f2734a8-8405-4d8d-888e-94e59243c456` |
+| 4 | `883876f3-56ce-496d-a9b3-49772787b3b8` |
+| 5 | `5611ec3c-f1bd-466a-9e0e-931edb5c9798` |
+| 6 | `c1d90796-1a44-4bcc-a504-b65cd0740119` |
+| 7 | `efd0b905-7906-42cb-abb3-7c160c1a7bdc` |
+| 8 | `e0355196-4c0a-4207-bcd8-7f92674cce2f` |
+| 9 | `b42d9007-c49a-431f-b24b-22ec2501ea6a` |
+| 10 | `f04ff918-1af9-49ed-be17-86784a52abdb` |
+| 11 | `11292864-bf5b-4ed4-b6b4-331b8fdb5355` |
+
 ## Coûts
 
 Solde départ V15 : 1 135,48 cr. Bible ~6 cr. Images-clés ~30 cr (10 × 2k).

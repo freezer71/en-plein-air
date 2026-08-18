@@ -13,3 +13,4 @@ public/audio/vo/brut/
 public/audio/vo/*-ecoute.mp3
 # Rushes de banque V14 (83 Mo) — re-téléchargeables, voir public/reel/SOURCES.md
 public/reel/*.mp4
+public/reel-v15/*.mp4
