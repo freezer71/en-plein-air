@@ -57,10 +57,36 @@ function calcule(defs: readonly PlanDef[]): Plan[] {
   return plans;
 }
 
+/**
+ * Montage V15 « La nuit gagnée » — 1 170 frames = 39 s pile. 12 plans en
+ * coupes franches, scénario validé (artifact « La nuit gagnée »). Les ids
+ * `meteo` et `cta` sont requis par `reperes()` ; les plans `planNuit` et
+ * `meteo` contiennent chacun un insert POV interne (UI réelle) à +60 f.
+ */
+const DEFS_V15: readonly PlanDef[] = [
+  { id: "aube", duree: 90, type: "ia" },       // sangles au panneau, brume
+  { id: "foretMatin", duree: 90, type: "ia" }, // travelling mélèzes
+  { id: "planNuit", duree: 105, type: "ia" },  // consultation + POV carte à +60
+  { id: "revelation", duree: 90, type: "ia" }, // le pic, le lac, le doigt
+  { id: "crete", duree: 90, type: "ia" },      // vent, nuages qui filent
+  { id: "cielTourne", duree: 75, type: "ia" }, // gros plan, casquette tenue
+  { id: "meteo", duree: 105, type: "ia" },     // alerte en main + POV orage à +60
+  { id: "decision", duree: 75, type: "ia" },   // elle pointe le replat
+  { id: "descente", duree: 75, type: "ia" },   // couchant sous les nuages
+  { id: "nuit", duree: 120, type: "ia" },      // LA nuit gagnée, orage au loin
+  { id: "reveil", duree: 105, type: "ia" },    // mer de nuages, bras autour d'elle
+  { id: "cta", duree: 150, type: "ui" },       // station CTA existante
+];
+
+/** Frame de bascule des inserts POV internes (planNuit et meteo). */
+export const POV_V15 = 60;
+
 export const PLANS: readonly Plan[] = calcule(DEFS);
 export const PLANS_15: readonly Plan[] = calcule(DEFS_15);
+export const PLANS_V15: readonly Plan[] = calcule(DEFS_V15);
 export const TOTAL_FRAMES = PLANS.reduce((s, c) => s + c.duree, 0);
 export const TOTAL_FRAMES_15 = PLANS_15.reduce((s, c) => s + c.duree, 0);
+export const TOTAL_FRAMES_V15 = PLANS_V15.reduce((s, c) => s + c.duree, 0);
 
 /** Plan par id — null si absent du montage (cut 15 s). */
 export function plan(plans: readonly Plan[], id: string): Plan | null {

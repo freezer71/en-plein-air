@@ -21,7 +21,7 @@ no digital smoothing » + régime par acte : aube dorée froide (1-4), signe
 avant-orage (5), plombé dramatique (6-8), couchant sous les nuages (9),
 nuit bleue / lueur tente + orage lointain (10), matin doré lavé (11).
 
-## Images-clés (gate 1 — planche livrée, en attente de validation)
+## Images-clés (gate 1 — validées)
 
 Batch du 18/08/2026, nano_banana_pro 2k 9:16. Retake plan 11 (raccord
 tente sable avec le plan 10, une seule tente) : job final
@@ -45,7 +45,7 @@ direction de marche ambiguë au plan 9 (à trancher par l'animation).
 
 Plan 12 = CTA : StationCta existante (Remotion), pas d'image IA.
 
-## Animation (gate 2 — en cours)
+## Animation (gate 2 — validée)
 
 Batch du 18/08/2026, kling3_0 mode pro, 5 s, sound off, 9:16,
 start_image = image-clé du plan (preset « IN THE DARK » décliné,
@@ -65,7 +65,27 @@ start_image = image-clé du plan (preset « IN THE DARK » décliné,
 | 10 | `f04ff918-1af9-49ed-be17-86784a52abdb` |
 | 11 | `11292864-bf5b-4ed4-b6b4-331b8fdb5355` |
 
+## Montage Remotion (gate 3 — aperçus livrés, en attente de validation)
+
+Zéro crédit : tout se joue dans Remotion. Masters téléchargés dans
+`public/reel-v15/plan-01.mp4 … plan-11.mp4` (1076×1928, 24 fps, 5,04 s,
+gitignorés — retéléchargeables par les job_ids ci-dessus).
+
+- `src/durees.ts` : `PLANS_V15` (12 plans, 1 170 frames = 39 s),
+  `POV_V15 = 60` (bascule des inserts UI internes à planNuit et meteo).
+- `src/PromoV15.tsx` : composition autonome — masters en cover, fenêtres
+  de lecture `DEPUIS_S` choisies sur les gestes du gate 2, inserts POV =
+  vraies captures (`prep-carte.mp4`, `orage.mp4`), lignes éditoriales
+  Fraunces sur scrim, caveat bivouac sur le plan nuit, wordmark
+  d'ouverture, CTA V13 réutilisé (`PlanCta`), habillage 16:9 = volet
+  9:16 centré + CTA natif plein cadre.
+- `scripts/mixage-v15.mjs` → `public/audio/mix-v15.m4a` : musique
+  loudnorm -18 calée pour que le pic (42,8 s) tombe sur « Le ciel
+  tourne », 17 SFX aux frames de `PLANS_V15`.
+- Compositions `V15-9x16` et `V15-16x9` dans `src/Root.tsx`.
+
 ## Coûts
 
-Solde départ V15 : 1 135,48 cr. Bible ~6 cr. Images-clés ~30 cr (10 × 2k).
-Animation à venir : ~9 cr/plan (kling3_0 pro 5 s sound off).
+Solde départ V15 : 1 135,48 cr. Bible ~6 cr. Images-clés ~37 cr (retakes
+comprises). Animation ~96 cr (11 × kling3_0 pro 5 s). Total ~139 cr,
+solde ~996. Montage : 0 cr.
