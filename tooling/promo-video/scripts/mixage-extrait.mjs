@@ -24,11 +24,12 @@ const filtres = [
 ];
 const etiquettes = ["[mus]"];
 
-// Timings en secondes, calés sur ExtraitV14.tsx : coupes à 2,5 / 6,0 / 8,0 s.
+// Timings en secondes, calés sur ExtraitV14.tsx : coupes à 2,5 / 4,3 / 6,0 / 8,0 s.
 const sfx = [
   { fichier: "riser.wav", debutS: 1.45, dureeS: 1.05, vol: 0.45, fondu: 0.08 },
   { fichier: "tonnerre.wav", debutS: 2.5, dureeS: 3.2, vol: 0.6, fondu: 0.01 },
   { fichier: "pluie.wav", debutS: 2.8, dureeS: 3.0, vol: 0.22, fondu: 0.7 },
+  { fichier: "thump.wav", debutS: 4.3, dureeS: 0.45, vol: 0.28, fondu: 0.01 },
   { fichier: "thump.wav", debutS: 6.0, dureeS: 0.45, vol: 0.4, fondu: 0.01 },
   { fichier: "thump.wav", debutS: 8.0, dureeS: 0.45, vol: 0.22, fondu: 0.01 },
   { fichier: "grillons.mp3", debutS: 8.0, dureeS: 2.0, vol: 0.2, fondu: 0.6 },
