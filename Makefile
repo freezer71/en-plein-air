@@ -7,7 +7,7 @@ GOOSE = cd services/api && go tool goose -dir migrations postgres "$(DATABASE_UR
 
 TEST_DATABASE_URL ?= postgres://epa:epa@localhost:54322/epa_test
 
-.PHONY: db-up db-down db-reset migrate migrate-down migrate-status api psql test-integration import-trails backfill import-zones
+.PHONY: db-up db-down db-reset migrate migrate-down migrate-status api psql test-integration import-trails backfill backfill-communes import-zones
 
 db-up: ## Démarrer la base PostGIS locale
 	docker compose up -d db --wait
@@ -37,6 +37,9 @@ import-trails: ## Importer le catalogue France par massifs (MASSIFS=alpes,vosges
 
 backfill: ## Recalculer bivouacs (Overpass) + POI eau/camp (BD TOPO IGN) du catalogue
 	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/backfill-spots
+
+backfill-communes: ## Géocoder la commune de départ des sentiers qui n'en ont pas (IGN, idempotent)
+	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/backfill-communes
 
 import-zones: ## Importer les zones réglementaires bivouac (WFS Géoplateforme/INPN) — prérequis de déploiement, au même titre que import-trails
 	cd services/api && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/import-zones

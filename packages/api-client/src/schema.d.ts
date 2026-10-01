@@ -799,6 +799,10 @@ export interface components {
             description: string;
             /** @description Fiche proposée aux moteurs de recherche (présente dans le sitemap) ; sinon le site la sert en noindex. */
             indexable: boolean;
+            /** @description Commune du point de départ (contours de communes IGN). Absente si pas encore géocodée ou départ hors de France. */
+            startCommune?: string;
+            /** @description Nom du département du point de départ (« Haute-Savoie ») */
+            startDepartement?: string;
             descentM?: number;
             technicityLevel?: number;
             riskLevel?: number;

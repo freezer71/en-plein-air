@@ -117,3 +117,14 @@ export function formatTrailName(name: string): string {
     })
     .join(" ");
 }
+
+/**
+ * Complément « de + commune » accordé : « de Chamonix », « d'Orbey »,
+ * « du Syndicat », « des Houches ». Pas d'élision devant h (souvent aspiré).
+ */
+export function formatPlaceFrom(place: string): string {
+  if (place.startsWith("Le ")) return `du ${place.slice(3)}`;
+  if (place.startsWith("Les ")) return `des ${place.slice(4)}`;
+  if (/^[AEIOUYÀÂÉÈÊËÎÏÔÛÜ]/i.test(place)) return `d'${place}`;
+  return `de ${place}`;
+}

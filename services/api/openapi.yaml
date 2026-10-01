@@ -1970,6 +1970,14 @@ components:
               description: >-
                 Fiche proposée aux moteurs de recherche (présente dans le
                 sitemap) ; sinon le site la sert en noindex.
+            startCommune:
+              type: string
+              description: >-
+                Commune du point de départ (contours de communes IGN). Absente si
+                pas encore géocodée ou départ hors de France.
+            startDepartement:
+              type: string
+              description: Nom du département du point de départ (« Haute-Savoie »)
             descentM:
               type: integer
             technicityLevel:
