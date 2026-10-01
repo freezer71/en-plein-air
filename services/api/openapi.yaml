@@ -477,6 +477,56 @@ paths:
             mal formés ou lmin > lmax, invalid_duration — « dmin »/« dmax » mal
             formés ou dmin > dmax, invalid_ascent — « amin »/« amax » mal formés
             ou amin > amax, invalid_loop — « loop » n'est pas un booléen)
+  /sitemap/trails:
+    get:
+      operationId: listSitemapTrails
+      summary: Fiches sentiers proposées aux moteurs de recherche
+      description: >-
+        Alimente le sitemap du site web. Ne liste que les fiches indexables
+        (même critère que le champ « indexable » de TrailDetail) : sentiers du
+        catalogue, publics, enrichis, d'au moins 1 km, avec dénivelé et durée
+        connus. Tri stable par slug.
+      tags: [trails]
+      security:
+        - {}
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 5000
+            maximum: 5000
+        - name: offset
+          in: query
+          description: "Décalage de pagination (reprendre le nextOffset de la page précédente)"
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Une page de fiches indexables
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trails, nextOffset]
+                properties:
+                  trails:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SitemapEntry"
+                  nextOffset:
+                    type: [integer, "null"]
+                    description: >-
+                      Offset de la page suivante, null quand la page n'est pas
+                      pleine. Une dernière page pleine peut mener à une page
+                      vide — s'arrêter sur trails vide.
+        "400":
+          $ref: "#/components/responses/Error"
+          description: >-
+            Paramètre invalide (codes : invalid_limit, invalid_offset)
   /trails/{slug}:
     get:
       operationId: getTrail
@@ -1893,14 +1943,29 @@ components:
           type: boolean
           description: >-
             Boucle : départ et arrivée à moins de 500 m (géométrie fusionnée).
+    SitemapEntry:
+      type: object
+      required: [slug, updatedAt]
+      properties:
+        slug:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+          description: Date du dernier import des données du sentier
     TrailDetail:
       allOf:
         - $ref: "#/components/schemas/TrailSummary"
         - type: object
-          required: [geometry, description]
+          required: [geometry, description, indexable]
           properties:
             description:
               type: string
+            indexable:
+              type: boolean
+              description: >-
+                Fiche proposée aux moteurs de recherche (présente dans le
+                sitemap) ; sinon le site la sert en noindex.
             descentM:
               type: integer
             technicityLevel:

@@ -59,6 +59,9 @@ type Detail struct {
 	// OSM) : "pending" le temps du calcul en tâche de fond après un import,
 	// puis "done" ou "failed".
 	EnrichmentStatus string `json:"enrichmentStatus,omitempty"`
+	// Indexable : la fiche est proposée aux moteurs de recherche (sitemap) ;
+	// sinon le web la sert en noindex. Critère : indexableCondition.
+	Indexable bool `json:"indexable"`
 }
 
 type PgStore struct {
@@ -264,7 +267,8 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 			t.duration_est_min, t.effort_level, t.visibility, t.owner_id, t.is_loop,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
-			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
+			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status,
+			`+indexableCondition+`
 		FROM trails t
 		WHERE t.slug = $1 AND t.deleted_at IS NULL
 		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)
@@ -273,7 +277,7 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
 		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID, &d.IsLoop,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
-		&geo, &profile, &d.EnrichmentStatus)
+		&geo, &profile, &d.EnrichmentStatus, &d.Indexable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, ErrNotFound
 	}

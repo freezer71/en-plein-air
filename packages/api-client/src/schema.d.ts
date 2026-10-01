@@ -179,6 +179,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sitemap/trails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fiches sentiers proposées aux moteurs de recherche
+         * @description Alimente le sitemap du site web. Ne liste que les fiches indexables (même critère que le champ « indexable » de TrailDetail) : sentiers du catalogue, publics, enrichis, d'au moins 1 km, avec dénivelé et durée connus. Tri stable par slug.
+         */
+        get: operations["listSitemapTrails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/trails/{slug}": {
         parameters: {
             query?: never;
@@ -764,8 +784,18 @@ export interface components {
             /** @description Boucle : départ et arrivée à moins de 500 m (géométrie fusionnée). */
             isLoop: boolean;
         };
+        SitemapEntry: {
+            slug: string;
+            /**
+             * Format: date-time
+             * @description Date du dernier import des données du sentier
+             */
+            updatedAt: string;
+        };
         TrailDetail: components["schemas"]["TrailSummary"] & {
             description: string;
+            /** @description Fiche proposée aux moteurs de recherche (présente dans le sitemap) ; sinon le site la sert en noindex. */
+            indexable: boolean;
             descentM?: number;
             technicityLevel?: number;
             riskLevel?: number;
@@ -1437,6 +1467,36 @@ export interface operations {
                 };
             };
             /** @description Paramètre de requête invalide (codes : invalid_near — « near » mal formé, invalid_offset — offset négatif ou non entier, invalid_limit — limit négatif ou non entier, invalid_radius — radius non entier, invalid_effort — niveaux d'effort mal formés, invalid_bbox — « bbox » mal formé ou combiné avec « near », invalid_length — « lmin »/« lmax » mal formés ou lmin > lmax, invalid_duration — « dmin »/« dmax » mal formés ou dmin > dmax, invalid_ascent — « amin »/« amax » mal formés ou amin > amax, invalid_loop — « loop » n'est pas un booléen) */
+            400: components["responses"]["Error"];
+        };
+    };
+    listSitemapTrails: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Décalage de pagination (reprendre le nextOffset de la page précédente) */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Une page de fiches indexables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        trails: components["schemas"]["SitemapEntry"][];
+                        /** @description Offset de la page suivante, null quand la page n'est pas pleine. Une dernière page pleine peut mener à une page vide — s'arrêter sur trails vide. */
+                        nextOffset: number | null;
+                    };
+                };
+            };
+            /** @description Paramètre invalide (codes : invalid_limit, invalid_offset) */
             400: components["responses"]["Error"];
         };
     };
