@@ -7,8 +7,17 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      // Espaces privés (auth requise) ou d'administration : rien à indexer.
-      disallow: ["/admin", "/favoris", "/trips", "/mes-traces"],
+      // Espaces privés (auth requise), d'administration ou outils sans valeur
+      // en recherche (planification d'un trip) : rien à explorer.
+      disallow: [
+        "/admin",
+        "/compte",
+        "/favoris",
+        "/trips",
+        "/mes-traces",
+        "/verifier-email",
+        "/sentiers/*/planifier",
+      ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

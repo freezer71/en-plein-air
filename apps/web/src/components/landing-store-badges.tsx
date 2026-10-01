@@ -1,6 +1,5 @@
 import { t } from "@/lib/i18n";
-
-const APP_STORE_URL = "https://apps.apple.com/fr/app/en-plein-air/id6790591737";
+import { APP_STORE_URL } from "@/lib/site";
 
 /**
  * Badges « stores » maison. iOS est publié : son badge est un vrai lien vers

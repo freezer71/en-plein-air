@@ -12,6 +12,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const trail = await getTrail(slug);
   return {
+    // Outil de préparation : rien à proposer aux moteurs (la fiche suffit).
+    robots: { index: false, follow: true },
     title: trail
       ? `Planifier un trip — ${trail.name} — En Plein Air`
       : "Sentier introuvable — En Plein Air",

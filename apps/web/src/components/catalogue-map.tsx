@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { coarseLatLng, haversineDistance, iconSvgMarkup } from "@epa/core";
+import { coarseLatLng, formatKmValue, haversineDistance, iconSvgMarkup } from "@epa/core";
 
 import { EFFORT_LEVELS } from "@/components/effort-badge";
 import type { TrailCardData } from "@/components/trail-card";
@@ -386,7 +386,7 @@ function buildMarkers(
     .map((trail) => {
       const pill = document.createElement("button");
       pill.type = "button";
-      pill.textContent = `${(trail.lengthM / 1000).toFixed(1).replace(".", ",")} km`;
+      pill.textContent = `${formatKmValue(trail.lengthM)} km`;
       pill.setAttribute("data-testid", `map-pill-${trail.slug}`);
       pill.style.cssText = [
         `background:${EFFORT_LEVELS[trail.effortLevel ?? 3]?.bg ?? "#b26a00"}`,
@@ -441,7 +441,7 @@ async function selectTrail(
   generation: { readonly current: number },
 ) {
   const stats = [
-    `${(trail.lengthM / 1000).toFixed(1)} km`,
+    `${formatKmValue(trail.lengthM)} km`,
     trail.ascentM != null ? `+${trail.ascentM} m` : null,
     trail.effortLevel != null ? `effort ${trail.effortLevel}/5` : null,
   ]

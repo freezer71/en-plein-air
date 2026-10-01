@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { iconSvgMarkup, type UiIconName } from "@epa/core";
+import { formatKmValue, iconSvgMarkup, type UiIconName } from "@epa/core";
 
 import { Icon, TentIcon, WaterIcon } from "@/components/icons";
 import { api, useSession } from "@/lib/web-session";
@@ -139,10 +139,10 @@ export function TrailPoiMap({
         ? "Bivouac suggéré — zone réglementée"
         : "Emplacement de bivouac suggéré";
       const details = [
-        spot.slopePct != null ? `pente ${spot.slopePct.toFixed(1)} %` : null,
+        spot.slopePct != null ? `pente ${spot.slopePct.toFixed(1).replace(".", ",")} %` : null,
         spot.waterDistM != null ? `eau à ${spot.waterDistM} m` : null,
         spot.elevationM != null ? `${spot.elevationM} m d'altitude` : null,
-        `à ${(spot.alongM / 1000).toFixed(1)} km du départ`,
+        `à ${formatKmValue(spot.alongM)} km du départ`,
       ]
         .filter(Boolean)
         .join(" · ");
@@ -198,7 +198,7 @@ export function TrailPoiMap({
           new maplibregl.Popup({ offset: 18 }).setHTML(
             `<strong>${poi.name ? escapePoiHTML(poi.name) : label}</strong>` +
               (poi.name ? `<br/><span style="font-size:12px">${label}</span>` : "") +
-              `<br/><span style="font-size:12px">à ${(poi.alongM / 1000).toFixed(1)} km du départ</span>`,
+              `<br/><span style="font-size:12px">à ${formatKmValue(poi.alongM)} km du départ</span>`,
           ),
         )
         .addTo(map);

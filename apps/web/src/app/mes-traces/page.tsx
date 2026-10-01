@@ -1,7 +1,7 @@
 "use client";
 
 import type { TrailSummary } from "@epa/api-client";
-import { formatDurationMin } from "@epa/core";
+import { formatDurationMin, formatKmValue } from "@epa/core";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -180,7 +180,7 @@ function UserTrailCard({ trail }: { trail: TrailSummary }) {
         </span>
       </div>
       <p className="mt-2 text-sm text-ink-soft">
-        {(trail.lengthM / 1000).toFixed(1)} km
+        {formatKmValue(trail.lengthM)} km
         {trail.ascentM != null && <> · +{trail.ascentM} m</>}
         {trail.durationEstMin != null && <> · {formatDurationMin(trail.durationEstMin)}</>}
       </p>

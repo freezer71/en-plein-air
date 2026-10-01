@@ -92,7 +92,7 @@ export function ThemeToggle() {
       data-testid="theme-toggle"
       aria-label={label}
       title={label}
-      className="rounded-full p-2 text-ink-soft transition-colors hover:bg-paper-sunken hover:text-ink">
+      className="inline-flex size-11 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-paper-sunken hover:text-ink">
       {PREF_ICON[preference]}
     </button>
   );

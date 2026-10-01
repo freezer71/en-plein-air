@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ASCENT_RANGES,
   DURATION_RANGES,
+  formatKmValue,
   LENGTH_RANGES,
   coarseLatLng,
   type FilterRange,
@@ -343,7 +344,7 @@ export function TrailFilters() {
                               {item.trail.name}
                             </span>
                             <span className="ml-2 text-xs text-ink-faint">
-                              {(item.trail.lengthM / 1000).toFixed(1).replace(".", ",")}{" "}
+                              {formatKmValue(item.trail.lengthM)}{" "}
                               {t("trails.km")}
                             </span>
                           </>

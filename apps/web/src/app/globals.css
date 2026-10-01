@@ -149,13 +149,27 @@ select {
 .rise-in {
   animation: rise-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* Variante du H1 de la landing : glissement seul, sans fondu. Le H1 est
+   l'élément LCP ; parti d'une opacité nulle, il retardait la mesure de toute
+   la durée de l'animation. */
+@keyframes rise-in-slide {
+  from {
+    transform: translateY(14px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.rise-in.rise-in-slide {
+  animation-name: rise-in-slide;
+}
 .rise-in-1 { animation-delay: 0.05s; }
 .rise-in-2 { animation-delay: 0.15s; }
 .rise-in-3 { animation-delay: 0.25s; }
 .rise-in-4 { animation-delay: 0.35s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rise-in, .rise-in-1, .rise-in-2, .rise-in-3, .rise-in-4 {
+  .rise-in, .rise-in-1, .rise-in-2, .rise-in-3, .rise-in-4, .rise-in-slide {
     animation: none;
   }
 }

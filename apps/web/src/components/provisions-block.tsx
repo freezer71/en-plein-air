@@ -1,4 +1,4 @@
-import { computeProvisions } from "@epa/core";
+import { computeProvisions, formatKgValue } from "@epa/core";
 
 import { WaterIcon } from "@/components/icons";
 import { t } from "@/lib/i18n";
@@ -31,7 +31,7 @@ export function ProvisionsBlock({
       </ul>
       <p className="mt-3 font-semibold" data-testid="provisions-total">
         {t("provisions.total", {
-          kg: (plan.totalGrams / 1000).toFixed(1),
+          kg: formatKgValue(plan.totalGrams),
           people,
           days,
         })}{" "}

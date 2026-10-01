@@ -20,20 +20,45 @@ import { LandingReveal } from "@/components/landing-reveal";
 import { TrailCard } from "@/components/trail-card";
 import { listTrails } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { SITE_URL } from "@/lib/site";
+import { LEGAL } from "@/lib/legal";
+import { APP_STORE_URL, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-/** Données structurées : le site et l'app qu'il présente. */
+/** Données structurées : le site, son éditeur et l'app qu'il présente. */
 const JSON_LD = {
   "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: t("app.name"),
-  description: t("landing.meta.description"),
-  url: `${SITE_URL}/`,
-  inLanguage: "fr",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#site`,
+      name: t("app.name"),
+      description: t("landing.meta.description"),
+      url: SITE_URL,
+      inLanguage: "fr",
+      publisher: { "@id": `${SITE_URL}/#editeur` },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#editeur`,
+      name: LEGAL.editor.name,
+      url: "https://koumalabs.org",
+      email: LEGAL.contactEmail,
+    },
+    {
+      "@type": "MobileApplication",
+      "@id": `${SITE_URL}/#app`,
+      name: t("app.name"),
+      description: t("landing.meta.description"),
+      operatingSystem: "iOS",
+      applicationCategory: "TravelApplication",
+      inLanguage: "fr",
+      url: APP_STORE_URL,
+      publisher: { "@id": `${SITE_URL}/#editeur` },
+    },
+  ],
 };
 
 /** La landing doit rester debout même sans API : échec silencieux. */

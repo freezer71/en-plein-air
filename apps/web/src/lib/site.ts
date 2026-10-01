@@ -10,3 +10,6 @@ export const SITE_URL = (
   process.env.EPA_SITE_URL ??
   (vercelProdUrl ? `https://${vercelProdUrl}` : "http://localhost:3000")
 ).replace(/\/$/, "");
+
+/** Fiche App Store de l'app iOS (badges de la landing, données structurées). */
+export const APP_STORE_URL = "https://apps.apple.com/fr/app/en-plein-air/id6790591737";
