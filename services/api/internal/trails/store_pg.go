@@ -7,14 +7,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"enpleinair/api/internal/geocode"
 )
 
 var ErrNotFound = errors.New("sentier introuvable")
+
+// osmSlugSuffix extrait l'identifiant OSM final d'un slug de catalogue
+// (« lac-vert-6250300 » → 6250300).
+var osmSlugSuffix = regexp.MustCompile(`^.+-(\d+)$`)
 
 type Near struct {
 	Lat float64
@@ -59,6 +66,13 @@ type Detail struct {
 	// OSM) : "pending" le temps du calcul en tâche de fond après un import,
 	// puis "done" ou "failed".
 	EnrichmentStatus string `json:"enrichmentStatus,omitempty"`
+	// Indexable : la fiche est proposée aux moteurs de recherche (sitemap) ;
+	// sinon le web la sert en noindex. Critère : indexableCondition.
+	Indexable bool `json:"indexable"`
+	// Commune et département du départ (contours de communes IGN) ; absents
+	// tant que cmd/backfill-communes n'est pas passé, ou départ hors France.
+	StartCommune     *string `json:"startCommune,omitempty"`
+	StartDepartement *string `json:"startDepartement,omitempty"`
 }
 
 type PgStore struct {
@@ -260,20 +274,32 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail, error) {
 	var d Detail
 	var geo, profile []byte
+	var deptCode *string
+	// Slug périmé (nom changé dans OSM, lien ancien) : l'identifiant OSM final
+	// retrouve la fiche, renvoyée avec son slug canonique (le web redirige).
+	var osmID *int64
+	if m := osmSlugSuffix.FindStringSubmatch(slug); m != nil {
+		if v, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			osmID = &v
+		}
+	}
 	err := s.pool.QueryRow(ctx, `
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 			t.duration_est_min, t.effort_level, t.visibility, t.owner_id, t.is_loop,
 			t.description, t.descent_m, t.technicity_level, t.risk_level,
-			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status
+			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status,
+			`+indexableCondition+`, t.start_commune, t.start_departement_code
 		FROM trails t
-		WHERE t.slug = $1 AND t.deleted_at IS NULL
+		WHERE (t.slug = $1 OR t.osm_relation_id = $3) AND t.deleted_at IS NULL
 		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)
-		  `+fmt.Sprintf(blockedAuthorFilter, 2),
-		slug, viewerID,
+		  `+fmt.Sprintf(blockedAuthorFilter, 2)+`
+		ORDER BY t.slug = $1 DESC
+		LIMIT 1`,
+		slug, viewerID, osmID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
 		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID, &d.IsLoop,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,
-		&geo, &profile, &d.EnrichmentStatus)
+		&geo, &profile, &d.EnrichmentStatus, &d.Indexable, &d.StartCommune, &deptCode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, ErrNotFound
 	}
@@ -281,6 +307,11 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 		return Detail{}, err
 	}
 	d.GeometryGeoJSON = geo
+	if deptCode != nil {
+		if name := geocode.DepartementName(*deptCode); name != "" {
+			d.StartDepartement = &name
+		}
+	}
 	if len(profile) > 0 {
 		if err := json.Unmarshal(profile, &d.ElevationProfile); err != nil {
 			return Detail{}, err
@@ -368,4 +399,12 @@ func (s *PgStore) ListSaved(ctx context.Context, userID string) ([]Summary, erro
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// SetStartCommune enregistre la commune de départ d'un sentier (backfill).
+func (s *PgStore) SetStartCommune(ctx context.Context, trailID, commune, departementCode string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE trails SET start_commune = $2, start_departement_code = NULLIF($3, '')
+		WHERE id = $1`, trailID, commune, departementCode)
+	return err
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { formatKmValue } from "@epa/core";
 import { createTrail } from "@/lib/admin-api";
 import { t } from "@/lib/i18n";
 import { BUTTON_PRIMARY_CLASS, CARD_CLASS, INPUT_CLASS } from "@/lib/ui-classes";
@@ -45,7 +46,7 @@ export function AdminTrailForm({ onDone }: { onDone: (message: string) => void }
     onDone(
       t("admin.trails.form.created", {
         name: created.name,
-        km: (created.lengthM / 1000).toFixed(1),
+        km: formatKmValue(created.lengthM),
         ascent: created.ascentM ?? t("admin.common.unavailable"),
         effort: created.effortLevel ?? t("admin.common.unavailable"),
       }),

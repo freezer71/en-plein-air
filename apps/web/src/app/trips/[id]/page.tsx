@@ -12,6 +12,7 @@ import {
   cutCandidates,
   formatDistanceM,
   formatDurationMin,
+  formatKmValue,
   weatherForChecklist,
   type DailyOutlook,
   type PackZone,
@@ -230,8 +231,8 @@ export default function TripDetailPage() {
               {stage.dayIndex === stages.length - 1
                 ? t("trips.endAtFinish")
                 : stage.endSpot
-                  ? t("trips.endAtSpot", { km: (stage.endM / 1000).toFixed(1) })
-                  : t("trips.endNoSpot", { km: (stage.endM / 1000).toFixed(1) })}
+                  ? t("trips.endAtSpot", { km: formatKmValue(stage.endM) })
+                  : t("trips.endNoSpot", { km: formatKmValue(stage.endM) })}
             </p>
           </li>
         ))}
@@ -258,12 +259,12 @@ export default function TripDetailPage() {
                   className="rounded-lg border border-contour bg-paper-raised px-3 py-1.5">
                   {!candidates.some((s) => s.alongM === cut) && (
                     <option value={cut}>
-                      {t("trips.endNoSpot", { km: (cut / 1000).toFixed(1) })}
+                      {t("trips.endNoSpot", { km: formatKmValue(cut) })}
                     </option>
                   )}
                   {candidates.map((s) => (
                     <option key={s.alongM} value={s.alongM}>
-                      {t("trips.endAtSpot", { km: (s.alongM / 1000).toFixed(1) })}
+                      {t("trips.endAtSpot", { km: formatKmValue(s.alongM) })}
                     </option>
                   ))}
                 </select>

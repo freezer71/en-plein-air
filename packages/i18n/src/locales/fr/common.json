@@ -523,6 +523,21 @@
     "weatherNow": "Météo sur place",
     "sunset": "Coucher du soleil",
     "estimatedNote": "Cotation et durée estimées automatiquement — restez prudent.",
+    "seo": {
+      "title": "{{name}} — randonnée de {{km}} km",
+      "titleAscent": "{{name}} — randonnée de {{km}} km, {{ascent}} m D+",
+      "loop": "Boucle de {{km}} km",
+      "line": "Itinéraire de {{km}} km",
+      "nameAt": "{{name}}, {{commune}}",
+      "start": "au départ {{from}}",
+      "startDepartement": "au départ {{from}} ({{departement}})",
+      "ascent": "avec {{ascent}} m de dénivelé positif",
+      "duration": "à parcourir en {{duration}} environ",
+      "effort": "Effort {{label}} ({{level}}/5), estimé automatiquement.",
+      "source": "Tracé issu d'OpenStreetMap, consultable hors ligne dans l'application En Plein Air.",
+      "breadcrumbHome": "Accueil",
+      "breadcrumbTrails": "Sentiers"
+    },
     "exportGpx": "Exporter en GPX",
     "waterFountain": "Fontaine — potabilité non garantie",
     "waterSpringCaptured": "Source captée — eau à traiter",
@@ -900,6 +915,12 @@
     "cancel": "Annuler",
     "confirm": "Confirmer",
     "close": "Fermer"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "message": "Ce chemin ne mène nulle part. Le sentier a peut-être changé d'adresse.",
+    "home": "Retour à l'accueil",
+    "trails": "Parcourir les sentiers"
   },
   "errorScreen": {
     "title": "Une erreur est survenue",

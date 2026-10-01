@@ -38,7 +38,7 @@ export function LandingHero() {
             <span className="gr-blaze" aria-hidden />
             {t("app.eyebrow")}
           </div>
-          <h1 className="rise-in rise-in-2 max-w-xl font-display text-5xl font-semibold leading-[1.03] tracking-tight sm:text-6xl xl:text-7xl">
+          <h1 className="rise-in rise-in-slide max-w-xl font-display text-5xl font-semibold leading-[1.03] tracking-tight sm:text-6xl xl:text-7xl">
             {t("landing.hero.title")}
           </h1>
           <p className="rise-in rise-in-3 max-w-xl text-lg text-ink-soft">

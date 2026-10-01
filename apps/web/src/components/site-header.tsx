@@ -18,16 +18,18 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-contour bg-paper/90 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-6">
-        <Link href="/" className="flex items-center gap-3">
+      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-4 px-4 sm:gap-6 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-3">
           <BrandLogo size={32} />
-          <span className="font-display text-xl font-semibold tracking-tight">
+          {/* Une seule ligne ; sur très petit écran, seul le logo reste visible
+              (le nom reste lu par les lecteurs d'écran). */}
+          <span className="whitespace-nowrap font-display text-xl font-semibold tracking-tight max-[400px]:sr-only">
             {t("app.name")}
           </span>
         </Link>
 
-        <nav className="ml-auto flex items-center gap-5 text-sm">
-          <Link href="/sentiers" className="hover:text-blaze">
+        <nav className="ml-auto flex items-center gap-4 text-sm sm:gap-5">
+          <Link href="/sentiers" className="inline-flex min-h-11 items-center hover:text-blaze">
             {t("nav.trails")}
           </Link>
           {status === "signedIn" && (
@@ -68,7 +70,7 @@ export function SiteHeader() {
           ) : (
             <Link
               href="/connexion"
-              className="rounded-full bg-ink px-4 py-1.5 text-paper-raised transition-colors hover:bg-blaze">
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-ink px-4 text-paper-raised transition-colors hover:bg-blaze">
               {t("auth.loginTitle")}
             </Link>
           )}

@@ -595,3 +595,44 @@ func TestSavedTrailsLifecycle(t *testing.T) {
 		t.Fatalf("err = %v, attendu ErrNotFound", err)
 	}
 }
+
+func TestGetBySlugResolvesStaleSlugByOSMID(t *testing.T) {
+	store, _ := newTestStore(t)
+	// Nom changé dans OSM, ancien lien ou faute de frappe : l'identifiant OSM
+	// final suffit à retrouver la fiche, qui renvoie son slug canonique.
+	d, err := store.GetBySlug(context.Background(), "ancien-nom-101", "")
+	if err != nil {
+		t.Fatalf("GetBySlug : %v", err)
+	}
+	if d.Slug != "balcon-de-chamonix-101" {
+		t.Fatalf("slug = %q, attendu le slug canonique", d.Slug)
+	}
+	for _, slug := range []string{"ancien-nom-999", "101"} {
+		if _, err := store.GetBySlug(context.Background(), slug, ""); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s : err = %v, attendu ErrNotFound", slug, err)
+		}
+	}
+}
+
+func TestGetBySlugExposesStartCommune(t *testing.T) {
+	store, _ := newTestStore(t)
+	ctx := context.Background()
+	d, err := store.GetBySlug(ctx, "balcon-de-chamonix-101", "")
+	if err != nil {
+		t.Fatalf("GetBySlug : %v", err)
+	}
+	if d.StartCommune != nil || d.StartDepartement != nil {
+		t.Fatalf("commune avant backfill : %v / %v", d.StartCommune, d.StartDepartement)
+	}
+	if err := store.SetStartCommune(ctx, d.ID, "Chamonix-Mont-Blanc", "74"); err != nil {
+		t.Fatalf("SetStartCommune : %v", err)
+	}
+	d, err = store.GetBySlug(ctx, "balcon-de-chamonix-101", "")
+	if err != nil {
+		t.Fatalf("GetBySlug : %v", err)
+	}
+	if d.StartCommune == nil || *d.StartCommune != "Chamonix-Mont-Blanc" ||
+		d.StartDepartement == nil || *d.StartDepartement != "Haute-Savoie" {
+		t.Fatalf("commune = %v, département = %v", d.StartCommune, d.StartDepartement)
+	}
+}

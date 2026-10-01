@@ -1,32 +1,43 @@
 import type { MetadataRoute } from "next";
 
-import { listTrails } from "@/lib/api";
+import { listSitemapTrails } from "@/lib/api";
 import { SITE_URL } from "@/lib/site";
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${SITE_URL}/`, changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE_URL}/sentiers`, changeFrequency: "daily", priority: 0.9 },
-    { url: `${SITE_URL}/donnees-osm`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/mentions-legales`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/confidentialite`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/cgu`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/cookies`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${SITE_URL}/suppression-compte`, changeFrequency: "yearly", priority: 0.3 },
-  ];
+// Régénéré au plus une fois par heure (ISR).
+export const revalidate = 3600;
 
-  // API indisponible → sitemap sans les fiches plutôt qu'une erreur 500.
-  let trailRoutes: MetadataRoute.Sitemap = [];
+// changeFrequency / priority omis : Google les ignore.
+const STATIC_ROUTES = [
+  "/",
+  "/sentiers",
+  "/donnees-osm",
+  "/mentions-legales",
+  "/confidentialite",
+  "/cgu",
+  "/cookies",
+  "/suppression-compte",
+];
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const staticRoutes = STATIC_ROUTES.map((path) => ({ url: `${SITE_URL}${path}` }));
+
+  let trails: Awaited<ReturnType<typeof listSitemapTrails>>;
   try {
-    const { trails } = await listTrails();
-    trailRoutes = trails.map((trail) => ({
-      url: `${SITE_URL}/sentiers/${trail.slug}`,
-      changeFrequency: "monthly" as const,
-      priority: 0.8,
-    }));
-  } catch {
-    trailRoutes = [];
+    trails = await listSitemapTrails();
+  } catch (err) {
+    // Au build, l'API peut être injoignable : on publie les pages statiques
+    // pour ne pas bloquer le déploiement. En production, on relance l'erreur :
+    // l'ISR garde alors le dernier sitemap complet au lieu d'en servir un vide.
+    if (process.env.NEXT_PHASE !== "phase-production-build") throw err;
+    console.error("sitemap : fiches indisponibles au build", err);
+    trails = [];
   }
 
-  return [...staticRoutes, ...trailRoutes];
+  return [
+    ...staticRoutes,
+    ...trails.map((trail) => ({
+      url: `${SITE_URL}/sentiers/${trail.slug}`,
+      lastModified: trail.updatedAt,
+    })),
+  ];
 }

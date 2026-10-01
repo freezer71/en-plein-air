@@ -38,8 +38,9 @@ type Fetcher interface {
 // lieux-dits habités, POI naturels — l'échelle utile pour de la rando,
 // contrairement à l'index « address » (adresses postales).
 type IGN struct {
-	Client  *http.Client // nil = client avec timeout 5 s
-	BaseURL string       // vide = DefaultBaseURL
+	Client         *http.Client // nil = client avec timeout 5 s
+	BaseURL        string       // vide = DefaultBaseURL
+	CommunesWFSURL string       // vide = DefaultCommunesWFSURL (cf. CommuneAt)
 }
 
 func (f *IGN) Search(ctx context.Context, q string, limit int) ([]Place, error) {

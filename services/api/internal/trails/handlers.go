@@ -35,6 +35,7 @@ func (h *Handler) Mount(r chi.Router, requireAuth, optionalAuth func(http.Handle
 		r.Get("/trails/{slug}/gpx", h.exportGPX)
 		r.Get("/trails/{slug}/bivouac-spots", h.listBivouacSpots)
 		r.Get("/trails/{slug}/pois", h.listPois)
+		r.Get("/sitemap/trails", h.listSitemap)
 		// Signalement sans compte : le catalogue se consulte sans compte, la
 		// voie de recours doit être ouverte aux mêmes personnes.
 		r.Post("/trails/{slug}/report", h.report)

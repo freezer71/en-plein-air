@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { pointAtDistanceM, type LatLng } from "@epa/core";
+import { formatKmValue, pointAtDistanceM, type LatLng } from "@epa/core";
 
 import { IconGlyph } from "@/components/icons";
 
@@ -208,7 +208,7 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
             y={HEIGHT - 6}
             textAnchor={d === 0 ? "start" : d === maxDist ? "end" : "middle"}
             className="fill-ink-faint text-[11px]">
-            {(d / 1000).toFixed(d === 0 ? 0 : 1)} km
+            {d === 0 ? "0" : formatKmValue(d)} km
           </text>
         ))}
 
@@ -259,7 +259,7 @@ export function ElevationProfile({ profile, cutsM, line, onScrub }: Props) {
       </svg>
       <p className="mt-1 h-5 text-xs text-ink-soft">
         {hoverPoint
-          ? `${(hoverPoint[0] / 1000).toFixed(1)} km — ${Math.round(hoverPoint[1])} m`
+          ? `${formatKmValue(hoverPoint[0])} km — ${Math.round(hoverPoint[1])} m`
           : " "}
       </p>
     </figure>

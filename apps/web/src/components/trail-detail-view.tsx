@@ -11,7 +11,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { defaultEntitlements, formatDurationMin, hasFeature, toPolyline } from "@epa/core";
+import {
+  defaultEntitlements,
+  formatDurationMin,
+  formatKmValue,
+  formatTrailName,
+  hasFeature,
+  toPolyline,
+} from "@epa/core";
 
 import { EffortBadge } from "@/components/effort-badge";
 import { ElevationProfile, type ScrubPoint } from "@/components/elevation-profile";
@@ -30,6 +37,7 @@ import { TrailPoiMap } from "@/components/trail-poi-map";
 import { TrailRegulationCard } from "@/components/trail-regulation-card";
 import { WeatherWindows } from "@/components/weather-windows";
 import { t } from "@/lib/i18n";
+import { trailSummary } from "@/lib/trail-seo";
 import { api, fetchWithAuth, useSession } from "@/lib/web-session";
 
 // URL de l'API vue du navigateur (l'export GPX d'une trace publique est un
@@ -162,7 +170,7 @@ export function TrailDetailView({
   const campCount = pois.filter((p) => p.kind === "camp").length;
 
   const stats: [string, string][] = [
-    ["Distance", `${(trail.lengthM / 1000).toFixed(1)} km`],
+    ["Distance", `${formatKmValue(trail.lengthM)} km`],
   ];
   if (trail.ascentM != null) stats.push(["Dénivelé +", `${trail.ascentM} m`]);
   if (trail.descentM != null) stats.push(["Dénivelé -", `${trail.descentM} m`]);
@@ -188,7 +196,7 @@ export function TrailDetailView({
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
-                {trail.name}
+                {formatTrailName(trail.name)}
               </h1>
               {trail.ref && (
                 <span className="rounded bg-paper-sunken px-2 py-1 text-xs font-semibold tracking-wide text-ink-soft">
@@ -211,18 +219,21 @@ export function TrailDetailView({
                 </span>
               )}
             </div>
+            <p className="mt-4 max-w-2xl leading-relaxed text-ink" data-testid="trail-summary">
+              {trailSummary(trail)}
+            </p>
             {trail.description && (
-              <p className="mt-4 max-w-2xl leading-relaxed text-ink-soft">
+              <p className="mt-3 max-w-2xl leading-relaxed text-ink-soft">
                 {trail.description}
               </p>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {hasFeature(defaultEntitlements(), "multi_day_planning") && (
               <Link
                 href={`/sentiers/${slug}/planifier`}
                 data-testid="trail-plan-trip"
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-1.5 text-sm font-semibold text-paper-raised transition-colors hover:bg-blaze">
+                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-ink px-4 text-sm font-semibold text-paper-raised transition-colors hover:bg-blaze">
                 <BackpackIcon size={16} />
                 Planifier ce trip
               </Link>
@@ -232,7 +243,7 @@ export function TrailDetailView({
                 href={`${PUBLIC_API_URL}/trails/${slug}/gpx`}
                 download={`${slug}.gpx`}
                 data-testid="trail-export-gpx"
-                className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-contour px-4 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
                 <DownloadIcon size={15} />
                 GPX
               </a>
@@ -240,7 +251,7 @@ export function TrailDetailView({
               <button
                 onClick={() => void downloadPrivateGpx()}
                 data-testid="trail-export-gpx"
-                className="inline-flex items-center gap-1.5 rounded-full border border-contour px-4 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-contour px-4 text-sm font-semibold text-ink-soft transition-colors hover:border-ink hover:text-ink">
                 <DownloadIcon size={15} />
                 GPX
               </button>

@@ -7,6 +7,8 @@ import {
   formatKgValue,
   formatKmValue,
   formatTimeOfDay,
+  formatPlaceFrom,
+  formatTrailName,
   isDistanceUnit,
 } from "./index";
 
@@ -168,5 +170,43 @@ describe("isDistanceUnit", () => {
     expect(isDistanceUnit(null)).toBe(false);
     expect(isDistanceUnit(undefined)).toBe(false);
     expect(isDistanceUnit(42)).toBe(false);
+  });
+});
+
+describe("formatTrailName", () => {
+  it("remet en minuscules les mots de liaison capitalisés par OSM", () => {
+    expect(formatTrailName("Tour Du Mont Blanc - Variante Des Fiz")).toBe(
+      "Tour du Mont Blanc - Variante des Fiz",
+    );
+    expect(formatTrailName("Lac D'Anterne Par Le Col")).toBe("Lac d'Anterne par le Col");
+  });
+
+  it("garde le premier mot et les sigles intacts", () => {
+    expect(formatTrailName("Le Tour Du Lac")).toBe("Le Tour du Lac");
+    expect(formatTrailName("GR 5 DU NORD")).toBe("GR 5 DU NORD");
+  });
+
+  it("remplace les tirets bas des identifiants techniques", () => {
+    expect(formatTrailName("GaB_TMB_S01")).toBe("GaB TMB S01");
+  });
+
+  it("laisse un nom déjà propre inchangé", () => {
+    expect(formatTrailName("Boucle du Lac Vert")).toBe("Boucle du Lac Vert");
+  });
+});
+
+describe("formatPlaceFrom", () => {
+  it("accorde la préposition « de » avec le nom de commune", () => {
+    expect(formatPlaceFrom("Chamonix-Mont-Blanc")).toBe("de Chamonix-Mont-Blanc");
+    expect(formatPlaceFrom("Orbey")).toBe("d'Orbey");
+    expect(formatPlaceFrom("Évian-les-Bains")).toBe("d'Évian-les-Bains");
+    expect(formatPlaceFrom("Le Syndicat")).toBe("du Syndicat");
+    expect(formatPlaceFrom("Les Houches")).toBe("des Houches");
+    expect(formatPlaceFrom("La Bresse")).toBe("de La Bresse");
+    expect(formatPlaceFrom("L'Alpe-d'Huez")).toBe("de L'Alpe-d'Huez");
+  });
+
+  it("n'élide pas devant un h (souvent aspiré)", () => {
+    expect(formatPlaceFrom("Haguenau")).toBe("de Haguenau");
   });
 });

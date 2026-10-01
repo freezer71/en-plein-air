@@ -1,7 +1,7 @@
 "use client";
 
 import type { BivouacSpot, TrailDetail } from "@epa/api-client";
-import { formatDurationMin } from "@epa/core";
+import { formatDurationMin, formatKmValue } from "@epa/core";
 import Link from "next/link";
 
 import { ArrowLeftIcon } from "@/components/icons";
@@ -33,7 +33,7 @@ export function PlanifierView({
         Planifier un trip — {trail.name}
       </h1>
       <p className="mt-1 text-sm text-ink-soft">
-        {(trail.lengthM / 1000).toFixed(1)} km
+        {formatKmValue(trail.lengthM)} km
         {trail.ascentM != null && ` · +${trail.ascentM} m`}
         {trail.durationEstMin != null && ` · ${formatDurationMin(trail.durationEstMin)}`}
       </p>

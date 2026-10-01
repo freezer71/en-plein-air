@@ -86,12 +86,19 @@ export async function listTrails(filters: TrailFilters = {}, page = 1) {
   };
 }
 
+/**
+ * Fiche publique d'un sentier ; null seulement si l'API répond 404 (inexistant
+ * ou privé). Toute autre erreur est levée : la page en ISR garde alors sa
+ * version en cache au lieu d'enregistrer une fausse 404.
+ */
 export async function getTrail(slug: string) {
   const res = await api.GET("/trails/{slug}", {
     params: { path: { slug } },
     next: { revalidate: 300 },
   });
-  return res.data ?? null;
+  if (res.data) return res.data;
+  if (res.response.status === 404) return null;
+  throw new Error(`API /trails/${slug} : HTTP ${res.response.status}`);
 }
 
 export async function getBivouacSpots(slug: string) {
@@ -118,4 +125,25 @@ export async function getTrailReglementation(slug: string) {
   // null = réglementation indisponible (API muette) : l'encart ne s'affiche
   // pas, plutôt que d'affirmer à tort « aucune zone ».
   return res.data ?? null;
+}
+
+/**
+ * Toutes les fiches indexables (slug + date d'import), pour le sitemap.
+ * L'endpoint pagine par 5000 : on suit nextOffset jusqu'au bout.
+ */
+export async function listSitemapTrails() {
+  const entries: { slug: string; updatedAt: string }[] = [];
+  let offset = 0;
+  for (;;) {
+    const { data, response } = await api.GET("/sitemap/trails", {
+      params: { query: { offset } },
+      next: { revalidate: 3600 },
+    });
+    if (!data) throw new Error(`API /sitemap/trails : HTTP ${response.status}`);
+    entries.push(...data.trails);
+    // Dernière page pleine → nextOffset vers une page vide : on s'y arrête.
+    if (data.trails.length === 0 || data.nextOffset == null) break;
+    offset = data.nextOffset;
+  }
+  return entries;
 }

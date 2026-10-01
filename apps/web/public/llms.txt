@@ -1,0 +1,14 @@
+# En Plein Air
+
+> Application iOS française de randonnée et de bivouac : guidage GPS sur le tracé avec alerte hors-sentier, spots de bivouac suggérés, météo Météo-France corrigée de l'altitude, consultable sans réseau. Le catalogue de sentiers (dérivé d'OpenStreetMap) est aussi consultable sur le web. Éditeur : Kouma Labs.
+
+## Pages principales
+
+- [Catalogue des sentiers](https://enpleinair.koumalabs.org/sentiers) : sentiers de randonnée avec distance, dénivelé, durée estimée, effort, points d'eau et réglementation du bivouac.
+- [Sources des données](https://enpleinair.koumalabs.org/donnees-osm) : OpenStreetMap (ODbL), IGN RGE ALTI et BD TOPO, OpenFreeMap.
+- [Mentions légales](https://enpleinair.koumalabs.org/mentions-legales)
+
+## Notes
+
+- Cotations d'effort et durées estimées automatiquement (DIN 33466) ; elles ne remplacent pas l'appréciation des conditions sur place.
+- Application disponible sur iOS ; Android est annoncé.

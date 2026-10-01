@@ -1,22 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { CatalogueMap } from "@/components/catalogue-map";
+import { CatalogueMapLazy } from "@/components/catalogue-map-lazy";
 import { Pagination } from "@/components/pagination";
 import { TrailCard } from "@/components/trail-card";
 import { TrailFilters } from "@/components/trail-filters";
 import { listTrails } from "@/lib/api";
 import { t } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "Sentiers de randonnée — En Plein Air",
-  description:
-    "Catalogue de sentiers de randonnée : recherche par position et difficulté, distance, dénivelé, durée estimée.",
-  alternates: { canonical: "/sentiers" },
-};
-
-interface Props {
-  searchParams: Promise<{
+type SearchParams = {
     q?: string;
     effort?: string;
     near?: string;
@@ -30,7 +22,40 @@ interface Props {
     amax?: string;
     loop?: string;
     page?: string;
-  }>;
+};
+
+interface Props {
+  searchParams: Promise<SearchParams>;
+}
+
+function parsePage(raw: string | undefined) {
+  return Math.max(1, Number.parseInt(raw ?? "1", 10) || 1);
+}
+
+/**
+ * Seules les pages du catalogue par défaut sont proposées aux moteurs, chacune
+ * canonique sur elle-même (page 2, 3… : sinon les fiches au-delà de la page 1
+ * ne sont découvrables par aucun lien indexé). Recherches et filtres : noindex
+ * (espace d'URL infini), comme une page vide.
+ */
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { page: pageRaw, ...filters } = await searchParams;
+  const page = parsePage(pageRaw);
+  const filtered = Object.values(filters).some((v) => v != null && v !== "");
+  const { trails } = filtered ? { trails: [] } : await listTrails({}, page);
+  const title =
+    page > 1
+      ? `Sentiers de randonnée — page ${page} — En Plein Air`
+      : "Sentiers de randonnée — En Plein Air";
+  return {
+    title,
+    description:
+      "Catalogue de sentiers de randonnée : recherche par position et difficulté, distance, dénivelé, durée estimée.",
+    alternates: { canonical: page > 1 ? `/sentiers?page=${page}` : "/sentiers" },
+    ...((filtered || trails.length === 0) && {
+      robots: { index: false, follow: true },
+    }),
+  };
 }
 
 export default async function SentiersPage({ searchParams }: Props) {
@@ -49,7 +74,7 @@ export default async function SentiersPage({ searchParams }: Props) {
     loop,
     page: pageRaw,
   } = await searchParams;
-  const page = Math.max(1, Number.parseInt(pageRaw ?? "1", 10) || 1);
+  const page = parsePage(pageRaw);
   const { trails, nextOffset } = await listTrails(
     { q, effort, near, radius, lmin, lmax, dmin, dmax, amin, amax, loop },
     page,
@@ -112,7 +137,7 @@ export default async function SentiersPage({ searchParams }: Props) {
         <div className="hidden lg:block">
           <div className="sticky top-24 h-[calc(100vh-8rem)]">
             <Suspense>
-              <CatalogueMap trails={trails} />
+              <CatalogueMapLazy trails={trails} />
             </Suspense>
           </div>
         </div>

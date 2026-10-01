@@ -52,7 +52,7 @@ export function FavoriteButton({ trailId }: { trailId: string }) {
       onClick={() => void toggle()}
       disabled={busy}
       aria-pressed={active}
-      className={`inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-semibold transition-colors disabled:opacity-60 ${
+      className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border px-5 text-sm font-semibold transition-colors disabled:opacity-60 ${
         active
           ? "border-blaze bg-blaze text-white"
           : "border-contour bg-paper-raised text-ink hover:border-blaze hover:text-blaze"

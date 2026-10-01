@@ -92,3 +92,39 @@ export function formatDistanceM(meters: number): string {
   if (Math.round(km * 10) / 10 < 10) return `${km.toFixed(1).replace(".", ",")} km`;
   return `${Math.round(km)} km`;
 }
+
+/** Mots de liaison que les noms OSM capitalisent parfois (« Tour Du Mont Blanc »). */
+const TRAIL_NAME_LINKERS = new Set([
+  "À", "Au", "Aux", "D'", "De", "Des", "Du", "En", "Et", "L'", "La", "Le",
+  "Les", "Par", "Sur",
+]);
+
+/**
+ * Nom de sentier affichable : tirets bas remplacés par des espaces, mots de
+ * liaison remis en minuscules hors premier mot (« Lac D'Anterne Par Le Col » →
+ * « Lac d'Anterne par le Col »). Les sigles en capitales restent intacts.
+ */
+export function formatTrailName(name: string): string {
+  const words = name.replace(/_/g, " ").replace(/\s+/g, " ").trim().split(" ");
+  return words
+    .map((word, i) => {
+      if (i === 0) return word;
+      if (TRAIL_NAME_LINKERS.has(word)) return word.toLowerCase();
+      // Élision collée au mot suivant : « D'Anterne » → « d'Anterne ».
+      const elided = /^([DL])(['’].+)$/.exec(word);
+      if (elided) return `${elided[1]!.toLowerCase()}${elided[2]}`;
+      return word;
+    })
+    .join(" ");
+}
+
+/**
+ * Complément « de + commune » accordé : « de Chamonix », « d'Orbey »,
+ * « du Syndicat », « des Houches ». Pas d'élision devant h (souvent aspiré).
+ */
+export function formatPlaceFrom(place: string): string {
+  if (place.startsWith("Le ")) return `du ${place.slice(3)}`;
+  if (place.startsWith("Les ")) return `des ${place.slice(4)}`;
+  if (/^[AEIOUYÀÂÉÈÊËÎÏÔÛÜ]/i.test(place)) return `d'${place}`;
+  return `de ${place}`;
+}
