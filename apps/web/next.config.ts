@@ -3,6 +3,17 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Les packages du workspace sont publiés en source TypeScript.
   transpilePackages: ["@epa/core", "@epa/api-client", "@epa/i18n"],
+  async redirects() {
+    return [
+      {
+        // www → domaine canonique (un seul hôte indexé).
+        source: "/:path*",
+        has: [{ type: "host", value: "www.enpleinair.koumalabs.org" }],
+        destination: "https://enpleinair.koumalabs.org/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
