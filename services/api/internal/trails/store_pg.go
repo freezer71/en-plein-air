@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -15,6 +16,10 @@ import (
 )
 
 var ErrNotFound = errors.New("sentier introuvable")
+
+// osmSlugSuffix extrait l'identifiant OSM final d'un slug de catalogue
+// (« lac-vert-6250300 » → 6250300).
+var osmSlugSuffix = regexp.MustCompile(`^.+-(\d+)$`)
 
 type Near struct {
 	Lat float64
@@ -263,6 +268,14 @@ func (s *PgStore) List(ctx context.Context, p ListParams) ([]Summary, error) {
 func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail, error) {
 	var d Detail
 	var geo, profile []byte
+	// Slug périmé (nom changé dans OSM, lien ancien) : l'identifiant OSM final
+	// retrouve la fiche, renvoyée avec son slug canonique (le web redirige).
+	var osmID *int64
+	if m := osmSlugSuffix.FindStringSubmatch(slug); m != nil {
+		if v, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			osmID = &v
+		}
+	}
 	err := s.pool.QueryRow(ctx, `
 		SELECT t.id, t.slug, t.name, t.ref, t.length_m, t.ascent_m,
 			t.duration_est_min, t.effort_level, t.visibility, t.owner_id, t.is_loop,
@@ -270,10 +283,12 @@ func (s *PgStore) GetBySlug(ctx context.Context, slug, viewerID string) (Detail,
 			ST_AsGeoJSON(t.geom), t.elevation_profile, t.enrichment_status,
 			`+indexableCondition+`
 		FROM trails t
-		WHERE t.slug = $1 AND t.deleted_at IS NULL
+		WHERE (t.slug = $1 OR t.osm_relation_id = $3) AND t.deleted_at IS NULL
 		  AND (t.visibility = 'public' OR t.owner_id = NULLIF($2, '')::uuid)
-		  `+fmt.Sprintf(blockedAuthorFilter, 2),
-		slug, viewerID,
+		  `+fmt.Sprintf(blockedAuthorFilter, 2)+`
+		ORDER BY t.slug = $1 DESC
+		LIMIT 1`,
+		slug, viewerID, osmID,
 	).Scan(&d.ID, &d.Slug, &d.Name, &d.Ref, &d.LengthM, &d.AscentM,
 		&d.DurationEstMin, &d.EffortLevel, &d.Visibility, &d.OwnerID, &d.IsLoop,
 		&d.Description, &d.DescentM, &d.TechnicityLevel, &d.RiskLevel,

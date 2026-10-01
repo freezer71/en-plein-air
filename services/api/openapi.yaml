@@ -531,6 +531,10 @@ paths:
     get:
       operationId: getTrail
       summary: Fiche détaillée d'un sentier (avec tracé)
+      description: >-
+        Un slug périmé du catalogue (nom changé dans OSM, ancien lien) est
+        résolu par son identifiant OSM final : la réponse porte alors le slug
+        canonique, différent de celui demandé.
       tags: [trails]
       # Auth optionnelle : le propriétaire authentifié voit en plus ses propres
       # traces privées ; un tiers ou un anonyme reçoit 404 sur une trace privée.

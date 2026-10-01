@@ -206,7 +206,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Fiche détaillée d'un sentier (avec tracé) */
+        /**
+         * Fiche détaillée d'un sentier (avec tracé)
+         * @description Un slug périmé du catalogue (nom changé dans OSM, ancien lien) est résolu par son identifiant OSM final : la réponse porte alors le slug canonique, différent de celui demandé.
+         */
         get: operations["getTrail"];
         put?: never;
         post?: never;

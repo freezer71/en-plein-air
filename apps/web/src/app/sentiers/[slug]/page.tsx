@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 
 import { JsonLd } from "@/components/json-ld";
 import { TrailDetailView } from "@/components/trail-detail-view";
@@ -57,6 +57,9 @@ export default async function SentierPage({ params }: Props) {
   // 404 rend `not-found.tsx`, qui tente un rechargement authentifié côté
   // client (le propriétaire voit sa trace) tout en répondant 404 aux robots.
   if (!trail) notFound();
+  // Slug périmé résolu par l'API via l'identifiant OSM : 308 vers l'adresse
+  // canonique (anciens liens, nom changé dans OSM).
+  if (trail.slug !== slug) permanentRedirect(`/sentiers/${trail.slug}`);
 
   return (
     <>
