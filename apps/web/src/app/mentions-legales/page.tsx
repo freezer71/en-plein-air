@@ -24,6 +24,15 @@ export default function MentionsLegales() {
           <li>SIREN : {LEGAL.editor.siren}</li>
           <li>SIRET : {LEGAL.editor.siret}</li>
           <li>
+            Téléphone :{" "}
+            <a
+              className="text-blaze underline underline-offset-4"
+              href={LEGAL.editor.phoneHref}
+            >
+              {LEGAL.editor.phone}
+            </a>
+          </li>
+          <li>
             Contact :{" "}
             <a
               className="text-blaze underline underline-offset-4"

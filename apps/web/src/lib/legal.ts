@@ -33,6 +33,8 @@ export const LEGAL = {
     address: "5 rue Jean-Baptiste Lully, 77340 Pontault-Combault, France",
     siren: "984 733 204",
     siret: "984 733 204 00015",
+    phone: "07 45 08 17 26",
+    phoneHref: "tel:+33745081726",
     /** Directeur de la publication (l’éditeur lui-même). */
     publicationDirector: "Tharshan Vishnukumar",
   },
