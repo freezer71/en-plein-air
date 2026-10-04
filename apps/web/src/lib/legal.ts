@@ -3,10 +3,11 @@
  * légales du site (confidentialité, mentions légales, CGU, cookies, suppression
  * de compte). Le mobile pointe vers ces mêmes pages web.
  *
- * Éditeur : entreprise individuelle exploitée sous le nom commercial « Kouma
- * Labs ». Le site affiche le nom commercial et le SIRET ; l'identité civile de
- * l'exploitant reste consultable sur le registre public
- * annuaire-entreprises.data.gouv.fr via ce SIRET.
+ * Éditeur : entreprise individuelle « Tharshan VISHNUKUMAR EI » (orthographe du
+ * registre), exploitée sous le nom commercial « Kouma Studio » depuis le
+ * 4 octobre 2026. La dénomination avec le suffixe « EI » est obligatoire
+ * (art. R. 526-27 du Code de commerce) : le nom commercial s'y ajoute, il ne la
+ * remplace pas.
  */
 export const LEGAL = {
   /** Date affichée en tête de chaque page (« Dernière mise à jour »). */
@@ -15,7 +16,7 @@ export const LEGAL = {
   // consentement en base. On ne la bouge qu'en cas de changement des CGU
   // elles-mêmes — une politique de confidentialité qui réduit la collecte n'a
   // pas à être re-consentie.
-  lastUpdated: "9 août 2026",
+  lastUpdated: "4 octobre 2026",
 
   siteName: "En Plein Air",
   siteUrl: "https://enpleinair.koumalabs.org",
@@ -23,13 +24,17 @@ export const LEGAL = {
   /** Email de contact / exercice des droits RGPD. */
   contactEmail: "hello@koumalabs.org",
 
-  /** Éditeur du site — entreprise individuelle, désignée par son nom commercial. */
+  /** Éditeur du site — entreprise individuelle. */
   editor: {
-    name: "Kouma Labs",
+    legalName: "Tharshan VISHNUKUMAR EI",
+    tradeName: "Kouma Studio",
+    tradeNameUrl: "https://koumastudio.com",
     status: "Entreprise individuelle",
+    address: "5 rue Jean-Baptiste Lully, 77340 Pontault-Combault, France",
+    siren: "984 733 204",
     siret: "984 733 204 00015",
     /** Directeur de la publication (l’éditeur lui-même). */
-    publicationDirector: "Kouma Labs",
+    publicationDirector: "Tharshan Vishnukumar",
   },
 
   /** Hébergeurs (art. 6-III LCEN). Web confirmé Vercel ; API + base Railway UE. */

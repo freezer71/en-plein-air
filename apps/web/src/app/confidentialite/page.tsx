@@ -25,8 +25,9 @@ export default function Confidentialite() {
     >
       <LegalSection title="Responsable de traitement">
         <p>
-          Le responsable de traitement est {LEGAL.editor.name},{" "}
-          {LEGAL.editor.status.toLowerCase()}. Pour toute question relative à vos
+          Le responsable de traitement est {LEGAL.editor.legalName},{" "}
+          {LEGAL.editor.status.toLowerCase()} exerçant sous le nom commercial{" "}
+          {LEGAL.editor.tradeName}. Pour toute question relative à vos
           données ou pour exercer vos droits :{" "}
           <a
             className="text-blaze underline underline-offset-4"

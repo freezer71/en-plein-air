@@ -17,8 +17,11 @@ export default function MentionsLegales() {
           Le site {LEGAL.siteName} ({LEGAL.siteUrl}) est édité par :
         </p>
         <ul className="list-none space-y-1">
-          <li>{LEGAL.editor.name}</li>
+          <li>{LEGAL.editor.legalName}</li>
+          <li>Nom commercial : {LEGAL.editor.tradeName}</li>
           <li>{LEGAL.editor.status}</li>
+          <li>{LEGAL.editor.address}</li>
+          <li>SIREN : {LEGAL.editor.siren}</li>
           <li>SIRET : {LEGAL.editor.siret}</li>
           <li>
             Contact :{" "}

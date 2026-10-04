@@ -43,8 +43,9 @@ const JSON_LD = {
     {
       "@type": "Organization",
       "@id": `${SITE_URL}/#editeur`,
-      name: LEGAL.editor.name,
-      url: "https://koumalabs.org",
+      name: LEGAL.editor.tradeName,
+      legalName: LEGAL.editor.legalName,
+      url: LEGAL.editor.tradeNameUrl,
       email: LEGAL.contactEmail,
     },
     {
