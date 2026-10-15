@@ -20,11 +20,11 @@ export function TrailCard({ trail }: { trail: TrailCardData }) {
   return (
     <Link
       href={`/sentiers/${trail.slug}`}
-      // Pas de préchargement : la fiche n'a pas de loading.tsx, Next la
-      // rendrait en entier (4 appels API dont la jointure zones) pour chaque
-      // carte visible — et la liste change à chaque déplacement de la carte
-      // du catalogue (mesuré : ~10 fiches rendues par geste, pic mémoire
-      // postgis).
+      // Pas de préchargement : la fiche est une route ISR, donc « statique »
+      // pour Next, qui la précharge EN ENTIER malgré son loading.tsx — rendu
+      // serveur + 4 appels API (dont la jointure zones) par carte visible, et
+      // la liste change à chaque déplacement de la carte du catalogue
+      // (mesuré : ~10 fiches rendues par geste, pic mémoire postgis).
       prefetch={false}
       className="group block rounded-2xl border border-contour bg-paper-raised p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-ink-faint hover:shadow-md">
       <div className="flex items-start justify-between gap-3">

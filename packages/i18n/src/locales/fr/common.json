@@ -511,6 +511,7 @@
     "enrichFailed": "La recherche des points d'eau a échoué (source IGN indisponible)."
   },
   "trail": {
+    "loading": "Chargement du sentier…",
     "distance": "Distance",
     "ascent": "Dénivelé +",
     "descent": "Dénivelé -",
