@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "i18next": "^25.0.0"
+    "i18next": "^26.3.4"
   },
   "devDependencies": {
     "@epa/config": "workspace:*",
