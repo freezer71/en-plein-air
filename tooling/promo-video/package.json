@@ -12,7 +12,7 @@
     "mix": "node --experimental-strip-types scripts/mixage.mjs"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.507",
+    "@remotion/cli": "4.0.549",
     "@remotion/google-fonts": "4.0.507",
     "@remotion/paths": "4.0.507",
     "react": "19.0.0",
